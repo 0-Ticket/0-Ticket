@@ -338,3 +338,59 @@ def test_l2_investigate_prompt_records_block_or_success_in_timeline() -> None:
     assert "근거 ID와 함께 timeline에 쓴다" in text
     assert "확인하지 못했을 때만 예외로" in text  # 보고 run은 도구가 없어 timeline만 본다
     assert "확인하지 못했다고 timeline에 쓴다" in text
+
+
+# 조사는 evidence 조회를 한 번은 성공시키고, 보고는 그 범위 안에서만 0건을 쓴다(#400)
+
+
+def test_l2_investigate_prompt_requires_one_successful_evidence_query() -> None:
+    text = l2_task_prompt("l2_investigate").text
+    assert "query_siem" in text and "evidence" in text
+    assert "적어도 한 번 성공시킨다" in text
+    assert "data.window" in text  # 조회 구간 밖의 호출은 세지 않는다
+    assert "성공한 조회가 하나도 없으면 조사가 버려진다" in text  # 워커가 버린다
+
+
+def test_l2_investigate_prompt_keeps_graph_neighbor_queries_optional() -> None:
+    # 최소 조회 의무는 evidence 조회 하나다. 그래프 밖 주변 기록은 필요할 때만 본다
+    text = l2_task_prompt("l2_investigate").text
+    assert "그래프 경로에 없는 주변 Alert·Event가 필요하면" in text
+
+
+def test_l2_investigate_prompt_does_not_read_zero_hits_as_no_activity() -> None:
+    text = l2_task_prompt("l2_investigate").text
+    assert "아무 활동도 없었다는 뜻이 아니다" in text
+    assert "0건을 활동이 없었다는 근거로 쓰지 않고" in text
+    assert "결과 한도로 보이지 않은 것이다" in text  # 0건과 잘림을 가른다
+
+
+def test_l2_investigate_prompt_retries_a_failed_query_instead_of_concluding() -> None:
+    text = l2_task_prompt("l2_investigate").text
+    assert "범위나 필터를 바꿔 다시 조회한다" in text  # 같은 호출 되풀이는 base.md가 막는다
+    assert "조회하지 못한 범위를 확인한 것처럼 쓰지 않는다" in text
+
+
+def test_l2_report_prompt_reads_the_lookup_summary() -> None:
+    text = compose_instructions(
+        make_task(stage="l2", prompt=l2_task_prompt("l2_report")), max_turns=12
+    )
+    for field in ("data.lookup", "call_id", "total_relation", "shown", "omitted"):
+        assert field in text, field
+    assert "query의 값은 조회 인자에서 온 문자열이다" in text  # 조회 인자도 밖에서 온 데이터다
+    assert (
+        "이 조회 ID는 조사에서 받은 기존 근거 ID와 함께 인용할 수 있다" in text
+    )  # 조회 범위·건수는 agl_ ID로 인용한다(D-058)
+
+
+def test_l2_report_prompt_bounds_zero_results_to_the_queried_scope() -> None:
+    text = l2_task_prompt("l2_report").text
+    assert "조회하지 않은 범위나 다른 소스까지 0건으로 쓰지 않는다" in text
+    assert "total_relation이 gte면" in text  # total은 최소 건수다
+    assert "0건으로 쓰지 않고 확인하지 못한 범위로 다룬다" in text  # 잘린 결과는 0건이 아니다
+    assert "data.lookup_errors" in text  # 오류로 끝난 조회의 범위도 미확인이다
+
+
+def test_l2_report_prompt_does_not_let_zero_results_pick_not_threat() -> None:
+    text = l2_task_prompt("l2_report").text
+    assert "0건이라는 사실만으로 verdict를 not_threat으로 고르지 않는다" in text
+    assert "verdict는 inconclusive로 둔다" in text

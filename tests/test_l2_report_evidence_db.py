@@ -25,7 +25,7 @@ from test_l2_branch_db import (
 from tool_helpers import parse
 
 from soc.agent import AgentResult, AgentTask
-from soc.agent.agent_log import MemoryLogSink
+from soc.agent.agent_log import PostgresLogSink
 from soc.agent.config import load_config
 from soc.agent.runner import run_task
 from soc.contracts import to_datetime
@@ -137,7 +137,7 @@ class Case:
         allowed = self.config["tools"]["allowed"]
         allowed["l2_investigate"], allowed["l2_report"] = ["query_siem"], []
         self.models: dict[str, FakeModel] = {}
-        self.sink = MemoryLogSink()
+        self.sink = PostgresLogSink(database_url)
         # 근거 발급이 쓰는 원문 가져오기도 같은 가짜 심으로 간다
         monkeypatch.setattr(
             worker_module,
@@ -240,6 +240,14 @@ def test_report_cites_ids_it_read_from_its_own_input(
 
     incident, artifact_ids, issued = case.stored(incident_id)
     assert incident["status"] == "awaiting_review"
+    lookup = case.report_input()["lookup"]
+    assert len(lookup) == 1
+    assert (lookup[0]["query"]["target"], lookup[0]["total"], lookup[0]["shown"]) == (
+        "evidence",
+        2,
+        2,
+    )
+    assert lookup[0]["call_id"].startswith("agl_")
     assert set(issued) == {ref("sur-0001"), ref("sur-0002")}
     # 보고 입력에 발급분마다 evt_ ID, siem_ref, 시각, 주요 필드 발췌가 있다
     shown = {item["siem_ref"]: item for item in case.report_input()["evidence"]}

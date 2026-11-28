@@ -2,6 +2,7 @@
 
 import json
 import threading
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -392,13 +393,37 @@ def worker(
 
 
 def analyze_worker(database_url: str, run: Any, now: list[int] | None = None) -> L2AnalyzeWorker:
+    lookup = json.loads(
+        (Path(__file__).parent / "fixtures" / "l2" / "lookup.json").read_text(encoding="utf-8")
+    )["zero"]
+
+    def logged_run(task):
+        result = run(task)
+        if task.task == "l2_investigate" and result.ok:
+            result = replace(result, run_id=new_id("run"))
+            with psycopg.connect(database_url) as conn:
+                insert(
+                    conn,
+                    "agent_logs",
+                    {
+                        **load_sample()["agent_logs"][0],
+                        **lookup,
+                        "id": new_id("agl"),
+                        "run_id": result.run_id,
+                        "stage": "l2",
+                        "subject_type": "incident",
+                        "subject_id": task.subject_id,
+                    },
+                )
+        return result
+
     return L2AnalyzeWorker(
         database_url,
         ANALYZE_SETTINGS,
         max_range_days=7,
         asset_statement_timeout_ms=5000,
         attack_version="20.0",
-        run=run,
+        run=logged_run,
         clock=lambda: to_datetime(now[0] if now is not None else 1793764800000),
     )
 
@@ -1264,6 +1289,8 @@ def test_analyze_worker_retries_only_report_without_repeating_investigation(
 
     assert [task.task for task in tasks] == ["l2_investigate", "l2_report", "l2_report"]
     assert tasks[1] is tasks[2]
+    assert tasks[1].data["lookup"][0]["total"] == 0
+    assert tasks[1].data["lookup"][0]["call_id"] in tasks[1].allowed_evidence_ids
     with psycopg.connect(database_url) as conn:
         assert conn.execute(
             "SELECT analysis_round, status FROM incidents WHERE id = %s", (incident_id,)
@@ -1299,6 +1326,60 @@ def test_analyze_worker_failure_round_and_cancelled(
     assert incident["status"] == "analyzing"
     assert incident["details"].get("l2_analyze", {}).get("failure_streak", 0) == expected_round
     assert artifact_count == 0
+
+
+def test_missing_lookup_uses_existing_failure_streak_and_never_reports(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    database_url, sample = l2_database
+    incident_id = prepare_analyzing_incident(database_url, sample)
+    findings, _ = analysis_outputs(sample)
+    foreign = json.loads(
+        (Path(__file__).parent / "fixtures" / "l2" / "lookup.json").read_text(encoding="utf-8")
+    )["zero"]
+    calls = []
+
+    def run(task):
+        calls.append(task.task)
+        result = replace(ok(findings), run_id=new_id("run"))
+        with psycopg.connect(database_url) as conn:
+            insert(
+                conn,
+                "agent_logs",
+                {
+                    **sample["agent_logs"][0],
+                    **foreign,
+                    "id": new_id("agl"),
+                    "run_id": result.run_id,
+                    "stage": "l2",
+                    "subject_type": "incident",
+                    "subject_id": new_id("inc"),
+                },
+            )
+        return result
+
+    analyzer = L2AnalyzeWorker(
+        database_url,
+        ANALYZE_SETTINGS,
+        max_range_days=7,
+        asset_statement_timeout_ms=5000,
+        attack_version="20.0",
+        run=run,
+        clock=lambda: to_datetime(sample["now"]),
+    )
+    for _ in range(3):
+        analyzer.handle(incident_id)
+
+    with psycopg.connect(database_url) as conn:
+        status, round_number, details = conn.execute(
+            "SELECT status, analysis_round, details FROM incidents WHERE id = %s", (incident_id,)
+        ).fetchone()
+        artifacts = conn.execute("SELECT count(*) FROM incident_artifacts").fetchone()[0]
+    assert calls == ["l2_investigate"] * 3
+    assert (status, round_number, artifacts) == ("held", 3, 0)
+    assert [item["failure"] for item in details["l2_analyze"]["failures"]] == [
+        "missing_siem_query"
+    ] * 3
 
 
 def test_three_failures_hold_until_cooldown_even_if_ticket_updates_incident(
