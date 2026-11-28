@@ -57,6 +57,9 @@ from soc.tools import default_registry
 pytestmark = pytest.mark.db
 
 FIXTURES = Path(__file__).parent / "fixtures" / "lab_cycle"
+LOOKUP = json.loads(
+    (Path(__file__).parent / "fixtures" / "l2" / "lookup.json").read_text(encoding="utf-8")
+)["zero"]
 NOW_MS = 1_793_847_600_000  # 2026-11-05T03:00:00Z. 샘플 알럿·이벤트보다 1시간쯤 뒤
 NOW = to_datetime(NOW_MS)
 ATTACK_MS = 1_793_844_000_000  # 2026-11-05T02:00:00Z. 샘플의 첫 공격 요청 시각
@@ -203,7 +206,7 @@ def branch_run(task: AgentTask) -> AgentResult:
     )
 
 
-def analyze_run(task: AgentTask) -> AgentResult:
+def analyze_run(task: AgentTask, db: str) -> AgentResult:
     """L2 분석 실행 함수. 조사와 보고서 모두 허용된 Alert 하나를 근거로 든다."""
     alert_id = next(i for i in task.allowed_evidence_ids if i.startswith("alt_"))
     if task.task == "l2_investigate":
@@ -214,7 +217,7 @@ def analyze_run(task: AgentTask) -> AgentResult:
                 "evidence_ids": [alert_id],
             }
         ]
-        return ok(
+        result = ok(
             {
                 "timeline": timeline,
                 "entities": [],
@@ -222,6 +225,32 @@ def analyze_run(task: AgentTask) -> AgentResult:
                 "siem_refs": [],
             }
         )
+        window = task.data["window"]
+        PostgresLogSink(db).write(
+            [
+                {
+                    **LOOKUP,
+                    "id": new_id("agl"),
+                    "run_id": result.run_id,
+                    "stage": "l2",
+                    "subject_type": "incident",
+                    "subject_id": task.subject_id,
+                    "seq": 1,
+                    "kind": "tool",
+                    "input": {
+                        "target": "evidence",
+                        "start_ms": window["from"],
+                        "end_ms": window["to"],
+                    },
+                    "tokens_in": None,
+                    "tokens_out": None,
+                    "started_at": NOW_MS,
+                    "duration_ms": 1,
+                    "details": {},
+                }
+            ]
+        )
+        return result
     return ok(
         {
             "verdict": "attempted",
@@ -385,10 +414,16 @@ def test_lab_shaped_alert_flows_to_incident_artifact_and_rerun_adds_nothing(
         max_range_days=7,
         asset_statement_timeout_ms=5000,
         attack_version="20.0",
-        run=analyze_run,
+        run=lambda task: analyze_run(task, str(db)),
         clock=lambda: NOW,
     )
     assert drain(analyzer) == 4
+    lookup_rows = q(
+        conn,
+        "SELECT count(*) AS n FROM agent_logs WHERE stage = 'l2' AND kind = 'tool'"
+        " AND name = 'query_siem' AND outcome = 'ok'",
+    ).fetchone()
+    assert lookup_rows["n"] == 4
     reviewed = q(conn, "SELECT status FROM incidents").fetchall()
     assert all(incident["status"] == "awaiting_review" for incident in reviewed)
     artifacts = q(conn, "SELECT * FROM incident_artifacts").fetchall()
