@@ -223,7 +223,7 @@ def l2_resolver(db: str, l1: Callable[..., Any]) -> Callable[[str], Any]:
                 max_range_days=7,
                 asset_statement_timeout_ms=5000,
                 attack_version="20.0",
-                run=analyze_run,
+                run=lambda task: analyze_run(task, db),
                 clock=lambda: NOW,
             )
         return resolve_factory(path)  # 정규화·Ticket 생성은 진짜 파이프 워커
@@ -254,6 +254,12 @@ def test_raw_records_flow_to_an_incident_artifact_without_manual_steps(
     assert run_pipeline(pipeline_dir, resolve, done) == 0
     first = counts(conn)
     assert first.pop("incident_artifacts") >= 1
+    lookup_rows = q(
+        conn,
+        "SELECT count(*) AS n FROM agent_logs WHERE stage = 'l2' AND kind = 'tool'"
+        " AND name = 'query_siem' AND outcome = 'ok'",
+    ).fetchone()
+    assert lookup_rows["n"] >= 1
     assert first.pop("incidents") >= 1
     # 이벤트는 정규화하지 않는다(#382, D-085). 원본 9건 중 알럿 4건만 정규화되고 이벤트
     # 5건은 validation_failed로 남는다. 근거가 필요하면 조사 중 심에서 찾아 발급한다

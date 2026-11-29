@@ -12,14 +12,76 @@ from soc.l2.analyze.tasks import (
     make_investigate_task,
     make_report_task,
 )
-from soc.l2.analyze.worker import should_retry_report
+from soc.l2.analyze.worker import should_retry_report, summarize_lookup
 
 FIXTURE = Path(__file__).parent / "fixtures" / "l2" / "analyze.json"
+LOOKUP_FIXTURE = Path(__file__).parent / "fixtures" / "l2" / "lookup.json"
 INCIDENT_ID = "inc_01a19f93-1150-7000-8000-000000000003"
 
 
 def sample() -> dict:
     return json.loads(FIXTURE.read_text(encoding="utf-8"))
+
+
+def lookup_sample() -> dict:
+    return json.loads(LOOKUP_FIXTURE.read_text(encoding="utf-8"))
+
+
+def test_lookup_accepts_zero_hits_and_distinguishes_hidden_hits() -> None:
+    rows = lookup_sample()
+    limited_hit = {
+        **rows["hit"],
+        "input": {**rows["hit"]["input"], "limit": 1},
+    }
+    lookup, errors = summarize_lookup([rows["zero"], limited_hit, rows["hidden"]])
+
+    assert errors == 0
+    assert [
+        (item["total"], item["total_relation"], item["shown"], item["omitted"]) for item in lookup
+    ] == [
+        (0, "eq", 0, 0),
+        (1, "eq", 1, 0),
+        (2, "gte", 0, 2),
+    ]
+    assert lookup[0]["call_id"] == rows["zero"]["id"]
+    assert lookup[0]["query"]["event_module"] == "suricata"
+
+
+def test_lookup_rejects_error_wrong_target_and_malformed_output() -> None:
+    rows = lookup_sample()
+    invalid = [
+        rows["error"],
+        {**rows["error"], "input": "{"},
+        {**rows["error"], "input": {"target": "alerts"}},
+        {**rows["hit"], "input": {**rows["hit"]["input"], "target": "alerts"}},
+        {**rows["hit"], "output": "TOOL_ERROR"},
+        {**rows["hit"], "output": {**rows["hit"]["output"], "target": "alerts"}},
+        {**rows["hit"], "output": {**rows["hit"]["output"], "total": "1"}},
+        {**rows["hit"], "output": {**rows["hit"]["output"], "hits": {}}},
+        {**rows["hit"], "output": {**rows["hit"]["output"], "hits": [], "omitted": 0}},
+        {**rows["hit"], "id": "not-an-agent-log"},
+    ]
+    assert summarize_lookup(invalid) == ([], 3)
+
+
+def test_report_task_receives_lookup_and_allows_its_agent_log_id() -> None:
+    lookup, errors = summarize_lookup([lookup_sample()["zero"], lookup_sample()["error"]])
+    task = make_report_task(
+        INCIDENT_ID,
+        attempt=1,
+        findings=sample()["findings"],
+        incident={"id": INCIDENT_ID, "summary": None},
+        assets=[],
+        previous_artifact=None,
+        asset_lookup_failed=False,
+        context_evidence=(),
+        lookup=lookup,
+        lookup_errors=errors,
+    )
+
+    assert task.data["lookup"] == lookup
+    assert task.data["lookup_errors"] == 1
+    assert lookup[0]["call_id"] in task.allowed_evidence_ids
 
 
 def test_nested_evidence_is_flattened_in_first_seen_order() -> None:

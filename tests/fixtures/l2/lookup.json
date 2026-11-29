@@ -1,0 +1,30 @@
+{
+  "zero": {
+    "id": "agl_01a19f93-1150-7000-8000-000000000301",
+    "name": "query_siem",
+    "outcome": "ok",
+    "input": {"target": "evidence", "start_ms": 1793750400000, "end_ms": 1793764800000, "event_module": "suricata"},
+    "output": {"target": "evidence", "total": 0, "total_relation": "eq", "hits": [], "omitted": 0}
+  },
+  "hit": {
+    "id": "agl_01a19f93-1150-7000-8000-000000000302",
+    "name": "query_siem",
+    "outcome": "ok",
+    "input": {"target": "evidence", "start_ms": 1793750400000, "end_ms": 1793764800000, "source_ip": "192.0.2.10"},
+    "output": {"target": "evidence", "total": 1, "total_relation": "eq", "hits": [{"siem_ref": "sample/1"}], "omitted": 0}
+  },
+  "hidden": {
+    "id": "agl_01a19f93-1150-7000-8000-000000000303",
+    "name": "query_siem",
+    "outcome": "ok",
+    "input": {"target": "evidence", "start_ms": 1793750400000, "end_ms": 1793764800000},
+    "output": {"target": "evidence", "total": 2, "total_relation": "gte", "hits": [], "omitted": 2}
+  },
+  "error": {
+    "id": "agl_01a19f93-1150-7000-8000-000000000304",
+    "name": "query_siem",
+    "outcome": "error",
+    "input": {"target": "evidence", "start_ms": 1793750400000, "end_ms": 1793764800000},
+    "output": "TOOL_ERROR"
+  }
+}

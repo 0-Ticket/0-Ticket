@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import psycopg
+from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from soc.agent import AgentResult, AgentTask, first_call_size, run_agent
@@ -16,6 +17,7 @@ from soc.l2.analyze.store import save_failure, save_success
 from soc.l2.analyze.tasks import make_investigate_task, make_report_task
 from soc.l2.config import AnalyzeSettings, read_analyze_settings
 from soc.l3.hunt.store import attack_names
+from soc.tools.siem import TARGET_FILTERS
 
 Run = Callable[[AgentTask], AgentResult]
 _RETRYABLE_REPORT_FAILURES = {"provider_error", "rate_limited", "log_error"}
@@ -23,6 +25,70 @@ _RETRYABLE_REPORT_FAILURES = {"provider_error", "rate_limited", "log_error"}
 
 def should_retry_report(failure: str | None) -> bool:
     return failure in _RETRYABLE_REPORT_FAILURES
+
+
+def summarize_lookup(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """성공한 evidence 조회만 보고 입력으로 줄인다. Agent Log 원문 히트는 넘기지 않는다."""
+    lookup = []
+    errors = 0
+    allowed = set(TARGET_FILTERS["evidence"]) | {"target", "start_ms", "end_ms", "sort", "limit"}
+    for row in rows:
+        args, output = row["input"], row["output"]
+        if row["name"] != "query_siem":
+            continue
+        if row["outcome"] == "error":
+            errors += 1
+            continue
+        if not isinstance(args, dict) or row["outcome"] != "ok" or args.get("target") != "evidence":
+            continue
+        start, end = args.get("start_ms"), args.get("end_ms")
+        if (
+            not isinstance(row["id"], str)
+            or not row["id"].startswith("agl_")
+            or not set(args) <= allowed
+            or type(start) is not int
+            or type(end) is not int
+            or not 0 <= start < end
+            or any(
+                type(value) is not (int if key in ("status_code", "limit") else str)
+                or (isinstance(value, str) and not value)
+                for key, value in args.items()
+                if key not in ("target", "start_ms", "end_ms")
+            )
+            or ("sort" in args and args["sort"] not in ("time_asc", "time_desc"))
+            or ("limit" in args and args["limit"] < 1)
+        ):
+            continue
+        if not isinstance(output, dict) or output.get("target") != "evidence":
+            continue
+        total, relation, hits, omitted = (
+            output.get("total"),
+            output.get("total_relation"),
+            output.get("hits"),
+            output.get("omitted"),
+        )
+        if (
+            type(total) is not int
+            or total < 0
+            or relation not in ("eq", "gte")
+            or not isinstance(hits, list)
+            or type(omitted) is not int
+            or omitted < 0
+            or total < len(hits) + omitted
+            or (total > 0 and not hits and omitted == 0)
+        ):
+            continue
+        lookup.append(
+            {
+                "call_id": row["id"],
+                "query": args,
+                "total": total,
+                "total_relation": relation,
+                "shown": len(hits),
+                "omitted": omitted,
+            }
+        )
+    return lookup, errors
 
 
 class L2AnalyzeWorker:
@@ -118,6 +184,25 @@ class L2AnalyzeWorker:
                 self._save_failure(conn, incident_id, read_round, investigation, context)
                 return
 
+            with conn.cursor(row_factory=dict_row) as cursor:
+                rows = cursor.execute(
+                    "SELECT id, name, input, output, outcome FROM agent_logs "
+                    "WHERE run_id = %s AND stage = 'l2' AND subject_type = 'incident' "
+                    "AND subject_id = %s AND kind = 'tool' ORDER BY seq",
+                    (investigation.run_id, incident_id),
+                ).fetchall()
+            lookup, lookup_errors = summarize_lookup(rows)
+            if not lookup:
+                self._save_failure(
+                    conn,
+                    incident_id,
+                    read_round,
+                    investigation,
+                    context,
+                    failure="missing_siem_query",
+                )
+                return
+
             # 조사가 고른 SIEM 문서를 여기서 발급한다(#382, D-085). 모델은 인용만 했다.
             # 실패는 그 근거만 버리고 계속한다. 버린 수만 보고 입력에 넣는다
             issued = issue(
@@ -144,6 +229,8 @@ class L2AnalyzeWorker:
                     dropped_refs=issued.dropped,
                     evidence=shown,
                     evidence_omitted=len(issued_ids) - len(shown),
+                    lookup=lookup,
+                    lookup_errors=lookup_errors,
                 )
 
             try:
@@ -182,12 +269,14 @@ class L2AnalyzeWorker:
         read_round: int,
         result: AgentResult,
         context: Any,
+        *,
+        failure: str | None = None,
     ) -> None:
         save_failure(
             conn,
             incident_id,
             expected_round=read_round,
-            failure=result.failure or "provider_error",
+            failure=failure or result.failure or "provider_error",
             run_id=result.run_id,
             asset_lookup_failed=context.asset_lookup_failed,
             max_failures=self._settings.max_failures,

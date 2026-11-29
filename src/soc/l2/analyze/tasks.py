@@ -76,6 +76,8 @@ def make_report_task(
     dropped_refs: int = 0,
     evidence: list[dict[str, Any]] | None = None,
     evidence_omitted: int = 0,
+    lookup: list[dict[str, Any]] | None = None,
+    lookup_errors: int = 0,
 ) -> AgentTask:
     cited = tuple(findings_citations(findings))
     return AgentTask(
@@ -97,12 +99,21 @@ def make_report_task(
             # 로그에서 온 문자열이라 데이터로만 읽는다. 예산 때문에 뺀 수는 값 없이 알린다
             "evidence": evidence or [],
             "evidence_omitted": evidence_omitted,
+            "lookup": lookup or [],
+            "lookup_errors": lookup_errors,
         },
         output_contract="incident_analysis",
         cited_ids=analysis_citations,
         subject_type="incident",
         subject_id=incident_id,
         # 조사가 인용한 것과, 조사가 고른 SIEM 문서를 워커가 발급한 ID를 더한다(#382)
-        allowed_evidence_ids=tuple(_unique(context_evidence, cited, issued_evidence_ids)),
+        allowed_evidence_ids=tuple(
+            _unique(
+                context_evidence,
+                cited,
+                issued_evidence_ids,
+                [item["call_id"] for item in lookup or []],
+            )
+        ),
         attempt=attempt,
     )
