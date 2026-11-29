@@ -44,6 +44,8 @@ from soc.agent.config import load_full_config
 from soc.agent.types import STAGES, AgentWorker
 from soc.case_index.runtime import install_service as install_case_service
 from soc.similar.runtime import install_service
+from soc.tools import ToolConfigError
+from soc.tools.aws import install_service as install_aws_service
 
 logger = logging.getLogger("soc.agent.executor")
 
@@ -321,9 +323,13 @@ def main(
         install_case_service(
             config
         )  # L3 Case 검색 도구의 공유 객체(#392). 색인 워커와 임베더를 나눈다
+        install_aws_service(config)  # AWS 상태 조회 도구의 임시 자격증명(#397). 시작 점검을 한다
         executor = Executor(config, resolve=resolve)
     except ExecutorConfigError as exc:
         err(f"실행기 설정 오류: {exc}")
+        return 2
+    except ToolConfigError as exc:
+        err(f"도구 설정 오류: {exc}")
         return 2
     except (OSError, tomllib.TOMLDecodeError) as exc:
         err(f"설정 파일을 읽지 못했다({type(exc).__name__})")

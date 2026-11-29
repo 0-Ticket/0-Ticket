@@ -33,6 +33,8 @@ from soc.agent.executor import (
 from soc.pipeline.check import Probes, format_check, run_checks
 from soc.pipeline.config import PipelineConfigError, build_executor_config
 from soc.similar.runtime import install_service
+from soc.tools import ToolConfigError
+from soc.tools.aws import install_service as install_aws_service
 
 
 def main(
@@ -72,9 +74,13 @@ def main(
 
     try:
         install_service(config)  # 워커가 만들어지기 전에: L1 워커가 색인 함수를 받아 간다(#313)
+        install_aws_service(config)  # AWS 상태 조회 도구의 임시 자격증명(#397). 시작 점검을 한다
         executor = Executor(config, resolve=resolve)
     except ExecutorConfigError as exc:
         err(f"실행기 설정 오류: {exc}")
+        return 2
+    except ToolConfigError as exc:
+        err(f"도구 설정 오류: {exc}")
         return 2
     return run_executor(
         executor,

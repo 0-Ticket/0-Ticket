@@ -148,6 +148,9 @@ max_limit = 100
 # 줄 수 있지만 그 판단은 #389 담당의 것이라 동작을 그대로 두고 둘 다에 넣는다(원칙 7)
 # 확정 Case 검색(#392, D-087): search_confirmed_cases는 l3_hypothesize·l3_verify 둘 다에 둔다. 가설 생성·검증 run이
 # 모두 받는다(계획대로). 환경변수 QDRANT_URL이 없으면 등록되지 않는다
+# AWS 상태 조회(#397, D-090): get_ec2_instance·get_security_group·get_iam_principal은 l2_investigate·
+# l3_hypothesize·l3_verify만. l2_classify는 근거 칸이 없고 후보마다 반복 호출돼 넣지 않는다. l2_report·L1에도
+# 넣지 않는다. [[tools.aws.accounts]]가 비어 있거나 역할 ARN 환경변수가 없으면 등록되지 않는다
 l1_alert_triage = [
     "get_alert", "get_event", "query_records",
     "query_siem", "get_raw", "lookup_indicator", "search_similar_cases",
@@ -164,6 +167,7 @@ l2_investigate = [
     "get_alert", "get_event", "query_records",
     "query_siem", "count_siem", "get_raw", "run_host_check", "lookup_indicator",
     "get_attack_technique", "search_attack_techniques", "get_cve", "search_similar_cases",
+    "get_ec2_instance", "get_security_group", "get_iam_principal",
 ]
 # 보고는 조사 결과만 보고 원문을 다시 보지 않는다(기존 2단계 설계). get_raw도 주지 않는다(D-086)
 l2_report = [
@@ -174,12 +178,14 @@ l3_hypothesize = [
     "query_siem", "count_siem", "get_raw", "run_host_check",
     "get_attack_technique", "search_attack_techniques", "get_cve", "get_attack_actor",
     "search_confirmed_cases",
+    "get_ec2_instance", "get_security_group", "get_iam_principal",
 ]
 l3_verify = [
     "get_alert", "get_event", "query_records",
     "query_siem", "count_siem", "get_raw", "run_host_check",
     "get_attack_technique", "search_attack_techniques", "get_cve", "get_attack_actor",
     "search_confirmed_cases",
+    "get_ec2_instance", "get_security_group", "get_iam_principal",
 ]
 
 # SIEM 조회 도구(#212). 수집(#218)과 같은 ELK에 같은 환경변수로 접속한다.
@@ -391,6 +397,29 @@ list_max_items = 10
 # 통째로 빼고(개수만, recommendations_omitted), 마지막에는 Case마다 id·제목과 개수만 남긴다(detail_omitted).
 # 한도가 그 마지막 단계 한 건(약 500자)보다 작을 때만 오류다
 result_max_chars = 4000
+
+# AWS 상태 조회 도구(#397, D-090, boto3 D-089): get_ec2_instance·get_security_group·get_iam_principal.
+# 조회 시점의 현재 상태만 읽는다(과거 이벤트는 query_siem). 부르는 API는 코드에 고정한 읽기 API뿐이다.
+# 서버의 기본 자격증명(AWS 표준 자격증명 체인)으로 sts:AssumeRole만 불러 soc-readonly 역할을 빌리고,
+# 그 임시 자격증명으로 계정을 확인한 뒤에만 조회한다. 액세스 키 항목은 여기에 두지 않는다.
+# 준비 방법과 정책 예시는 docs/notes/397-aws-state-tools.md
+[tools.aws]
+# 요청 단위 접속·읽기 제한(초). 넘으면 TOOL_ERROR code=timeout. 재시도는 하지 않는다
+connect_timeout_seconds = 5
+read_timeout_seconds = 10
+# 호출 한 번(하위 API 여러 개 포함)의 전체 마감 시간(초, D-039와 같은 뜻). API를 부르기 전마다 본다
+deadline_seconds = 15
+# AssumeRole 세션 이름. 우리 조회도 CloudTrail에 이 이름으로 남는다(trust policy 조건과 같게 둔다)
+role_session_name = "soc-agent-readonly"
+# 자원 안 목록(태그·규칙·IP·보안그룹·액세스 키·정책·그룹) 하나의 항목 수 상한. 넘으면 <목록>_omitted
+list_max_items = 50
+# 조회해도 되는 AWS 계정. 기본은 비어 있어 도구가 등록되지 않는다(전부 거부). 이번에는 하나만 둘 수 있다.
+# 실제 값은 config/local.toml(커밋 안 함)에 [[tools.aws.accounts]]로 적는다. 예:
+#   [[tools.aws.accounts]]
+#   id = "123456789012"               # 12자리 계정 ID. 역할 ARN의 계정과 같아야 한다
+#   role_arn_env = "AWS_TOOL_ROLE_ARN" # soc-readonly ARN을 담은 환경변수 이름
+#   regions = ["ap-northeast-2"]       # region 인자가 받는 값. 생략하면 첫 값, STS도 첫 값으로 부른다
+accounts = []
 
 # L2 Ticket 벡터·그래프 분류(#370, Incident 분류 방법 D-027).
 [l2.branch]
