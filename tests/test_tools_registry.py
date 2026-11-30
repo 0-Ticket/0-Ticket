@@ -858,6 +858,12 @@ def test_startup_check_reports_unknown_names_without_the_name() -> None:
         lambda c: c["agent"]["l1"].pop("max_tool_result_chars"),
         lambda c: c["agent"]["l1"].update(max_tool_result_chars="x"),
         lambda c: c["llm"].pop("strict_mode"),
+        # 아래는 리뷰에서 찾은 값(#411). run에서 실패하거나 모든 도구 결과를 막는 값이다
+        lambda c: c["agent"]["l1"].update(max_tool_result_chars=float("inf")),
+        lambda c: c["agent"]["l1"].update(max_tool_result_chars=0),
+        lambda c: c["agent"]["l1"].update(max_tool_result_chars=-5),
+        lambda c: c["llm"].update(strict_mode="false"),
+        lambda c: c["agent"]["l1"].update(max_tool_result_chars=True),
     ],
 )
 def test_startup_check_reports_missing_result_limits(change: Any) -> None:
@@ -866,10 +872,50 @@ def test_startup_check_reports_missing_result_limits(change: Any) -> None:
     assert REGISTRY.check_allowed(cfg, stages=["l1"]) == ToolConfigFailure("tool_limits")
 
 
-def test_task_without_tools_does_not_need_result_limits() -> None:
+def test_infinite_result_limit_is_a_tool_config_error_in_session() -> None:
+    """int(inf)의 OverflowError가 run 밖으로 새지 않고 provider_error로 끝난다(#411 리뷰)."""
+    cfg = copy.deepcopy(config(["records"]))
+    cfg["agent"]["l1"]["max_tool_result_chars"] = float("inf")
+    with pytest.raises(ToolConfigError):
+        Caller(REGISTRY, cfg)
+    result, _, _ = run([{"final": verdict(ALERT_ID)}], cfg=cfg)
+    assert result.failure == "provider_error"
+
+
+def test_session_still_accepts_values_only_the_startup_check_rejects() -> None:
+    """0 한도와 문자열 strict_mode는 기동 검사만 막는다. session() 동작은 그대로다(#411)."""
+    cfg = copy.deepcopy(config(["records"]))
+    cfg["agent"]["l1"]["max_tool_result_chars"] = 0
+    cfg["llm"]["strict_mode"] = "false"
+    Caller(REGISTRY, cfg)
+
+
+def test_enabled_stage_needs_result_limits_even_without_tools() -> None:
+    """session()은 도구가 없는 run에서도 한도를 읽는다. 기동 검사도 단계마다 본다(#411 리뷰)."""
     cfg = copy.deepcopy(startup_config({"l1_alert_triage": []}))
     cfg["agent"]["l1"].pop("max_tool_result_chars")
-    assert REGISTRY.check_allowed(cfg, stages=["l1"]) is None
+    assert REGISTRY.check_allowed(cfg, stages=["l1"]) == ToolConfigFailure("tool_limits")
+    with pytest.raises(ToolConfigError):
+        REGISTRY.session(stage="l1", task="l1_alert_triage", config=cfg, recorder=None)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("max_limit", "bad"),
+        ("max_limit", 0),
+        ("max_limit", True),
+        ("default_limit", "bad"),
+        ("default_limit", -1),
+        ("default_limit", 500),  # max_limit 기본값 100보다 크다
+    ],
+)
+def test_startup_check_reports_bad_count_limits_for_limit_tools(key: str, value: Any) -> None:
+    """[tools] max_limit·default_limit은 run 안에서 도구 모양을 만들 때 읽힌다(#411 리뷰)."""
+    cfg = startup_config({"l1_alert_triage": ["spy"]}, **{key: value})
+    assert REGISTRY.check_allowed(cfg, stages=["l1"]) == ToolConfigFailure("tool_limits")
+    cfg = startup_config({"l1_alert_triage": ["records"]}, **{key: value})
+    assert REGISTRY.check_allowed(cfg, stages=["l1"]) is None  # limit 인자가 있는 도구가 없다
 
 
 @pytest.mark.parametrize("checker", [_check_config, _check_config_crashes])
@@ -935,3 +981,11 @@ def test_default_config_passes_the_startup_check(default_config_dir: Any) -> Non
 
     cfg = load_full_config(default_config_dir)
     assert default_registry().check_allowed(cfg, stages=["l1", "l2", "l3"]) is None
+
+
+def test_default_count_limit_above_max_limit_fails_startup() -> None:
+    """limit을 생략하면 default_limit이 검사 없이 쓰인다. max_limit보다 크면 막는다(#411 리뷰)."""
+    cfg = startup_config({"l1_alert_triage": ["spy"]}, max_limit=10, default_limit=20)
+    assert REGISTRY.check_allowed(cfg, stages=["l1"]) == ToolConfigFailure("tool_limits")
+    cfg = startup_config({"l1_alert_triage": ["spy"]}, max_limit=10, default_limit=10)
+    assert REGISTRY.check_allowed(cfg, stages=["l1"]) is None

@@ -347,7 +347,7 @@ def main(
 
 _TOOL_FAILURES = {
     "unknown_tool": "허용 목록에 등록되지 않은 도구 이름이 있다",
-    "tool_limits": "도구 결과 한도나 strict_mode",
+    "tool_limits": "도구 결과·건수 한도나 strict_mode",
 }
 
 

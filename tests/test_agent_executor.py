@@ -482,7 +482,9 @@ def test_main_runs_until_stop_event(tmp_path: Path) -> None:
         "[executor]\nshutdown_timeout_seconds = 5\n"
         "[executor.l1]\ninterval_seconds = 0.01\npoll_limit = 1\nworkers = ['soc.test:a']\n"
         "[executor.l2]\ninterval_seconds = 0\npoll_limit = 1\nworkers = []\n"
-        "[executor.l3]\ninterval_seconds = 0\npoll_limit = 1\nworkers = []\n",
+        "[executor.l3]\ninterval_seconds = 0\npoll_limit = 1\nworkers = []\n"
+        "[agent.l1]\nmax_tool_result_chars = 6000\n[agent.l2]\nmax_tool_result_chars = 8000\n"
+        "[llm]\nstrict_mode = false\n",  # 기동 도구 설정 검사(#411)
         encoding="utf-8",
     )
     worker = FakeWorker("l1", "a", ["a1"])
@@ -498,7 +500,9 @@ def test_main_with_bad_config_exits_two(tmp_path: Path, capsys: pytest.CaptureFi
         "[executor]\nshutdown_timeout_seconds = 5\n"
         "[executor.l1]\ninterval_seconds = 1\npoll_limit = 1\nworkers = ['tests.x:build']\n"
         "[executor.l2]\ninterval_seconds = 0\npoll_limit = 1\nworkers = []\n"
-        "[executor.l3]\ninterval_seconds = 0\npoll_limit = 1\nworkers = []\n",
+        "[executor.l3]\ninterval_seconds = 0\npoll_limit = 1\nworkers = []\n"
+        "[agent.l1]\nmax_tool_result_chars = 6000\n[agent.l2]\nmax_tool_result_chars = 8000\n"
+        "[llm]\nstrict_mode = false\n",  # 기동 도구 설정 검사(#411)
         encoding="utf-8",
     )
     assert main([], config_dir=tmp_path) == 2
@@ -513,7 +517,9 @@ def write_two_stage_config(tmp_path: Path) -> None:
         "[executor]\nshutdown_timeout_seconds = 5\n"
         "[executor.l1]\ninterval_seconds = 0.01\npoll_limit = 1\nworkers = ['soc.test:a']\n"
         "[executor.l2]\ninterval_seconds = 0.01\npoll_limit = 1\nworkers = ['soc.test:b']\n"
-        "[executor.l3]\ninterval_seconds = 0\npoll_limit = 1\nworkers = []\n",
+        "[executor.l3]\ninterval_seconds = 0\npoll_limit = 1\nworkers = []\n"
+        "[agent.l1]\nmax_tool_result_chars = 6000\n[agent.l2]\nmax_tool_result_chars = 8000\n"
+        "[llm]\nstrict_mode = false\n",  # 기동 도구 설정 검사(#411)
         encoding="utf-8",
     )
 
@@ -650,7 +656,7 @@ def test_main_with_missing_result_limit_exits_two(
     local = '[agent.l1]\nmax_tool_result_chars = "x"\n'
     assert run_default(default_config_dir, local, monkeypatch, built) == 2
     assert built == []
-    assert "도구 설정 오류: 도구 결과 한도나 strict_mode" in capsys.readouterr().err
+    assert "도구 설정 오류: 도구 결과·건수 한도나 strict_mode" in capsys.readouterr().err
 
 
 def test_main_with_default_config_starts_as_before(
@@ -673,3 +679,30 @@ def test_main_checks_only_the_stages_that_run(
     assert run_default(default_config_dir, on, monkeypatch, built) == 2
     assert built == []
     assert "도구 설정 오류: get_attack_actor" in capsys.readouterr().err
+
+
+def test_main_with_unknown_tool_name_exits_two_without_the_name(
+    default_config_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    built: list[str] = []
+    local = "[tools.allowed]\nl1_alert_triage = ['no_such_tool']\n"
+    assert run_default(default_config_dir, local, monkeypatch, built) == 2
+    assert built == []
+    err = capsys.readouterr().err
+    assert "도구 설정 오류: 허용 목록에 등록되지 않은 도구 이름이 있다" in err
+    assert "no_such_tool" not in err
+
+
+def test_main_with_infinite_result_limit_exits_two(
+    default_config_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """int(inf)가 OverflowError로 traceback을 내던 값(#411 리뷰, QA 재현)."""
+    built: list[str] = []
+    assert (
+        run_default(
+            default_config_dir, "[agent.l1]\nmax_tool_result_chars = inf\n", monkeypatch, built
+        )
+        == 2
+    )
+    assert built == []
+    assert "도구 설정 오류: 도구 결과" in capsys.readouterr().err
