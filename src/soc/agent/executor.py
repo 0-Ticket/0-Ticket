@@ -44,7 +44,7 @@ from soc.agent.config import load_full_config
 from soc.agent.types import STAGES, AgentWorker
 from soc.case_index.runtime import install_service as install_case_service
 from soc.similar.runtime import install_service
-from soc.tools import ToolConfigError
+from soc.tools import ToolConfigError, default_registry
 from soc.tools.aws import install_service as install_aws_service
 
 logger = logging.getLogger("soc.agent.executor")
@@ -309,8 +309,8 @@ def main(
     stop_event: threading.Event | None = None,
     resolve: Resolve = resolve_factory,
 ) -> int:
-    """uv run python -m soc.agent. 종료 코드: 0 정상, 1 종료 대기 시간 초과, 2 설정 오류,
-    3 단계 스레드가 죽음(D-056)."""
+    """uv run python -m soc.agent. 종료 코드: 0 정상, 1 종료 대기 시간 초과,
+    2 설정 오류(기동할 때 하는 도구 설정 검사 포함, #411), 3 단계 스레드가 죽음(D-056)."""
     build_parser().parse_args(argv)
     set_tracing_disabled(True)  # 진입점에서 끈다(D-022). run_agent도 다시 끈다
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -319,6 +319,11 @@ def main(
 
     try:
         config = load_full_config(config_dir)
+        # 틀린 도구 설정으로 모든 run이 "도구 설정 오류"로 끝나 L1 대상이 held로 쌓이지 않게(#411)
+        failure = check_tools(config)
+        if failure is not None:
+            err(f"도구 설정 오류: {failure}")
+            return 2
         install_service(config)  # 워커가 만들어지기 전에: L1 워커가 색인 함수를 받아 간다(#313)
         install_case_service(
             config
@@ -338,6 +343,27 @@ def main(
         err("등록된 워커가 없다. [executor.<단계>]의 workers와 interval_seconds를 확인한다")
         return 0
     return run_executor(executor, stop_event)
+
+
+_TOOL_FAILURES = {
+    "unknown_tool": "허용 목록에 등록되지 않은 도구 이름이 있다",
+    "tool_limits": "도구 결과 한도나 strict_mode",
+}
+
+
+def check_tools(config: Mapping[str, Any]) -> str | None:
+    """켜진 에이전트 단계(l1·l2·l3)의 도구 설정을 기동할 때 한 번 검사한다(#411).
+
+    run 시작 전 검사(registry.session)와 같은 것을 공유 객체와 관계없이 본다. 틀리면 운영자에게
+    보일 짧은 문구(도구 이름 또는 종류), 맞으면 None. 설정 값과 예외 메시지는 넣지 않는다.
+    [executor]가 틀리면 ExecutorConfigError.
+    """
+    _, settings = read_settings(config)
+    stages = [s.stage for s in settings if s.stage in STAGES and s.interval_seconds and s.workers]
+    failure = default_registry().check_allowed(config, stages=stages)
+    if failure is None:
+        return None
+    return failure.tool or _TOOL_FAILURES[failure.code]
 
 
 def run_executor(

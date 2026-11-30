@@ -1,0 +1,4 @@
+# #411: 기동할 때 걸러야 하는 도구 설정(손으로 만든 샘플). config/default.toml 위에 local.toml로 덮어쓴다.
+# limit_max가 0이라 search_similar_cases의 check_config가 실패한다(값은 출력되면 안 된다)
+[tools.similar_cases]
+limit_max = 0

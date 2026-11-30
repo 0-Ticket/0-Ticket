@@ -18,11 +18,13 @@ import psycopg
 from soc.agent.llm import build_client
 from soc.api.db import DATABASE_URL_ENV
 from soc.db.migrate import unapplied_migrations
-from soc.tools import default_registry
+from soc.tools import ToolConfigFailure, default_registry
 from soc.tools.db import DATABASE_URL_ENV as AGENT_DATABASE_URL_ENV
+from soc.tools.registry import used_tools
 
 Probe = Callable[[dict[str, Any]], None]
 SIMILAR_TOOL = "search_similar_cases"
+PIPE_STAGES = ("l1", "l2")  # 파이프가 띄우는 에이전트 단계(D-054). L3는 띄우지 않는다
 CONNECT_TIMEOUT = 5
 
 
@@ -112,9 +114,10 @@ def run_checks(
     config: Mapping[str, Any], probes: Probes, environ: Mapping[str, str]
 ) -> list[Check]:
     cfg = copy.deepcopy(dict(config))
-    # [tools.allowed]의 키는 태스크 이름이다(#382, D-086). _stages와 같은 범위(l1·l2)만 본다.
+    # [tools.allowed]에서 l1·l2 run이 실제로 쓰는 목록만 모은다(runner와 같은 규칙, D-086, #411).
+    # _stages와 같은 범위다. 쓰이지 않는 키(태스크 키 옆의 단계 키 등)는 보지 않는다
     table = cfg.get("tools", {}).get("allowed", {})
-    allowed = [n for key, names in table.items() if not key.startswith("l3") for n in names]
+    allowed = [n for _, names in used_tools(table, stages=PIPE_STAGES) for n in names]
     registry = default_registry()
     bundles = {registry.get(n).bundle for n in allowed if registry.get(n) is not None}
     needs_vector = SIMILAR_TOOL in allowed
@@ -138,12 +141,12 @@ def run_checks(
         probed("qdrant", probes.qdrant, needed=needs_vector),
         probed("embedder", probes.embedder, needed=needs_vector),
         probed("llm", probes.llm),
-        _tools(cfg, allowed, bundles, registry.names(), environ),
+        _tools(cfg, bundles, registry.check_allowed(cfg, stages=PIPE_STAGES), environ),
     ]
 
 
 def _stages(config: Mapping[str, Any]) -> Check:
-    for stage in ("l1", "l2"):
+    for stage in PIPE_STAGES:
         values = config.get("executor", {}).get(stage, {})
         if not values.get("interval_seconds", 0) > 0 or not values.get("workers"):
             return Check("stages", "FAIL", f"{stage}_off")
@@ -152,13 +155,18 @@ def _stages(config: Mapping[str, Any]) -> Check:
 
 def _tools(
     config: Mapping[str, Any],
-    allowed: list[str],
     bundles: set[str],
-    registered: list[str],
+    failure: ToolConfigFailure | None,
     environ: Mapping[str, str],
 ) -> Check:
-    if any(name not in registered for name in allowed):
-        return Check("tools_config", "FAIL", "unknown_tool")
+    """run 시작 전 검사(레지스트리 check_allowed, #411) → SIEM 환경변수 → CA 인증서. 첫 실패 하나만.
+
+    코드: unknown_tool, tool_limits, tool_config:<도구 이름>, siem_env, ca_cert. 도구 이름은
+    레지스트리의 상수라 내고, 설정 값·예외 메시지·사람이 쓴 이름은 내지 않는다.
+    """
+    if failure is not None:
+        code = failure.code if failure.tool is None else f"{failure.code}:{failure.tool}"
+        return Check("tools_config", "FAIL", code)
     if "siem" in bundles:
         siem = config.get("tools", {}).get("siem", {})
         for key in ("url_env", "api_key_env"):
