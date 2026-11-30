@@ -90,3 +90,11 @@ supersedes: []
   - "#409에서 유사 사례 공유 객체가 다시 설치되면서"는 #409가 머지된 뒤에야 맞다. 이 계획을 확정한 시점에 #409의 코드는 `main`에 없다. 기동 검사는 공유 객체와 상관없으므로 이 브랜치는 `origin/main`에서 따로 간다.
 
 ## 바뀐 점
+
+- 2026-11-30 · 리뷰(`/review`)에서 찾은 것을 사람이 정했다(D1·D2·D3). 기동 검사는 `session()`보다 더 본다. `session()` 동작은 `inf` 한도가 `ToolConfigError`가 되는 것 말고는 그대로다.
+  - 결과 한도는 1 이상(불리언 아님), `strict_mode`는 불리언이어야 `tool_limits`를 통과한다.
+  - limit 인자가 있는 도구가 허용되면 `[tools] max_limit`·`default_limit`이 정수로 읽혀 1 이상이고 `default_limit ≤ max_limit`이어야 한다.
+  - 결과 한도는 켜진 단계마다 본다(도구가 없는 태스크만 있는 단계도).
+  - `inf` 한도는 `tool_limits`가 된다.
+  - `soc.agent`의 `tool_limits` 문구는 `도구 결과·건수 한도나 strict_mode`다.
+- 2026-11-30 · 리뷰에서 찾은 기존 문제는 고치지 않고 기록과 후속 이슈로 넘긴다(D4). 대상은 `[tools.allowed]` 모양 오류, 표 모양 allowlist 변환, AWS 시작 점검의 단계 범위, run마다 설정을 다시 읽는 것, D-086 규칙 중복이다.
