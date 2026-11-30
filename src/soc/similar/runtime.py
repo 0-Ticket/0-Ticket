@@ -4,6 +4,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
+from soc.agent.types import TASK_NAMES
 from soc.similar.index import PURPOSE
 from soc.store import BgeM3Embedder, ConfigError, Embedder, StoreError, VectorStore
 from soc.store.config import read_settings
@@ -12,6 +13,9 @@ from soc.tools.similar_cases import NAME as TOOL_NAME
 from soc.tools.similar_cases import SERVICE as SERVICE_NAME
 
 logger = logging.getLogger("soc.similar")
+
+# 이 도구를 받을 수 있는 태스크(D-086). 이름의 접두어가 단계이고, 단계 키 l1·l2는 대체 키다
+TASKS = tuple(task for task in TASK_NAMES if task.startswith(("l1_", "l2_")))
 
 
 @dataclass(frozen=True)
@@ -23,12 +27,18 @@ class SimilarService:
 
 
 def build_service(config: dict[str, Any]) -> SimilarService | None:
-    """도구를 허용했고 Qdrant 주소 환경변수가 있을 때만 만든다. 모델은 처음 쓸 때 올라간다.
+    """L1·L2 태스크 중 하나에 도구가 허용돼 있고 Qdrant 주소 환경변수가 있을 때만 만든다.
+    모델은 처음 쓸 때 올라간다.
 
-    아니면 None. 설정이 틀렸거나 Qdrant 주소를 쓸 수 없는 경우도 None이고, 종류만 로그에 남긴다.
+    허용 목록은 runner가 고르는 규칙과 같게 본다(D-086, #409): 태스크 키가 있으면 그것을, 없으면
+    단계 키(`l1`·`l2`)를 본다. 아니면 None. 설정이 틀렸거나 Qdrant 주소를 쓸 수 없는 경우도
+    None이고, 종류만 로그에 남긴다.
     """
     allowed = config.get("tools", {}).get("allowed", {})
-    if not any(TOOL_NAME in allowed.get(stage, []) for stage in ("l1", "l2")):
+    if not any(
+        TOOL_NAME in allowed.get(task if task in allowed else task.split("_", 1)[0], [])
+        for task in TASKS
+    ):
         return None
     try:
         settings = read_settings(config["store"])
