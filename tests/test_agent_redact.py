@@ -42,6 +42,21 @@ def test_agent_database_password_is_redacted() -> None:
     assert out == {"error": f"auth failed for {REDACTED}"}
 
 
+@pytest.mark.parametrize("name", ["AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"])
+def test_aws_default_credential_secrets_are_redacted(name: str) -> None:
+    # 설정에 *_env가 없어도 boto3가 직접 읽는 표준 이름은 가린다(#397)
+    env = {name: "fake-aws-secret-0123456789", "AWS_ACCESS_KEY_ID": "AKIAFAKEFAKEFAKE0009"}
+    out = build_redactor(CONFIG, env)({"text": "leaked fake-aws-secret-0123456789 here"})
+    assert out == {"text": f"leaked {REDACTED} here"}
+    # 액세스 키 ID는 비밀이 아니라 그대로 둔다(IAM 조회 결과에 나온다)
+    assert build_redactor(CONFIG, env)("AKIAFAKEFAKEFAKE0009") == "AKIAFAKEFAKEFAKE0009"
+
+
+def test_short_aws_secret_is_not_redacted() -> None:
+    out = build_redactor(CONFIG, {"AWS_SESSION_TOKEN": "short"})("short word")
+    assert out == "short word"
+
+
 def test_secret_shaped_values_are_redacted() -> None:
     cases = {
         "password=fake-eeee next": "password=" + REDACTED + " next",

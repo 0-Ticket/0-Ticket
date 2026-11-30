@@ -593,7 +593,8 @@ def production_config() -> dict[str, Any]:
 def test_default_registry_has_the_production_tools() -> None:
     # #212에서 SIEM 도구 2개, #213에서 SSH 점검 도구 1개, #309에서 위협 인텔 조회 1개,
     # #311에서 로컬 ATT&CK·KEV 조회 3개, #313에서 유사 사례 검색 1개,
-    # #382에서 원문 조회 get_raw 1개, #389에서 행위자 조회 1개, #392에서 Case 검색 1개가 늘었다
+    # #382에서 원문 조회 get_raw 1개, #389에서 행위자 조회 1개, #392에서 Case 검색 1개,
+    # #397에서 AWS 상태 조회 3개가 늘었다
     names = default_registry().names()
     assert names == [
         *PRODUCTION_TOOLS,
@@ -607,6 +608,9 @@ def test_default_registry_has_the_production_tools() -> None:
         "get_attack_actor",
         "search_similar_cases",
         "search_confirmed_cases",
+        "get_ec2_instance",
+        "get_security_group",
+        "get_iam_principal",
     ]
 
 

@@ -1,0 +1,76 @@
+{
+  "get_user": {
+    "User": {
+      "Path": "/",
+      "UserName": "alice",
+      "UserId": "AIDAFAKEFAKEFAKE0001",
+      "Arn": "arn:aws:iam::111122223333:user/alice",
+      "CreateDate": "2025-01-02T03:04:05Z",
+      "PasswordLastUsed": "2026-11-29T10:00:00Z",
+      "PermissionsBoundary": {
+        "PermissionsBoundaryType": "Policy",
+        "PermissionsBoundaryArn": "arn:aws:iam::111122223333:policy/boundary"
+      }
+    }
+  },
+  "list_access_keys": {
+    "AccessKeyMetadata": [
+      {
+        "UserName": "alice",
+        "AccessKeyId": "AKIAFAKEFAKEFAKE0001",
+        "Status": "Active",
+        "CreateDate": "2025-06-01T00:00:00Z"
+      },
+      {
+        "UserName": "alice",
+        "AccessKeyId": "AKIAFAKEFAKEFAKE0002",
+        "Status": "Inactive",
+        "CreateDate": "2025-01-02T03:04:05Z"
+      }
+    ],
+    "IsTruncated": false
+  },
+  "get_access_key_last_used": {
+    "AKIAFAKEFAKEFAKE0001": {
+      "UserName": "alice",
+      "AccessKeyLastUsed": {
+        "LastUsedDate": "2026-11-29T11:00:00Z",
+        "ServiceName": "s3",
+        "Region": "ap-northeast-2"
+      }
+    },
+    "AKIAFAKEFAKEFAKE0002": {
+      "UserName": "alice",
+      "AccessKeyLastUsed": {"ServiceName": "N/A", "Region": "N/A"}
+    }
+  },
+  "list_attached_user_policies": {
+    "AttachedPolicies": [
+      {"PolicyName": "ReadOnlyAccess", "PolicyArn": "arn:aws:iam::aws:policy/ReadOnlyAccess"}
+    ],
+    "IsTruncated": false
+  },
+  "list_user_policies": {"PolicyNames": ["inline-s3"], "IsTruncated": false},
+  "list_groups_for_user": {
+    "Groups": [
+      {
+        "Path": "/",
+        "GroupName": "developers",
+        "GroupId": "AGPAFAKEFAKEFAKE0001",
+        "Arn": "arn:aws:iam::111122223333:group/developers",
+        "CreateDate": "2025-01-01T00:00:00Z"
+      }
+    ],
+    "IsTruncated": false
+  },
+  "list_mfa_devices": {
+    "MFADevices": [
+      {
+        "UserName": "alice",
+        "SerialNumber": "arn:aws:iam::111122223333:mfa/alice",
+        "EnableDate": "2025-01-03T00:00:00Z"
+      }
+    ],
+    "IsTruncated": false
+  }
+}

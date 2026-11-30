@@ -8,6 +8,7 @@ requires-python = ">=3.13"
 dependencies = [
     "argon2-cffi==25.1.0",
     "asyncssh==2.24.1",
+    "boto3==1.44.13",
     "fastapi==0.162.0",
     "httpx==0.28.1",
     "huggingface-hub==2.4.0",

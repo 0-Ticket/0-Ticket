@@ -9,7 +9,9 @@ JSON 값(dict·list·str·숫자·불리언·None)만 받는다. 그 밖의 타�
    모델에게 가는 도구 결과는 JSON 문자열이라 ", \\, <, >가 이스케이프되므로(registry._dump)
    이스케이프된 모양도 함께 가린다. 여러 줄인 값(SSH 개인 키, #213)은 값 전체와 함께 줄마다
    가린다. 근거 ID 모양(접두사 + UUIDv7)은 이 치환에서만 건너뛴다.
-2. DB 주소(DATABASE_URL, AGENT_DATABASE_URL)의 비밀번호, 그리고 문자열 속 URL의 비밀번호 자리
+2. DB 주소(DATABASE_URL, AGENT_DATABASE_URL)의 비밀번호, 그리고 문자열 속 URL의 비밀번호 자리.
+   AWS 기본 자격증명의 비밀 값(AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN)도 설정에 *_env가 없지만
+   boto3가 직접 읽는 표준 이름이라 고정으로 가린다(#397)
 3. password=·token=·secret=·api_key 모양의 값, Authorization: Bearer|Basic|ApiKey, 그리고 이름이
    password·api_key·token·secret 등인 객체 키(JSON 문자열 속의 "키": "값" 모양 포함)의 값.
    pwd=는 값이 /로 시작하는 두 단계 이상 경로(sudo의 PWD=/home/alice)면 건너뛴다.
@@ -34,6 +36,8 @@ REDACTED = "[REDACTED]"
 # 너무 짧은 값은 평범한 낱말까지 지우므로 가리지 않는다(8자 미만 비밀은 못 가린다. security.md).
 _MIN_SECRET_LENGTH = 8
 _DATABASE_URL_ENVS = ("DATABASE_URL", "AGENT_DATABASE_URL")
+# 설정에 *_env로 적지 않고 boto3가 표준 자격증명 체인으로 직접 읽는 비밀(#397, D-090)
+_FIXED_SECRET_ENVS = ("AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")
 _SECRET_KEYS = frozenset(
     {
         "password",
@@ -112,6 +116,10 @@ def build_redactor(
             if secret and len(secret) >= _MIN_SECRET_LENGTH:
                 secrets.add(secret)
                 secrets.update(_lines(secret))
+    for name in _FIXED_SECRET_ENVS:
+        secret = environ.get(name)
+        if secret and len(secret) >= _MIN_SECRET_LENGTH:
+            secrets.add(secret)
     for name in _DATABASE_URL_ENVS:
         password = _database_password(environ.get(name))
         if password and len(password) >= _MIN_SECRET_LENGTH:

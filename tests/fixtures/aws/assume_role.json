@@ -1,0 +1,12 @@
+{
+  "Credentials": {
+    "AccessKeyId": "ASIAFAKEFAKEFAKE0001",
+    "SecretAccessKey": "fake-temp-secret-key-0000000000000000001",
+    "SessionToken": "fake-temp-session-token-00000000000000000001",
+    "Expiration": "2026-11-30T01:00:00Z"
+  },
+  "AssumedRoleUser": {
+    "AssumedRoleId": "AROAFAKEFAKEFAKE0001:soc-agent-readonly",
+    "Arn": "arn:aws:sts::111122223333:assumed-role/soc-readonly/soc-agent-readonly"
+  }
+}

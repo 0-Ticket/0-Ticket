@@ -1,0 +1,5 @@
+{
+  "UserId": "AROAFAKEFAKEFAKE0001:soc-agent-readonly",
+  "Account": "111122223333",
+  "Arn": "arn:aws:sts::111122223333:assumed-role/soc-readonly/soc-agent-readonly"
+}
