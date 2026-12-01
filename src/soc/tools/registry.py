@@ -72,6 +72,33 @@ class ToolConfigError(Exception):
     """레지스트리나 허용 목록 설정이 잘못됐다(이름 중복, 등록되지 않은 이름 등)."""
 
 
+ToolConfigCode = Literal["unknown_tool", "tool_limits", "tool_config"]
+
+
+@dataclass(frozen=True)
+class ToolConfigFailure:
+    """기동 검사(check_allowed)가 찾은 첫 설정 오류(#411). 설정 값과 예외 메시지는 담지 않는다.
+
+    code
+    - unknown_tool: 허용 목록에 등록되지 않은 이름이 있다. 그 이름은 사람이 설정에 쓴 값이라
+      담지 않는다
+    - tool_limits: [agent.<단계>] max_tool_result_chars, [llm] strict_mode, [tools] max_limit·
+      default_limit 중 하나가 없거나 틀렸다
+    - tool_config: tool(레지스트리의 도구 이름)의 check_config나 configure가 실패했다
+    """
+
+    code: ToolConfigCode
+    tool: str | None = None
+
+
+class _Invalid(ToolConfigError):
+    """session과 check_allowed가 함께 쓰는 검사의 실패. 밖에서는 ToolConfigError로 보인다."""
+
+    def __init__(self, message: str, code: ToolConfigCode, tool: str | None = None) -> None:
+        super().__init__(message)
+        self.failure = ToolConfigFailure(code, tool)
+
+
 @dataclass(frozen=True)
 class Arg:
     """도구 인자 하나의 모양. 정의에 없는 인자나 범위 밖 값은 invalid_argument다."""
@@ -202,17 +229,9 @@ class ToolRegistry:
         결과 길이 한도와 strict_mode는 태스크가 아니라 stage의 값을 쓴다.
         """
         tools = config.get("tools", {})
-        table = tools.get("allowed", {})
-        key = task if task is not None and task in table else stage
-        allowed = list(table.get(key, []))
-        unknown = [name for name in allowed if name not in self._specs]
-        if unknown:
-            raise ToolConfigError("허용 목록에 등록되지 않은 도구 이름이 있다")
-        try:
-            max_chars = int(config["agent"][stage]["max_tool_result_chars"])
-            strict = bool(config["llm"]["strict_mode"])
-        except (KeyError, TypeError, ValueError):
-            raise ToolConfigError("도구 결과 한도나 strict_mode 설정이 없다") from None
+        allowed = allowed_names(tools.get("allowed", {}), stage=stage, task=task)
+        self._known(allowed)
+        max_chars, strict = _limits(config, stage)
         services = dict(services or {})
         # 필요한 공유 객체가 없는 도구는 이 실행에서 모델에게 보이지 않는다(설정 검사도 하지 않는다)
         specs = [
@@ -221,14 +240,7 @@ class ToolRegistry:
             if self._specs[name].requires_service in (None, *services)
         ]
         for spec in specs:
-            if spec.check_config is None:
-                continue
-            try:
-                spec.check_config(tools)
-            except ToolConfigError:
-                raise
-            except Exception:  # 검사 코드의 예외도 설정 오류로 본다. 메시지는 남기지 않는다
-                raise ToolConfigError("도구 설정을 검사하지 못했다") from None
+            _check(spec, tools)
         specs = [shaped for spec in specs if (shaped := _configured(spec, tools)) is not None]
         return ToolSession(
             specs=specs,
@@ -238,6 +250,112 @@ class ToolRegistry:
             recorder=recorder,
             services=services,
         )
+
+    def check_allowed(
+        self, config: Mapping[str, Any], *, stages: Iterable[str]
+    ) -> ToolConfigFailure | None:
+        """기동할 때 session과 같은 검사를 한 번 한다(#411). 찾은 첫 오류, 없으면 None.
+
+        stages의 태스크(`soc.agent.types.TASK_NAMES`)마다 session과 같은 규칙(D-086)으로
+        목록을 고른다. session과 달리 공유 객체가 없는 도구도 본다. 나중에 공유 객체가 생기면 그
+        도구가 run마다 실패하기 때문이다. 순서: 등록되지 않은 이름 → 단계마다 결과 한도·strict_mode
+        → [tools] 건수 한도(limit 인자가 있는 도구가 있을 때) → 도구별 check_config → configure.
+        쓰이지 않는 키(태스크 키 옆의 단계 키 등)는 보지 않는다.
+
+        session()보다 엄격한 곳이 있다(#411 리뷰). 결과 한도는 1 이상, strict_mode는 불리언이어야
+        하고, [tools] max_limit·default_limit은 정수로 읽혀 1 이상이고 default_limit ≤ max_limit
+        이어야 한다(불리언은 받지 않는다). 이 값들은 session()은
+        통과하지만 run 안에서 실패하거나 모든 도구 결과를 막는다.
+        """
+        stages = list(dict.fromkeys(stages))
+        tools = config.get("tools", {})
+        uses = used_tools(tools.get("allowed", {}), stages=stages)
+        names = list(dict.fromkeys(name for _, allowed in uses for name in allowed))
+        try:
+            self._known(names)
+            for stage in stages:  # session()은 도구가 없는 run에서도 한도를 읽는다
+                _startup_limits(config, stage)
+            specs = [self._specs[name] for name in names]
+            if any(spec.limit_argument for spec in specs):
+                _count_limits(tools)
+            for spec in specs:
+                _check(spec, tools)
+            for spec in specs:
+                _configured(spec, tools)
+        except _Invalid as exc:
+            return exc.failure
+        return None
+
+    def _known(self, names: Iterable[str]) -> None:
+        if any(name not in self._specs for name in names):
+            raise _Invalid("허용 목록에 등록되지 않은 도구 이름이 있다", "unknown_tool")
+
+
+def allowed_names(table: Mapping[str, Any], *, stage: str, task: str | None) -> list[str]:
+    """[tools.allowed]에서 한 run이 쓰는 목록. 태스크 키가 있으면 그것, 없으면 단계 키(D-086)."""
+    key = task if task is not None and task in table else stage
+    return list(table.get(key, []))
+
+
+def used_tools(table: Mapping[str, Any], *, stages: Iterable[str]) -> list[tuple[str, list[str]]]:
+    """stages의 태스크마다 (단계, 그 태스크의 목록). 태스크의 단계는 이름의 접두어다(l1_… → l1)."""
+    from soc.agent.types import TASK_NAMES  # soc.agent가 soc.tools를 import하므로 부를 때 읽는다
+
+    wanted = set(stages)
+    out = []
+    for task in TASK_NAMES:
+        stage = task.split("_", 1)[0]
+        if stage in wanted:
+            out.append((stage, allowed_names(table, stage=stage, task=task)))
+    return out
+
+
+def _limits(config: Mapping[str, Any], stage: str) -> tuple[int, bool]:
+    try:
+        max_chars = int(config["agent"][stage]["max_tool_result_chars"])
+        strict = bool(config["llm"]["strict_mode"])
+    except (KeyError, TypeError, ValueError, OverflowError):  # OverflowError: TOML inf
+        raise _Invalid("도구 결과 한도나 strict_mode 설정이 없다", "tool_limits") from None
+    return max_chars, strict
+
+
+def _startup_limits(config: Mapping[str, Any], stage: str) -> None:
+    """기동 검사만 보는 값 조건(#411 리뷰). 0 이하 한도는 모든 도구 결과를 막고, 따옴표 친
+    "false"는 bool()에서 True가 된다. session()은 이 조건을 보지 않는다(동작 불변)."""
+    max_chars, _ = _limits(config, stage)
+    raw = config["agent"][stage]["max_tool_result_chars"]
+    if isinstance(raw, bool) or max_chars < 1 or not isinstance(config["llm"]["strict_mode"], bool):
+        raise _Invalid("도구 결과 한도나 strict_mode 값이 틀렸다", "tool_limits")
+
+
+def _count_limits(tools: Mapping[str, Any]) -> None:
+    """[tools] max_limit·default_limit을 _all_args·_parse_arguments처럼 읽어 본다(#411 리뷰).
+    run 안에서 도구 모양을 만들 때만 읽히는 값이라 session()은 검사하지 않는다. limit을 생략한
+    호출은 default_limit을 max_limit 검사 없이 받으므로 default_limit ≤ max_limit이어야 한다."""
+    values = []
+    for key, default in (("max_limit", 100), ("default_limit", 20)):
+        raw = tools.get(key, default)
+        try:
+            value = int(raw)
+        except (TypeError, ValueError, OverflowError):
+            raise _Invalid("[tools] 건수 한도가 틀렸다", "tool_limits") from None
+        if isinstance(raw, bool) or value < 1:
+            raise _Invalid("[tools] 건수 한도가 틀렸다", "tool_limits")
+        values.append(value)
+    max_limit, default_limit = values
+    if default_limit > max_limit:
+        raise _Invalid("[tools] default_limit이 max_limit보다 크다", "tool_limits")
+
+
+def _check(spec: ToolSpec, tools: Mapping[str, Any]) -> None:
+    if spec.check_config is None:
+        return
+    try:
+        spec.check_config(tools)
+    except ToolConfigError as exc:
+        raise _Invalid(str(exc), "tool_config", spec.name) from None
+    except Exception:  # 검사 코드의 예외도 설정 오류로 본다. 메시지는 남기지 않는다
+        raise _Invalid("도구 설정을 검사하지 못했다", "tool_config", spec.name) from None
 
 
 class ToolSession:
@@ -459,14 +577,14 @@ def _configured(spec: ToolSpec, tools: Mapping[str, Any]) -> ToolSpec | None:
         return spec
     try:
         shaped = spec.configure(tools)
-    except ToolConfigError:
-        raise
+    except ToolConfigError as exc:
+        raise _Invalid(str(exc), "tool_config", spec.name) from None
     except Exception:  # 메시지는 남기지 않는다(check_config와 같다)
-        raise ToolConfigError("도구 모양을 설정으로 정하지 못했다") from None
+        raise _Invalid("도구 모양을 설정으로 정하지 못했다", "tool_config", spec.name) from None
     if shaped is None:
         return None
     if not isinstance(shaped, ToolSpec) or shaped.name != spec.name:
-        raise ToolConfigError("configure가 다른 도구를 돌려줬다")
+        raise _Invalid("configure가 다른 도구를 돌려줬다", "tool_config", spec.name)
     return shaped
 
 

@@ -140,6 +140,8 @@ def test_main_installs_the_case_service_before_the_workers_are_built(
         "[executor.l2]\ninterval_seconds = 0\npoll_limit = 1\nworkers = []\n"
         "[executor.l3]\ninterval_seconds = 0\npoll_limit = 1\nworkers = []\n"
         f"[tools.allowed]\nl3 = ['{TOOL}']\n"
+        # 켜진 단계(l1)의 결과 한도는 기동 도구 설정 검사가 본다(#411)
+        "[agent.l1]\nmax_tool_result_chars = 6000\n[llm]\nstrict_mode = false\n"
         "[store.qdrant]\nurl_env = 'QDRANT_URL'\n"
         "[store.embedder]\nmodel_id = 'BAAI/bge-m3'\n"
         "revision = '5617a9f61b028005a4858fdac845db406aefb181'\n",

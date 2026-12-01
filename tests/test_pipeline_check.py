@@ -159,3 +159,62 @@ def test_run_checks_does_not_change_the_config(config: dict[str, Any]) -> None:
     before = copy.deepcopy(config)
     run_checks(config, OK_PROBES, ENV)
     assert config == before
+
+
+# 기동할 때 하는 도구 설정 검사(#411)
+
+FIXTURES = Path(__file__).parent / "fixtures" / "tools"
+
+
+def with_local(default_config_dir: Path, text: str) -> dict[str, Any]:
+    (default_config_dir / "local.toml").write_text(text, encoding="utf-8")
+    return load_full_config(default_config_dir)
+
+
+def bad_similar_cases(default_config_dir: Path) -> dict[str, Any]:
+    text = (FIXTURES / "bad_similar_cases.toml").read_text(encoding="utf-8")
+    return with_local(default_config_dir, text)
+
+
+def test_wrong_tool_config_fails_with_the_tool_name(default_config_dir: Path) -> None:
+    config = bad_similar_cases(default_config_dir)
+    check = by_name(run_checks(config, OK_PROBES, ENV))["tools_config"]
+    assert (check.status, check.code) == ("FAIL", "tool_config:search_similar_cases")
+    line = format_check(check)
+    assert line == "FAIL tools_config (tool_config:search_similar_cases)"
+    assert "limit_max" not in line and "0" not in line
+
+
+def test_wrong_tool_config_fails_even_without_qdrant(default_config_dir: Path) -> None:
+    """공유 객체가 없어 run에서는 보이지 않는 도구도 기동할 때 검사한다(#411)."""
+    config = bad_similar_cases(default_config_dir)
+    env = {k: v for k, v in ENV.items() if k != "QDRANT_URL"}
+    check = by_name(run_checks(config, OK_PROBES, env))["tools_config"]
+    assert check.code == "tool_config:search_similar_cases"
+
+
+def test_missing_result_limit_fails_as_tool_limits(default_config_dir: Path) -> None:
+    config = with_local(default_config_dir, '[agent.l2]\nmax_tool_result_chars = "x"\n')
+    check = by_name(run_checks(config, OK_PROBES, ENV))["tools_config"]
+    assert (check.status, check.code) == ("FAIL", "tool_limits")
+
+
+def test_l3_only_tool_config_is_not_checked_by_the_pipe(default_config_dir: Path) -> None:
+    """파이프는 L3를 띄우지 않는다. get_attack_actor는 l3 태스크에만 있다."""
+    config = with_local(default_config_dir, "[tools.local_intel]\nactor_techniques_max = 0\n")
+    check = by_name(run_checks(config, OK_PROBES, ENV))["tools_config"]
+    assert check.status == "OK"
+
+
+def test_stage_key_beside_task_keys_is_not_used(config: dict[str, Any]) -> None:
+    """runner 규칙(D-086): l1·l2 태스크 키가 모두 있으면 단계 키 l1은 쓰이지 않는다."""
+    config["tools"]["allowed"]["l1"] = ["no_such_tool"]
+    check = by_name(run_checks(config, OK_PROBES, ENV))["tools_config"]
+    assert check.status == "OK"
+
+
+def test_stage_key_is_used_when_a_task_key_is_missing(config: dict[str, Any]) -> None:
+    del config["tools"]["allowed"]["l1_ticket_judgment"]
+    config["tools"]["allowed"]["l1"] = ["no_such_tool"]
+    check = by_name(run_checks(config, OK_PROBES, ENV))["tools_config"]
+    assert (check.status, check.code) == ("FAIL", "unknown_tool")

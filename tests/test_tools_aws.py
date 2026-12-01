@@ -1177,6 +1177,8 @@ EXECUTOR_TOML = (
     "[executor.l2]\ninterval_seconds = 0\npoll_limit = 1\nworkers = []\n"
     "[executor.l3]\ninterval_seconds = 0\npoll_limit = 1\nworkers = []\n"
     "[tools.allowed]\nl2_investigate = ['get_ec2_instance']\n"
+    # 켜진 단계(l1)의 결과 한도는 기동 도구 설정 검사가 본다(#411)
+    "[agent.l1]\nmax_tool_result_chars = 6000\n[llm]\nstrict_mode = false\n"
     "[tools.aws]\nconnect_timeout_seconds = 5\nread_timeout_seconds = 10\n"
     "deadline_seconds = 15\nrole_session_name = 'soc-agent-readonly'\nlist_max_items = 50\n"
 )

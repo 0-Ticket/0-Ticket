@@ -212,3 +212,28 @@ def test_bad_pipeline_config_exits_2(config_dir: Path, capsys: pytest.CaptureFix
     code = pipeline_main.main([], config_dir=config_dir, probes=OK_PROBES, environ=ENV)
     assert code == 2
     assert "normalize_interval_seconds" in capsys.readouterr().err
+
+
+def test_wrong_tool_config_starts_no_stage_and_exits_4(
+    config_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#411: 틀린 [tools.similar_cases]이면 워커를 만들지 않는다."""
+    fixture = Path(__file__).parent / "fixtures" / "tools" / "bad_similar_cases.toml"
+    local = config_dir / "local.toml"
+    local.write_text(local.read_text(encoding="utf-8") + fixture.read_text(encoding="utf-8"))
+    built: list[str] = []
+    stopped = threading.Event()
+    stopped.set()  # 검사를 통과해 버려도 기다리지 않고 끝난다(테스트가 멈추지 않게)
+    code = pipeline_main.main(
+        [],
+        config_dir=config_dir,
+        stop_event=stopped,
+        resolve=make_resolver({}, built),
+        probes=OK_PROBES,
+        environ=ENV,
+    )
+    out = capsys.readouterr()
+    assert code == 4
+    assert built == []
+    assert "FAIL tools_config (tool_config:search_similar_cases)" in out.out
+    assert "limit_max" not in out.out + out.err

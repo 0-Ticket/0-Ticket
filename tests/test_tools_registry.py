@@ -1,6 +1,7 @@
 """도구 레지스트리(#211). 모두 가짜 모델과 가짜 도구로 돈다(DB 없음)."""
 
 import asyncio
+import copy
 import json
 from typing import Any
 
@@ -16,6 +17,7 @@ from soc.contracts import validate_contract
 from soc.tools import (
     Arg,
     ToolConfigError,
+    ToolConfigFailure,
     ToolError,
     ToolRegistry,
     ToolSpec,
@@ -820,3 +822,170 @@ def test_bad_configure_is_provider_error(configure: Any) -> None:
 def test_tools_without_configure_are_unchanged() -> None:
     caller = Caller(REGISTRY, config())
     assert [t.name for t in caller.session.function_tools()] == ALL
+
+
+# 기동할 때 하는 도구 설정 검사(#411)
+
+
+def _needs_service(tools_config: Any) -> None:
+    CHECKED.append(tools_config)
+    if tools_config.get("broken"):
+        raise ToolConfigError("설정이 틀렸다")
+
+
+def startup_config(table: dict[str, list[str]], **tools: Any) -> dict[str, Any]:
+    cfg = config()
+    cfg["tools"] = {**cfg["tools"], "allowed": table, **tools}
+    return cfg
+
+
+def test_startup_check_passes_a_good_config() -> None:
+    registry = ToolRegistry([spec("checked", _spy, check_config=_check_config), SPY])
+    cfg = startup_config({"l1_alert_triage": ["checked", "spy"]})
+    assert registry.check_allowed(cfg, stages=["l1"]) is None
+
+
+def test_startup_check_reports_unknown_names_without_the_name() -> None:
+    cfg = startup_config({"l1_alert_triage": ["records", "no_such_tool"]})
+    failure = REGISTRY.check_allowed(cfg, stages=["l1"])
+    assert failure == ToolConfigFailure("unknown_tool")
+    assert "no_such_tool" not in repr(failure)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda c: c["agent"]["l1"].pop("max_tool_result_chars"),
+        lambda c: c["agent"]["l1"].update(max_tool_result_chars="x"),
+        lambda c: c["llm"].pop("strict_mode"),
+        # 아래는 리뷰에서 찾은 값(#411). run에서 실패하거나 모든 도구 결과를 막는 값이다
+        lambda c: c["agent"]["l1"].update(max_tool_result_chars=float("inf")),
+        lambda c: c["agent"]["l1"].update(max_tool_result_chars=0),
+        lambda c: c["agent"]["l1"].update(max_tool_result_chars=-5),
+        lambda c: c["llm"].update(strict_mode="false"),
+        lambda c: c["agent"]["l1"].update(max_tool_result_chars=True),
+    ],
+)
+def test_startup_check_reports_missing_result_limits(change: Any) -> None:
+    cfg = copy.deepcopy(startup_config({"l1_alert_triage": ["records"]}))
+    change(cfg)
+    assert REGISTRY.check_allowed(cfg, stages=["l1"]) == ToolConfigFailure("tool_limits")
+
+
+def test_infinite_result_limit_is_a_tool_config_error_in_session() -> None:
+    """int(inf)의 OverflowError가 run 밖으로 새지 않고 provider_error로 끝난다(#411 리뷰)."""
+    cfg = copy.deepcopy(config(["records"]))
+    cfg["agent"]["l1"]["max_tool_result_chars"] = float("inf")
+    with pytest.raises(ToolConfigError):
+        Caller(REGISTRY, cfg)
+    result, _, _ = run([{"final": verdict(ALERT_ID)}], cfg=cfg)
+    assert result.failure == "provider_error"
+
+
+def test_session_still_accepts_values_only_the_startup_check_rejects() -> None:
+    """0 한도와 문자열 strict_mode는 기동 검사만 막는다. session() 동작은 그대로다(#411)."""
+    cfg = copy.deepcopy(config(["records"]))
+    cfg["agent"]["l1"]["max_tool_result_chars"] = 0
+    cfg["llm"]["strict_mode"] = "false"
+    Caller(REGISTRY, cfg)
+
+
+def test_enabled_stage_needs_result_limits_even_without_tools() -> None:
+    """session()은 도구가 없는 run에서도 한도를 읽는다. 기동 검사도 단계마다 본다(#411 리뷰)."""
+    cfg = copy.deepcopy(startup_config({"l1_alert_triage": []}))
+    cfg["agent"]["l1"].pop("max_tool_result_chars")
+    assert REGISTRY.check_allowed(cfg, stages=["l1"]) == ToolConfigFailure("tool_limits")
+    with pytest.raises(ToolConfigError):
+        REGISTRY.session(stage="l1", task="l1_alert_triage", config=cfg, recorder=None)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("max_limit", "bad"),
+        ("max_limit", 0),
+        ("max_limit", True),
+        ("default_limit", "bad"),
+        ("default_limit", -1),
+        ("default_limit", 500),  # max_limit 기본값 100보다 크다
+    ],
+)
+def test_startup_check_reports_bad_count_limits_for_limit_tools(key: str, value: Any) -> None:
+    """[tools] max_limit·default_limit은 run 안에서 도구 모양을 만들 때 읽힌다(#411 리뷰)."""
+    cfg = startup_config({"l1_alert_triage": ["spy"]}, **{key: value})
+    assert REGISTRY.check_allowed(cfg, stages=["l1"]) == ToolConfigFailure("tool_limits")
+    cfg = startup_config({"l1_alert_triage": ["records"]}, **{key: value})
+    assert REGISTRY.check_allowed(cfg, stages=["l1"]) is None  # limit 인자가 있는 도구가 없다
+
+
+@pytest.mark.parametrize("checker", [_check_config, _check_config_crashes])
+def test_startup_check_names_the_tool_whose_config_is_wrong(checker: Any) -> None:
+    registry = ToolRegistry([SPY, spec("checked", _spy, check_config=checker)])
+    cfg = startup_config({"l1_alert_triage": ["spy", "checked"]}, broken=True)
+    assert registry.check_allowed(cfg, stages=["l1"]) == ToolConfigFailure("tool_config", "checked")
+
+
+@pytest.mark.parametrize("configure", [_configure_crashes, _configure_renames])
+def test_startup_check_names_the_tool_whose_configure_fails(configure: Any) -> None:
+    registry = ToolRegistry([spec("configured", _spy, configure=configure)])
+    cfg = startup_config({"l1_alert_triage": ["configured"]})
+    assert registry.check_allowed(cfg, stages=["l1"]) == ToolConfigFailure(
+        "tool_config", "configured"
+    )
+
+
+def test_startup_check_covers_tools_whose_shared_object_is_missing() -> None:
+    """run은 공유 객체가 없는 도구를 검사하지 않는다(지금과 같다). 기동 검사는 본다."""
+    tool = spec("vector", _spy, check_config=_needs_service, requires_service="vector")
+    registry = ToolRegistry([tool])
+    cfg = startup_config({"l1_alert_triage": ["vector"]}, broken=True)
+    CHECKED.clear()
+    caller = Caller(registry, cfg)  # session: 공유 객체가 없어 숨기고 검사도 하지 않는다
+    assert caller.session.function_tools() == [] and CHECKED == []
+    assert registry.check_allowed(cfg, stages=["l1"]) == ToolConfigFailure("tool_config", "vector")
+
+
+def test_startup_check_follows_the_runner_key_rule() -> None:
+    """태스크 키가 있으면 그것만, 없으면 단계 키를 본다(D-086). 켜지 않은 단계는 보지 않는다."""
+    registry = ToolRegistry([SPY, spec("checked", _spy, check_config=_check_config)])
+    # 태스크 키가 있는 l1_alert_triage는 단계 키 l1의 틀린 도구를 보지 않는다. l1_ticket_judgment는
+    # 태스크 키가 없어 단계 키 l1을 본다
+    table = {"l1_alert_triage": ["spy"], "l1": ["checked"]}
+    cfg = startup_config(table, broken=True)
+    assert registry.check_allowed(cfg, stages=["l1"]) == ToolConfigFailure("tool_config", "checked")
+    cfg = startup_config(
+        {"l1_alert_triage": ["spy"], "l1_ticket_judgment": ["spy"], "l1": ["checked"]},
+        broken=True,
+    )
+    assert registry.check_allowed(cfg, stages=["l1"]) is None
+    cfg = startup_config({"l1_alert_triage": ["spy"], "l3_verify": ["checked"]}, broken=True)
+    assert registry.check_allowed(cfg, stages=["l1", "l2"]) is None
+    assert registry.check_allowed(cfg, stages=["l1", "l3"]) == ToolConfigFailure(
+        "tool_config", "checked"
+    )
+
+
+def test_startup_check_reports_unknown_names_before_limits_before_tool_config() -> None:
+    registry = ToolRegistry([SPY, spec("checked", _spy, check_config=_check_config)])
+    table = {"l1_alert_triage": ["checked"], "l2_classify": ["spy"], "l2_report": ["nope"]}
+    cfg = copy.deepcopy(startup_config(table, broken=True))
+    cfg["agent"]["l2"].pop("max_tool_result_chars")
+    assert registry.check_allowed(cfg, stages=["l1", "l2"]) == ToolConfigFailure("unknown_tool")
+    table.pop("l2_report")
+    cfg["tools"]["allowed"] = table
+    assert registry.check_allowed(cfg, stages=["l1", "l2"]) == ToolConfigFailure("tool_limits")
+
+
+def test_default_config_passes_the_startup_check(default_config_dir: Any) -> None:
+    from soc.agent.config import load_full_config
+
+    cfg = load_full_config(default_config_dir)
+    assert default_registry().check_allowed(cfg, stages=["l1", "l2", "l3"]) is None
+
+
+def test_default_count_limit_above_max_limit_fails_startup() -> None:
+    """limit을 생략하면 default_limit이 검사 없이 쓰인다. max_limit보다 크면 막는다(#411 리뷰)."""
+    cfg = startup_config({"l1_alert_triage": ["spy"]}, max_limit=10, default_limit=20)
+    assert REGISTRY.check_allowed(cfg, stages=["l1"]) == ToolConfigFailure("tool_limits")
+    cfg = startup_config({"l1_alert_triage": ["spy"]}, max_limit=10, default_limit=10)
+    assert REGISTRY.check_allowed(cfg, stages=["l1"]) is None
