@@ -1,0 +1,74 @@
+{
+  "format": "soc-aws-replay/1",
+  "responses": [
+    {
+      "service": "ec2",
+      "operation": "DescribeInstances",
+      "region": "ap-northeast-2",
+      "params": {"InstanceIds": ["i-0123456789abcdef0"]},
+      "response": {
+        "Reservations": [
+          {
+            "ReservationId": "r-0123456789abcdef0",
+            "OwnerId": "111122223333",
+            "Instances": [
+              {
+                "InstanceId": "i-0123456789abcdef0",
+                "State": {"Code": 16, "Name": "running"},
+                "InstanceType": "t3.micro",
+                "PrivateIpAddress": "192.0.2.10",
+                "PublicIpAddress": "203.0.113.10",
+                "SecurityGroups": [{"GroupId": "sg-0123456789abcdef0", "GroupName": "web"}]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "service": "ec2",
+      "operation": "DescribeSecurityGroups",
+      "region": "ap-northeast-2",
+      "params": {"GroupIds": ["sg-0123456789abcdef0"]},
+      "response": {
+        "SecurityGroups": [
+          {
+            "GroupId": "sg-0123456789abcdef0",
+            "GroupName": "web",
+            "OwnerId": "111122223333",
+            "IpPermissions": [
+              {
+                "IpProtocol": "tcp",
+                "FromPort": 443,
+                "ToPort": 443,
+                "IpRanges": [{"CidrIp": "198.51.100.0/24"}]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "service": "iam",
+      "operation": "GetUser",
+      "region": "us-east-1",
+      "params": {"UserName": "fake-user"},
+      "response": {
+        "User": {
+          "UserName": "fake-user",
+          "UserId": "AIDAFAKEFAKEFAKE0001",
+          "Arn": "arn:aws:iam::111122223333:user/fake-user"
+        }
+      }
+    },
+    {
+      "service": "sts",
+      "operation": "GetCallerIdentity",
+      "response": {
+        "UserId": "AIDAFAKEFAKEFAKE0001",
+        "Account": "111122223333",
+        "Arn": "arn:aws:iam::111122223333:user/fake-user"
+      }
+    }
+  ]
+}

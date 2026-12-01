@@ -1,0 +1,7 @@
+{
+  "format": "soc-aws-replay/1",
+  "responses": [
+    {"service": "sts", "operation": "GetCallerIdentity", "params": {"a": 1, "b": 2}, "response": {"Account": "111122223333"}},
+    {"service": "sts", "operation": "GetCallerIdentity", "params": {"b": 2, "a": 1}, "response": {"Account": "444455556666"}}
+  ]
+}
