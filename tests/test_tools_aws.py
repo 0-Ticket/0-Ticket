@@ -511,9 +511,25 @@ def test_session_policy_denies_secret_reads_and_other_regions() -> None:
         "ssm:GetParameter*",
         "s3:GetObject*",
         "kms:Decrypt",
+        # 두 관리형 정책에 있고 설정 속 비밀(환경변수 등)이 평문으로 나오는 조회(#414 바뀐 점 A안)
+        "elasticbeanstalk:DescribeConfigurationSettings",
+        "apprunner:DescribeService",
+        "batch:DescribeJobDefinitions",
+        "datapipeline:GetPipelineDefinition",
+        "sagemaker:DescribeTrainingJob",
     ):
         assert action in denied
-    region_rule = policy["Statement"][1]
+    # 사고 조사에 쓸모가 커서 열어 둔다(남은 위험으로 문서에 적음)
+    for action in ("ecs:DescribeTasks", "cloudformation:DescribeStacks", "apigateway:GET"):
+        assert action not in denied
+    # apigateway:GET은 API 키 경로만 거부한다. 다른 API Gateway 조회는 남는다
+    api_keys = policy["Statement"][1]
+    assert api_keys == {
+        "Effect": "Deny",
+        "Action": "apigateway:GET",
+        "Resource": ["arn:aws:apigateway:*::/apikeys", "arn:aws:apigateway:*::/apikeys/*"],
+    }
+    region_rule = policy["Statement"][2]
     assert region_rule["Condition"] == {"StringNotEquals": {"aws:RequestedRegion": regions}}
     assert "iam:*" in region_rule["NotAction"]
     assert "sts:*" in region_rule["NotAction"]

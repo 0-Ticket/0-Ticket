@@ -71,14 +71,19 @@ uv run python -m soc.tools.mcp_replay --data data/<파일>.json --port 8765 --re
 ### 함정과 한계
 
 - 모델은 스크립트 오류 문구를 보지 못한다(`failed`만). 스크립트 성공률이 낮으면 문구를 데이터로 보여 줄지 새 이슈로 다룬다. 연속 2번 실패하면 그 run에서는 막힌다(레지스트리 규칙).
-- 인라인 정책은 2048자 안이어야 한다(지금 리전 2개로 약 1,100자, 테스트가 리전 5개로 확인). `DENIED_ACTIONS`는 29개다.
+- 인라인 정책은 2048자 안이어야 한다(지금 리전 2개로 1,387자, 리전 5개로 1,428자, 테스트가 리전 5개로 확인). 문장은 셋이다: `DENIED_ACTIONS` 34개 거부, `apigateway:GET`의 API 키 경로 거부(`API_KEY_RESOURCES`), 등록 리전 밖 거부.
 
 ### 정적 거부 정책의 한계와 허용 정책 2종
 
 - AWS 문서로 대조한 결과(2026-12-02): `ReadOnlyAccess`(v192, 2026-11-13 수정)는 액션 3,228개이고 `s3:GetObject`·`dynamodb:Scan`·`logs:GetLogEvents`·`kinesis:GetRecords`·`athena:GetQueryResults`·`ecr:BatchGetImage`·`ecr:GetDownloadUrlForLayer`·`codecommit:GetFile`·`codecommit:GetBlob`·`states:GetExecutionHistory`·`ssm:GetDocument`·`sqs:ReceiveMessage`(`sqs:Receive*`)를 허용한다. `AmazonS3ReadOnlyAccess`(v3)는 `s3:Get*`다. `sqs:ReceiveMessage`는 받은 메시지를 표시 제한 시간 동안 실제 소비자에게서 숨기는 부작용이 있다.
 - 2048자 안의 정적 거부 정책으로는 이런 경로를 AWS가 늘리는 속도로 따라잡을 수 없어, 허용 정책을 `SecurityAudit`(v95)·`job-function/ViewOnlyAccess`(v49, 1,063개)로 좁혔다. 위 9개(sqs·kinesis·athena·ecr 2·codecommit 2·states·ssm:GetDocument)는 두 정책 어디에도 없다.
 - **확장성 한계.** 두 정책에 없는 서비스·API(예: `securitylake`, `vpc-lattice`, 일부 상세 조회)는 설정만으로 열 수 없다. 필요하면 고객 역할 쪽 화이트리스트 등 별도 검토를 새 이슈로 한다.
-- **남은 위험.** AWS가 두 정책을 사람 검토 없이 넓힐 수 있다. 태그·설명처럼 정상 API 응답에 섞인 비밀은 IAM으로 막지 못한다. 두 정책에는 서비스 설정을 돌려주며 환경변수 같은 값이 평문으로 들어 있을 수 있는 조회 API도 남아 있다. 대조한 것 중 `DENIED_ACTIONS`에 없는 것: `elasticbeanstalk:DescribeConfigurationSettings`·`apprunner:DescribeService`·`batch:DescribeJobDefinitions`·`datapipeline:GetPipelineDefinition`(SecurityAudit), `apigateway:GET`(ViewOnlyAccess, API 키 값 조회 포함), `sagemaker:DescribeTrainingJob`·`ecs:DescribeTasks`·`cloudformation:DescribeStacks`(둘 다). 거부 목록에 더할지는 사람이 정한다.
+- **남은 위험.** AWS가 두 정책을 사람 검토 없이 넓힐 수 있다. 태그·설명처럼 정상 API 응답에 섞인 비밀은 IAM으로 막지 못한다. 두 정책에는 서비스 설정을 돌려주며 환경변수 같은 값이 평문으로 들어 있을 수 있는 조회 API도 있다. 후보 약 35개를 골라 두 정책 원문과 대조했고(전수 조사 아님) 처리는 아래와 같다(A안, 사람이 정함, 2026-12-02).
+  - 거부(`DENIED_ACTIONS`에 더함): `elasticbeanstalk:DescribeConfigurationSettings`(앱 환경 속성)·`apprunner:DescribeService`(`RuntimeEnvironmentVariables`)·`batch:DescribeJobDefinitions`(컨테이너 환경변수)·`datapipeline:GetPipelineDefinition`(정의 속 접속 정보)·`sagemaker:DescribeTrainingJob`(`Environment`·`HyperParameters`).
+  - 경로만 거부: `apigateway:GET`(ViewOnlyAccess)은 API Gateway 조회 전체라서 `arn:aws:apigateway:*::/apikeys`·`…/apikeys/*`만 거부한다(API 키 값 조회 `includeValue=true` 차단). 다른 API Gateway 조회(REST API·스테이지 등)는 남는다. 경로 거부가 MCP를 거친 요청에 실제로 걸리는지는 실제 계정에서 확인하지 못했다.
+  - 열어 둠(남은 위험): `ecs:DescribeTasks`(태스크 실행 때 덮어쓴 환경변수 `overrides.containerOverrides[].environment`)·`cloudformation:DescribeStacks`(스택 출력값 `Outputs`. NoEcho 파라미터는 `****`). 사고 때 태스크 상태·IP·스택 상태를 보는 데 쓸모가 커서 열어 두었다.
+  - 이 응답들은 비밀이 이름·값 쌍(`{"name": "DB_PASSWORD", "value": …}`, Beanstalk의 `OptionName`·`Value`)으로 들어 있어 모델 입력 가림(D-048)으로 대부분 가려지지 않는다(샘플로 확인. SageMaker의 `*_token`·`api_key` 모양 키만 가려졌다).
+  - Step Functions 정의·CodePipeline 액션 설정처럼 대조하지 않은 다른 조회 API에도 설정 속 비밀이 있을 수 있다.
 
 ### 기동 때 `assume_rejected` 원인 찾기
 
@@ -95,6 +100,6 @@ uv run python -m soc.tools.mcp_replay --data data/<파일>.json --port 8765 --re
 ## 확인 방법
 
 - `uv run ruff format --check .`, `uv run ruff check .`, `uv run pytest`(3,093 통과)
-- `tests/test_tools_aws.py`(51개 함수, 매개변수 포함 106개): 설정 검사(`test_bad_settings_are_config_errors`, `test_good_settings`: `*ReadOnlyAccess`·고객 정책 거부, 2종 허용), 정책 ARN 오류로 AssumeRole 거부 시 미등록·로그에 ARN 없음(`test_policy_arn_errors_at_start_are_not_installed`), 기본 설정에서 어느 태스크에도 없음, 도구 모양 고정·서버 설명 차단(`test_server_descriptions_never_reach_the_model`), 세션 정책(`test_session_policy_denies_secret_reads_and_other_regions`, Stubber로 AssumeRole의 `Policy`·`PolicyArns` 확인), SigV4 헤더와 비밀 미노출(`test_signed_requests_carry_sigv4_and_never_the_secret`), 시작 점검(`test_start_checks_the_server_tools`, 서버 다운·서명 거부), 재생 서버 끝까지(`test_replay_end_to_end_with_config_only`, 메타데이터 리전), 오류 코드(`test_http_errors_map_to_tool_codes`, 연결 실패, 스크립트 오류·연속 실패 차단), 결과 줄이기·`too_large`, 작업 폴링·마감·실패, D-048 가림
+- `tests/test_tools_aws.py`(51개 함수, 매개변수 포함 106개): 설정 검사(`test_bad_settings_are_config_errors`, `test_good_settings`: `*ReadOnlyAccess`·고객 정책 거부, 2종 허용), 정책 ARN 오류로 AssumeRole 거부 시 미등록·로그에 ARN 없음(`test_policy_arn_errors_at_start_are_not_installed`), 설정 속 비밀 조회 거부와 API 키 경로 거부(`test_session_policy_denies_secret_reads_and_other_regions`), 기본 설정에서 어느 태스크에도 없음, 도구 모양 고정·서버 설명 차단(`test_server_descriptions_never_reach_the_model`), 세션 정책(`test_session_policy_denies_secret_reads_and_other_regions`, Stubber로 AssumeRole의 `Policy`·`PolicyArns` 확인), SigV4 헤더와 비밀 미노출(`test_signed_requests_carry_sigv4_and_never_the_secret`), 시작 점검(`test_start_checks_the_server_tools`, 서버 다운·서명 거부), 재생 서버 끝까지(`test_replay_end_to_end_with_config_only`, 메타데이터 리전), 오류 코드(`test_http_errors_map_to_tool_codes`, 연결 실패, 스크립트 오류·연속 실패 차단), 결과 줄이기·`too_large`, 작업 폴링·마감·실패, D-048 가림
 - `tests/test_mcp_replay.py`(38개 함수): 리터럴 재생, 비리터럴·위치 인자·`**kw`·문법 오류·길이·깊은 중첩 거부, 스크립트를 실행하지 않음(파일 쓰기·`os.system` 문장이 실행되지 않음), 데이터 검증, MCP 수준 호출, 127.0.0.1 서버
 - 실제 AWS 관리형 MCP 서버와 실제 계정으로는 확인하지 않았다

@@ -123,6 +123,18 @@ DENIED_ACTIONS: tuple[str, ...] = (
     "glue:GetConnection*",
     "rds:DownloadDBLogFilePortion",
     "cloudformation:GetTemplate",
+    # 두 관리형 정책에 있고 서비스 설정 속 비밀(환경변수 등)이 평문으로 나오는 조회(#414 바뀐 점).
+    # ecs:DescribeTasks·cloudformation:DescribeStacks는 사고 조사에 쓸모가 커서 열어 둔다
+    "elasticbeanstalk:DescribeConfigurationSettings",  # 앱 환경 속성
+    "apprunner:DescribeService",  # RuntimeEnvironmentVariables
+    "batch:DescribeJobDefinitions",  # 컨테이너 환경변수
+    "datapipeline:GetPipelineDefinition",  # 정의 속 접속 정보
+    "sagemaker:DescribeTrainingJob",  # Environment·HyperParameters
+)
+# apigateway:GET은 API Gateway 조회 전체라서 API 키 값이 나오는 경로만 거부한다
+API_KEY_RESOURCES: tuple[str, ...] = (
+    "arn:aws:apigateway:*::/apikeys",
+    "arn:aws:apigateway:*::/apikeys/*",
 )
 # 리전 거부에서 빼는 전역 서비스(요청 리전이 us-east-1 등으로 정해진다)
 GLOBAL_SERVICES: tuple[str, ...] = (
@@ -317,6 +329,7 @@ def session_policy(regions: Iterable[str]) -> str:
         "Version": "2012-10-17",
         "Statement": [
             {"Effect": "Deny", "Action": list(DENIED_ACTIONS), "Resource": "*"},
+            {"Effect": "Deny", "Action": "apigateway:GET", "Resource": list(API_KEY_RESOURCES)},
             {
                 "Effect": "Deny",
                 "NotAction": list(GLOBAL_SERVICES),
