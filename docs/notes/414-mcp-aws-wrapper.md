@@ -1,0 +1,87 @@
+---
+issue: 414
+date: 2026-12-01
+owner: uptime-zero
+plan: 414-mcp-aws-wrapper.md
+supersedes: [397-aws-state-tools.md]
+---
+
+# AWS 관리형 원격 MCP 서버의 스크립트 도구를 레지스트리 도구로 감쌌다
+
+## 한 일
+
+- 레지스트리 도구 `run_aws_script`(`code` 하나, `src/soc/tools/aws.py`)를 만들었다. 모델이 쓴 파이썬 스크립트를 AWS 관리형 원격 MCP 서버의 `aws___run_script`로 보내고, 결과를 `aggregate`(`status`·`queried_at`·`result`)로 돌려준다. 이름·설명·인자는 코드에 고정했고 서버가 주는 설명·스키마는 모델에 보내지 않는다(D-023, D-091).
+- MCP 연결(`src/soc/tools/aws_mcp.py`): 호출마다 새 이벤트 루프에서 새 세션을 열고 닫는다. 서명을 켜면 요청마다 botocore SigV4(서비스 `aws-mcp`)로 서명한다. 서버가 작업 ID(`working`)를 주면 같은 세션에서 `aws___get_tasks`를 마감 안에서 폴링한다.
+- 자격증명은 D-090의 AssumeRole 경로를 이어 쓰고, AssumeRole에 세션 정책 두 겹(설정 `managed_policy_arns` + 코드 고정 거부 정책 `DENIED_ACTIONS`·리전 거부)을 붙인다.
+- 시작 점검이 서버 `list_tools()`로 두 도구와 `code` 스키마를 확인한다. 맞지 않으면 등록하지 않고, 일시 장애면 첫 호출 때 다시 본다.
+- 재생 서버 `soc.tools.mcp_replay`(D-093)를 만들었다. 127.0.0.1에서 같은 도구 이름을 주고, 스크립트를 `ast`로 파싱만 해서 리터럴 `call_boto3` 호출을 기록된 응답으로 돌려준다.
+- D-090의 조회 도구 3개와 그 조회 테스트를 지웠다(사람 승인). 기본 설정에서는 어느 태스크에도 AWS 도구가 없다.
+
+## 계획과 달라진 점
+
+- **같은 출처 안의 리다이렉트는 SDK가 따라간다.** `mcp` 2.3.0의 Streamable HTTP 클라이언트는 `httpx2` 클라이언트의 `follow_redirects` 설정을 보지 않고, 끝점과 같은 출처(스킴·호스트·포트가 같거나 같은 호스트의 http→https)이면서 메서드를 지키는 리다이렉트(POST는 307·308)만 스스로 따라간다. 다른 출처로 가는 리다이렉트는 따라가지 않고 오류다. 끌 수 있는 설정이 없어 그대로 두고 D-039 메모의 "리다이렉트를 따라가지 않는다"를 "다른 출처로는 따라가지 않는다"로 바로잡았다.
+- **`managed_policy_arns`는 계획보다 좁게 받는다.** 계획은 `arn:aws:iam::aws:policy/`로 시작하는 것이면 받았지만, 그러면 `AdministratorAccess`·`PowerUserAccess`도 AWS 관리형이라 통과한다. `SecurityAudit`·`job-function/ViewOnlyAccess`·이름이 `ReadOnlyAccess`로 끝나는 것만 받는다(서비스별 `Amazon…ReadOnlyAccess`는 그대로 쓸 수 있어 "새 서비스마다 코드 수정 없음"은 지킨다).
+- **오류 reason 이름.** `script_error`(서버 `isError`), `task_error`(작업 응답을 읽지 못함), `throttled`(429), `auth`(401·403), `server`(그 밖의 4xx·5xx), `connection`(연결 실패·끊김), `deadline`(마감), `network`(요청 단위 시간 초과), `server_tools`(서버 도구 없음·스키마 불일치), `too_large`. 5xx는 `unavailable`, 그 밖의 4xx는 `failed`다.
+- **시간 제한 기본값.** `read_timeout_seconds` 10 → 30, `deadline_seconds` 15 → 60. 한 호출에 세션 열기·서버 점검(첫 호출)·스크립트 실행·작업 대기가 들어가 기존 값으로는 짧다. 실제 서버의 실행 시간은 재 보지 못했다.
+- **도구 설명에 "인자는 변수 대신 값을 바로 적는다"를 넣었다.** 재생 서버가 리터럴 인자만 재생하기도 하고, 사람이 CloudTrail에서 스크립트를 읽기도 쉽다.
+- **결과 줄이기는 목록부터.** 기존 `shorten_record`만 쓰면 큰 결과에서 느려서, 가장 긴 목록을 뒤에서 절반씩 빼고(`omitted_items`에 경로별 수) 그래도 넘으면 문자열을 줄인다(`truncated_fields`).
+- **절차.** `aws.py`·`aws_mcp.py`는 SDK 동작을 먼저 확인하며 코드를 쓰고 테스트를 뒤에 썼다(테스트 먼저 원칙과 다름). 재생 서버는 테스트를 먼저 썼다.
+
+## 다음 사람이 알아야 할 것
+
+### 켜는 방법
+
+`config/local.toml`(커밋 안 함)에 계정과 허용 목록을 적는다. 허용 목록은 표 하나를 통째로 바꾸므로 `config/default.toml`의 목록을 옮겨 적고 `"run_aws_script"`를 더한다.
+
+```toml
+[[tools.aws.accounts]]
+id = "<12자리 계정 ID>"
+role_arn_env = "AWS_TOOL_ROLE_ARN"
+regions = ["ap-northeast-2"]
+
+[tools.allowed]
+l2_investigate = [ ...default.toml의 목록..., "run_aws_script" ]
+# l3_hypothesize·l3_verify도 같게
+```
+
+### AWS 쪽 준비(코드 밖)
+
+`docs/notes/397-aws-state-tools.md`의 "AWS 쪽 준비" 1(서버 기본 자격증명은 `sts:AssumeRole`만)·2(trust policy, 고정 세션 이름)와 "실행 환경별 기본 자격증명"은 그대로다. 3(권한 정책)만 바뀐다.
+
+- 역할의 권한 정책에 `managed_policy_arns`와 같은 관리형 정책(기본 `SecurityAudit`)을 붙인다. 실제 권한은 역할 정책 ∩ 세션 정책이라, 역할에 없으면 세션 정책에 있어도 안 된다.
+- `aws-mcp:*` IAM 액션은 더 이상 효과가 없다(AWS 문서). 별도 MCP 권한은 필요 없다.
+- 회사가 더 막고 싶으면 SCP나 역할 정책에 `aws:ViaAWSMCPService`(Boolean)·`aws:CalledViaAWSMCP` 조건을 써서 MCP를 거친 요청만 따로 막을 수 있다.
+
+### 재생 서버로 실험하기
+
+```bash
+uv run python -m soc.tools.mcp_replay --data data/<파일>.json --port 8765 --region ap-northeast-2
+```
+
+설정은 `[tools.aws] sign = false`, `mcp_url = "http://127.0.0.1:8765/mcp"`로 바꾸고 계정 항목은 그대로 둔다(역할 ARN은 읽지 않는다). 데이터 형식은 `tests/fixtures/aws_mcp/replay.json`과 D-093. 가공 로직(필터·합치기·반복)은 재현하지 않고, 같은 호출이 반복문 안에 있어도 한 번만 읽는다. 재생 서버는 Host 헤더 보호를 켠 채 127.0.0.1에만 연다.
+
+### 확인하지 못한 것(실제 AWS 계정에서 볼 것)
+
+- **세션 정책 결합.** 인라인 정책에는 거부만 있고 허용은 `PolicyArns`가 준다는 전제다. AWS가 둘을 하나의 세션 정책 묶음으로 보지 않고 따로 교집합하면 모든 호출이 거부된다(닫힌 쪽으로 실패한다). 실제 계정에서 Describe 하나가 되는지 먼저 본다.
+- **리전 거부.** `aws:RequestedRegion` 조건이 MCP를 거친 요청(forward access sessions)에도 아래 서비스 기준으로 걸리는지 확인하지 못했다.
+- **`AWS_REGION` 메타데이터.** 요청 `_meta`의 `AWS_REGION`으로 기본 리전을 알린다. AWS 문서의 "metadata parameter"가 이 자리인지 실제 서버로 확인하지 못했다(재생 서버는 이 키를 읽는다). 안 먹으면 서버 기본은 us-east-1이고, 스크립트가 `region_name`을 적으면 상관없다.
+- **작업 응답 모양.** `aws___run_script`의 `{"task_id", "status": "working", "recommended_wait_seconds"}`와 `aws___get_tasks`의 `{"tasks": [{"task_id", "status", "result"}]}`는 도구 설명에서 짐작한 모양이다. `aws_mcp._find_task`가 `tasks`·`results`·`items`와 최상위를 모두 보지만, 실제 키가 다르면 `failed`(`task_error`)가 난다.
+- **실행 시간.** `run_script`의 실제 실행 시간과 서버 쪽 제한은 문서에 없다.
+
+### 함정과 한계
+
+- 모델은 스크립트 오류 문구를 보지 못한다(`failed`만). 스크립트 성공률이 낮으면 문구를 데이터로 보여 줄지 새 이슈로 다룬다. 연속 2번 실패하면 그 run에서는 막힌다(레지스트리 규칙).
+- 거부 정책은 알려진 경로만 막는다(`DENIED_ACTIONS`). 관리형 정책은 AWS가 바꾸고(SecurityAudit은 2026-11-13에 v95), 넓은 `*ReadOnlyAccess`를 붙이면 막히지 않은 데이터 읽기가 열릴 수 있다. 정책을 넓힐 때 거부 목록을 같이 본다. 인라인 정책은 2048자 안이어야 한다(지금 리전 2개로 약 1,100자, 테스트가 리전 5개로 확인).
+- 응답 크기는 전송 층에서 자르지 않는다. SDK의 SSE 이벤트 상한(1MB)과 호출 마감만 있고, 결과 단계에서 도구 결과 한도로 줄인다.
+- 서명 헤더는 `host`·`content-type`·`x-amz-*`·`mcp-*`만 서명한다. 전송 층이 나중에 바꾸는 헤더는 넣지 않는다.
+- `aws_mcp.py`는 `httpx2`·`anyio`를 직접 import한다. 둘 다 `mcp`가 끌어오는 패키지이고, 버전은 `uv.lock`이 고정한다.
+- SDK는 HTTP 상태 코드를 JSON-RPC 오류 하나로 바꾸므로 `_Recording` 전송 래퍼가 상태 코드와 연결 예외를 적어 두고 그것으로 오류 코드를 고른다. SDK를 올리면 이 동작을 다시 본다.
+- 서버 점검이 한 번 `server_tools`·`auth`로 실패하면 재시작할 때까지 그 프로세스에서는 거부한다(계정 불일치와 같은 규칙).
+- 지난 Agent Log의 `get_ec2_instance`·`get_security_group`·`get_iam_principal` 줄은 그대로 남는다. 그 결과를 읽는 코드는 없었다.
+
+## 확인 방법
+
+- `uv run ruff format --check .`, `uv run ruff check .`, `uv run pytest`(3,082 통과)
+- `tests/test_tools_aws.py`(50개 함수, 매개변수 포함 95개): 설정 검사(`test_bad_settings_are_config_errors`, `test_good_settings`), 기본 설정에서 어느 태스크에도 없음, 도구 모양 고정·서버 설명 차단(`test_server_descriptions_never_reach_the_model`), 세션 정책(`test_session_policy_denies_secret_reads_and_other_regions`, Stubber로 AssumeRole의 `Policy`·`PolicyArns` 확인), SigV4 헤더와 비밀 미노출(`test_signed_requests_carry_sigv4_and_never_the_secret`), 시작 점검(`test_start_checks_the_server_tools`, 서버 다운·서명 거부), 재생 서버 끝까지(`test_replay_end_to_end_with_config_only`, 메타데이터 리전), 오류 코드(`test_http_errors_map_to_tool_codes`, 연결 실패, 스크립트 오류·연속 실패 차단), 결과 줄이기·`too_large`, 작업 폴링·마감·실패, D-048 가림
+- `tests/test_mcp_replay.py`(38개 함수): 리터럴 재생, 비리터럴·위치 인자·`**kw`·문법 오류·길이·깊은 중첩 거부, 스크립트를 실행하지 않음(파일 쓰기·`os.system` 문장이 실행되지 않음), 데이터 검증, MCP 수준 호출, 127.0.0.1 서버
+- 실제 AWS 관리형 MCP 서버와 실제 계정으로는 확인하지 않았다
