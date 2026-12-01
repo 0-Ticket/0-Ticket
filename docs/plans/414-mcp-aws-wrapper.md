@@ -176,3 +176,4 @@ AWS 관리형 원격 MCP 서버의 스크립트 실행 도구를 레지스트리
 
 ## 바뀐 점
 
+- 2026-12-02 · `managed_policy_arns`는 `arn:aws:iam::aws:policy/SecurityAudit`·`arn:aws:iam::aws:policy/job-function/ViewOnlyAccess` 2종만 받는다(1~2개, 중복 불가, 기본 `SecurityAudit`). `ReadOnlyAccess`와 모든 `*ReadOnlyAccess`는 설정 오류다. 이유: `*ReadOnlyAccess`에는 데이터 본문 읽기(`s3:GetObject`·`dynamodb:Scan`·`kinesis:GetRecords` 등)와 부작용 있는 읽기(`sqs:ReceiveMessage`)가 들어 있고 AWS가 계속 넓히므로(`ReadOnlyAccess` v192, 3,228개 액션), 2048자 안의 정적 거부 정책으로는 따라잡을 수 없다. 대가로 두 정책에 없는 서비스·API는 설정만으로 열 수 없다. `DENIED_ACTIONS`는 그대로 둔다. 정책 ARN 오류로 AssumeRole이 거부되는 경우의 테스트를 더한다. 사람이 정함.

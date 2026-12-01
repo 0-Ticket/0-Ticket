@@ -20,7 +20,7 @@ supersedes: [397-aws-state-tools.md]
 ## 계획과 달라진 점
 
 - **같은 출처 안의 리다이렉트는 SDK가 따라간다.** `mcp` 2.3.0의 Streamable HTTP 클라이언트는 `httpx2` 클라이언트의 `follow_redirects` 설정을 보지 않고, 끝점과 같은 출처(스킴·호스트·포트가 같거나 같은 호스트의 http→https)이면서 메서드를 지키는 리다이렉트(POST는 307·308)만 스스로 따라간다. 다른 출처로 가는 리다이렉트는 따라가지 않고 오류다. 끌 수 있는 설정이 없어 그대로 두고 D-039 메모의 "리다이렉트를 따라가지 않는다"를 "다른 출처로는 따라가지 않는다"로 바로잡았다.
-- **`managed_policy_arns`는 계획보다 좁게 받는다.** 계획은 `arn:aws:iam::aws:policy/`로 시작하는 것이면 받았지만, 그러면 `AdministratorAccess`·`PowerUserAccess`도 AWS 관리형이라 통과한다. `SecurityAudit`·`job-function/ViewOnlyAccess`·이름이 `ReadOnlyAccess`로 끝나는 것만 받는다(서비스별 `Amazon…ReadOnlyAccess`는 그대로 쓸 수 있어 "새 서비스마다 코드 수정 없음"은 지킨다).
+- **`managed_policy_arns`는 2종만 받는다(계획 "바뀐 점" 2026-12-02, 사람이 정함).** 계획은 `arn:aws:iam::aws:policy/`로 시작하면 받았지만 `AdministratorAccess`도 통과한다. 처음에는 이름이 `ReadOnlyAccess`로 끝나는 것까지 받았으나, `*ReadOnlyAccess`에 데이터 본문 읽기·부작용 있는 읽기가 들어 있어(아래 "정적 거부 정책의 한계") `SecurityAudit`·`job-function/ViewOnlyAccess`만 받는다(`MANAGED_POLICY_ARNS`, 1~2개, 중복 불가).
 - **오류 reason 이름.** `script_error`(서버 `isError`), `task_error`(작업 응답을 읽지 못함), `throttled`(429), `auth`(401·403), `server`(그 밖의 4xx·5xx), `connection`(연결 실패·끊김), `deadline`(마감), `network`(요청 단위 시간 초과), `server_tools`(서버 도구 없음·스키마 불일치), `too_large`. 5xx는 `unavailable`, 그 밖의 4xx는 `failed`다.
 - **시간 제한 기본값.** `read_timeout_seconds` 10 → 30, `deadline_seconds` 15 → 60. 한 호출에 세션 열기·서버 점검(첫 호출)·스크립트 실행·작업 대기가 들어가 기존 값으로는 짧다. 실제 서버의 실행 시간은 재 보지 못했다.
 - **도구 설명에 "인자는 변수 대신 값을 바로 적는다"를 넣었다.** 재생 서버가 리터럴 인자만 재생하기도 하고, 사람이 CloudTrail에서 스크립트를 읽기도 쉽다.
@@ -48,7 +48,7 @@ l2_investigate = [ ...default.toml의 목록..., "run_aws_script" ]
 
 `docs/notes/397-aws-state-tools.md`의 "AWS 쪽 준비" 1(서버 기본 자격증명은 `sts:AssumeRole`만)·2(trust policy, 고정 세션 이름)와 "실행 환경별 기본 자격증명"은 그대로다. 3(권한 정책)만 바뀐다.
 
-- 역할의 권한 정책에 `managed_policy_arns`와 같은 관리형 정책(기본 `SecurityAudit`)을 붙인다. 실제 권한은 역할 정책 ∩ 세션 정책이라, 역할에 없으면 세션 정책에 있어도 안 된다.
+- 역할의 권한 정책에 `managed_policy_arns`와 같은 관리형 정책(기본 `SecurityAudit`, 또는 `job-function/ViewOnlyAccess`)을 붙인다. 실제 권한은 역할 정책 ∩ 세션 정책이라, 역할에 없으면 세션 정책에 있어도 안 된다.
 - `aws-mcp:*` IAM 액션은 더 이상 효과가 없다(AWS 문서). 별도 MCP 권한은 필요 없다.
 - 회사가 더 막고 싶으면 SCP나 역할 정책에 `aws:ViaAWSMCPService`(Boolean)·`aws:CalledViaAWSMCP` 조건을 써서 MCP를 거친 요청만 따로 막을 수 있다.
 
@@ -71,7 +71,20 @@ uv run python -m soc.tools.mcp_replay --data data/<파일>.json --port 8765 --re
 ### 함정과 한계
 
 - 모델은 스크립트 오류 문구를 보지 못한다(`failed`만). 스크립트 성공률이 낮으면 문구를 데이터로 보여 줄지 새 이슈로 다룬다. 연속 2번 실패하면 그 run에서는 막힌다(레지스트리 규칙).
-- 거부 정책은 알려진 경로만 막는다(`DENIED_ACTIONS`). 관리형 정책은 AWS가 바꾸고(SecurityAudit은 2026-11-13에 v95), 넓은 `*ReadOnlyAccess`를 붙이면 막히지 않은 데이터 읽기가 열릴 수 있다. 정책을 넓힐 때 거부 목록을 같이 본다. 인라인 정책은 2048자 안이어야 한다(지금 리전 2개로 약 1,100자, 테스트가 리전 5개로 확인).
+- 인라인 정책은 2048자 안이어야 한다(지금 리전 2개로 약 1,100자, 테스트가 리전 5개로 확인). `DENIED_ACTIONS`는 29개다.
+
+### 정적 거부 정책의 한계와 허용 정책 2종
+
+- AWS 문서로 대조한 결과(2026-12-02): `ReadOnlyAccess`(v192, 2026-11-13 수정)는 액션 3,228개이고 `s3:GetObject`·`dynamodb:Scan`·`logs:GetLogEvents`·`kinesis:GetRecords`·`athena:GetQueryResults`·`ecr:BatchGetImage`·`ecr:GetDownloadUrlForLayer`·`codecommit:GetFile`·`codecommit:GetBlob`·`states:GetExecutionHistory`·`ssm:GetDocument`·`sqs:ReceiveMessage`(`sqs:Receive*`)를 허용한다. `AmazonS3ReadOnlyAccess`(v3)는 `s3:Get*`다. `sqs:ReceiveMessage`는 받은 메시지를 표시 제한 시간 동안 실제 소비자에게서 숨기는 부작용이 있다.
+- 2048자 안의 정적 거부 정책으로는 이런 경로를 AWS가 늘리는 속도로 따라잡을 수 없어, 허용 정책을 `SecurityAudit`(v95)·`job-function/ViewOnlyAccess`(v49, 1,063개)로 좁혔다. 위 9개(sqs·kinesis·athena·ecr 2·codecommit 2·states·ssm:GetDocument)는 두 정책 어디에도 없다.
+- **확장성 한계.** 두 정책에 없는 서비스·API(예: `securitylake`, `vpc-lattice`, 일부 상세 조회)는 설정만으로 열 수 없다. 필요하면 고객 역할 쪽 화이트리스트 등 별도 검토를 새 이슈로 한다.
+- **남은 위험.** AWS가 두 정책을 사람 검토 없이 넓힐 수 있다. 태그·설명처럼 정상 API 응답에 섞인 비밀은 IAM으로 막지 못한다. 두 정책에는 서비스 설정을 돌려주며 환경변수 같은 값이 평문으로 들어 있을 수 있는 조회 API도 남아 있다. 대조한 것 중 `DENIED_ACTIONS`에 없는 것: `elasticbeanstalk:DescribeConfigurationSettings`·`apprunner:DescribeService`·`batch:DescribeJobDefinitions`·`datapipeline:GetPipelineDefinition`(SecurityAudit), `apigateway:GET`(ViewOnlyAccess, API 키 값 조회 포함), `sagemaker:DescribeTrainingJob`·`ecs:DescribeTasks`·`cloudformation:DescribeStacks`(둘 다). 거부 목록에 더할지는 사람이 정한다.
+
+### 기동 때 `assume_rejected` 원인 찾기
+
+- 로그에는 `AWS 도구를 쓰지 않는다(assume_rejected)`만 남는다. AWS 오류 문구에 ARN이 들어 있을 수 있어 오류 원문과 ARN을 남기지 않으므로 trust policy 오류·권한 부족·정책 ARN 오류를 로그로는 구분할 수 없다.
+- 원인은 고객 AWS 계정의 CloudTrail에서 `eventName = AssumeRole`이고 `errorCode`가 있는 기록(역할 ARN, 세션 이름 `soc-agent-readonly`)을 찾아 `errorCode`·`errorMessage`로 본다.
+- 설정 검사는 ARN 모양(2종 중 하나인지)만 보고 AWS를 부르지 않는다. `sign = false`(재생 서버)에서는 AssumeRole을 부르지 않으므로 이 점검이 없다.
 - 응답 크기는 전송 층에서 자르지 않는다. SDK의 SSE 이벤트 상한(1MB)과 호출 마감만 있고, 결과 단계에서 도구 결과 한도로 줄인다.
 - 서명 헤더는 `host`·`content-type`·`x-amz-*`·`mcp-*`만 서명한다. 전송 층이 나중에 바꾸는 헤더는 넣지 않는다.
 - `aws_mcp.py`는 `httpx2`·`anyio`를 직접 import한다. 둘 다 `mcp`가 끌어오는 패키지이고, 버전은 `uv.lock`이 고정한다.
@@ -81,7 +94,7 @@ uv run python -m soc.tools.mcp_replay --data data/<파일>.json --port 8765 --re
 
 ## 확인 방법
 
-- `uv run ruff format --check .`, `uv run ruff check .`, `uv run pytest`(3,082 통과)
-- `tests/test_tools_aws.py`(50개 함수, 매개변수 포함 95개): 설정 검사(`test_bad_settings_are_config_errors`, `test_good_settings`), 기본 설정에서 어느 태스크에도 없음, 도구 모양 고정·서버 설명 차단(`test_server_descriptions_never_reach_the_model`), 세션 정책(`test_session_policy_denies_secret_reads_and_other_regions`, Stubber로 AssumeRole의 `Policy`·`PolicyArns` 확인), SigV4 헤더와 비밀 미노출(`test_signed_requests_carry_sigv4_and_never_the_secret`), 시작 점검(`test_start_checks_the_server_tools`, 서버 다운·서명 거부), 재생 서버 끝까지(`test_replay_end_to_end_with_config_only`, 메타데이터 리전), 오류 코드(`test_http_errors_map_to_tool_codes`, 연결 실패, 스크립트 오류·연속 실패 차단), 결과 줄이기·`too_large`, 작업 폴링·마감·실패, D-048 가림
+- `uv run ruff format --check .`, `uv run ruff check .`, `uv run pytest`(3,093 통과)
+- `tests/test_tools_aws.py`(51개 함수, 매개변수 포함 106개): 설정 검사(`test_bad_settings_are_config_errors`, `test_good_settings`: `*ReadOnlyAccess`·고객 정책 거부, 2종 허용), 정책 ARN 오류로 AssumeRole 거부 시 미등록·로그에 ARN 없음(`test_policy_arn_errors_at_start_are_not_installed`), 기본 설정에서 어느 태스크에도 없음, 도구 모양 고정·서버 설명 차단(`test_server_descriptions_never_reach_the_model`), 세션 정책(`test_session_policy_denies_secret_reads_and_other_regions`, Stubber로 AssumeRole의 `Policy`·`PolicyArns` 확인), SigV4 헤더와 비밀 미노출(`test_signed_requests_carry_sigv4_and_never_the_secret`), 시작 점검(`test_start_checks_the_server_tools`, 서버 다운·서명 거부), 재생 서버 끝까지(`test_replay_end_to_end_with_config_only`, 메타데이터 리전), 오류 코드(`test_http_errors_map_to_tool_codes`, 연결 실패, 스크립트 오류·연속 실패 차단), 결과 줄이기·`too_large`, 작업 폴링·마감·실패, D-048 가림
 - `tests/test_mcp_replay.py`(38개 함수): 리터럴 재생, 비리터럴·위치 인자·`**kw`·문법 오류·길이·깊은 중첩 거부, 스크립트를 실행하지 않음(파일 쓰기·`os.system` 문장이 실행되지 않음), 데이터 검증, MCP 수준 호출, 127.0.0.1 서버
 - 실제 AWS 관리형 MCP 서버와 실제 계정으로는 확인하지 않았다

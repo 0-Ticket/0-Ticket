@@ -360,7 +360,22 @@ def test_two_accounts_are_rejected_even_without_the_role_env() -> None:
         {"managed_policy_arns": ["arn:aws:iam::aws:policy/PowerUserAccess"]},
         {"managed_policy_arns": ["arn:aws:iam::111122223333:policy/ReadOnlyAccess"]},
         {"managed_policy_arns": ["arn:aws:iam::aws:policy/SecurityAudit"] * 2},
-        {"managed_policy_arns": [f"arn:aws:iam::aws:policy/S{i}ReadOnlyAccess" for i in range(11)]},
+        # 허용은 SecurityAudit·job-function/ViewOnlyAccess 2종뿐이다(#414 바뀐 점).
+        # *ReadOnlyAccess에는 데이터 본문 읽기(s3:GetObject 등)와 부작용 있는 읽기
+        # (sqs:ReceiveMessage)가 들어 있다
+        {"managed_policy_arns": ["arn:aws:iam::aws:policy/ReadOnlyAccess"]},
+        {"managed_policy_arns": ["arn:aws:iam::aws:policy/AmazonEC2ReadOnlyAccess"]},
+        {"managed_policy_arns": ["arn:aws:iam::aws:policy/AWSLambda_ReadOnlyAccess"]},
+        {"managed_policy_arns": ["arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess"]},
+        {"managed_policy_arns": ["arn:aws:iam::aws:policy/ViewOnlyAccess"]},  # 경로가 다르다
+        {"managed_policy_arns": ["arn:aws:iam::111122223333:policy/SecurityAudit"]},  # 고객 정책
+        {"managed_policy_arns": ["arn:aws:iam::aws:policy/SecurityAudit "]},
+        {
+            "managed_policy_arns": [
+                "arn:aws:iam::aws:policy/SecurityAudit",
+                "arn:aws:iam::aws:policy/AmazonEC2ReadOnlyAccess",
+            ]
+        },
         {"accounts": "no"},
         {"accounts": [{"id": "12345", "role_arn_env": ROLE_ENV, "regions": [REGION]}]},
         {"accounts": [{"id": ACCOUNT, "role_arn_env": "", "regions": [REGION]}]},
@@ -380,11 +395,12 @@ def test_bad_settings_are_config_errors(overrides: dict[str, Any]) -> None:
 @pytest.mark.parametrize(
     "overrides",
     [
+        {"managed_policy_arns": ["arn:aws:iam::aws:policy/SecurityAudit"]},
         {"managed_policy_arns": ["arn:aws:iam::aws:policy/job-function/ViewOnlyAccess"]},
         {
             "managed_policy_arns": [
                 "arn:aws:iam::aws:policy/SecurityAudit",
-                "arn:aws:iam::aws:policy/AmazonEC2ReadOnlyAccess",
+                "arn:aws:iam::aws:policy/job-function/ViewOnlyAccess",
             ]
         },
         {"sign": False, "mcp_url": "http://127.0.0.1:8765/mcp"},
@@ -579,6 +595,30 @@ def test_rejected_assume_role_at_start_is_not_installed(code: str) -> None:
     fake.base_stub.add_client_error("assume_role", code, "denied for " + ROLE_ARN, 403)
     assert install(fake) is None
     assert fake.made == []  # 거부돼도 기본 자격증명으로 다른 API를 부르지 않는다
+
+
+@pytest.mark.parametrize(
+    "code", ["InvalidParameterValue", "NoSuchEntity", "MalformedPolicyDocument"]
+)
+def test_policy_arn_errors_at_start_are_not_installed(
+    code: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """세션 정책의 ARN을 STS가 받지 않으면 등록하지 않고 사유 이름만 남긴다(#414 바뀐 점).
+
+    모양 검사를 통과한 ARN도 AWS 쪽에서 거부될 수 있다(정책이 없어졌거나 파티션이 다름).
+    로그에는 ARN과 AWS 오류 원문을 남기지 않으므로 trust policy 오류·권한 부족과 구분되지 않는다.
+    """
+    fake = FakeAws()
+    message = "Policy arn:aws:iam::aws:policy/SecurityAudit is invalid for " + ROLE_ARN
+    fake.base_stub.add_client_error("assume_role", code, message, 400)
+    caplog.set_level(logging.DEBUG)
+    assert install(fake) is None
+    assert "aws" not in services.snapshot()
+    assert fake.made == []  # 기본 자격증명으로 다른 API를 부르지 않는다
+    assert "assume_rejected" in caplog.text
+    for text in ("arn:aws:iam::aws:policy/SecurityAudit", ROLE_ARN, "invalid for", code):
+        assert text not in caplog.text
+    fake.verify()
 
 
 class RaisingSts:

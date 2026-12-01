@@ -3,8 +3,9 @@
 
 모델은 `call_boto3`를 부르는 파이썬 스크립트를 쓰고, 서버가 AWS 쪽 샌드박스에서 실행한다. 어떤 API를
 부를지는 모델이 정하므로 읽기 범위는 IAM으로만 막는다. AssumeRole에 세션 정책 두 겹을 붙인다:
-설정의 AWS 관리형 읽기 정책(PolicyArns, 기본 SecurityAudit)과 아래 코드에 고정한 인라인 거부 정책
-(비밀이 나오는 읽기 API, 등록 리전 밖). 실제 권한은 역할 정책과 세션 정책의 교집합이다.
+설정의 AWS 관리형 읽기 정책(PolicyArns. SecurityAudit·job-function/ViewOnlyAccess 중, 기본
+SecurityAudit)과 아래 코드에 고정한 인라인 거부 정책(비밀이 나오는 읽기 API, 등록 리전 밖).
+실제 권한은 역할 정책과 세션 정책의 교집합이다.
 
 인증은 D-090과 같다. 서버의 기본 자격증명(AWS 표준 자격증명 체인)으로는 sts:AssumeRole만 불러 역할을
 빌리고, 받은 임시 자격증명으로 sts:GetCallerIdentity를 불러 계정을 확인한 뒤에만 MCP 요청에
@@ -79,17 +80,19 @@ _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _REGION = re.compile(r"[a-z]{2}(?:-[a-z]+)+-\d{1,2}")
 _SESSION_NAME = re.compile(r"[A-Za-z0-9_+=,.@-]{2,64}")
 _ROLE_ARN = re.compile(r"arn:aws[a-z-]*:iam::(\d{12}):role/[A-Za-z0-9_+=,.@/-]{1,512}")
-# 세션 정책으로 붙일 수 있는 AWS 관리형 정책: 이름이 읽기 전용인 것만(AdministratorAccess 등은 거부)
-_MANAGED_ARN = re.compile(
-    r"arn:aws:iam::aws:policy/(?:SecurityAudit|job-function/ViewOnlyAccess|[A-Za-z0-9]+ReadOnlyAccess)"
+# 세션 정책으로 붙일 수 있는 AWS 관리형 정책은 이 둘뿐이다(#414 바뀐 점). *ReadOnlyAccess 계열에는
+# 데이터 본문 읽기(s3:GetObject·dynamodb:Scan·kinesis:GetRecords 등)와 부작용 있는 읽기
+# (sqs:ReceiveMessage)가 들어 있어, 2048자 안의 거부 정책으로는 다 막을 수 없다
+MANAGED_POLICY_ARNS: tuple[str, ...] = (
+    "arn:aws:iam::aws:policy/SecurityAudit",
+    "arn:aws:iam::aws:policy/job-function/ViewOnlyAccess",
 )
-_MAX_MANAGED = 10  # AssumeRole PolicyArns 상한
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 # 인라인 세션 정책이 거부하는 읽기 API. 비밀 값·UserData·환경변수·객체 본문·로그 본문이 나오는
 # 것이다.
-# 관리형 읽기 정책(SecurityAudit v95)에 들어 있거나, 설정으로 더 넓은 *ReadOnlyAccess를 붙였을 때
-# 열리는 것을 막는다. 알려진 경로만 막는다(docs/notes/414-mcp-aws-wrapper.md).
+# 허용한 관리형 정책(SecurityAudit v95·ViewOnlyAccess v49)에 들어 있는 것과, AWS가 두 정책을 넓힐
+# 때를 대비한 대표 경로다. 알려진 경로만 막는다(docs/notes/414-mcp-aws-wrapper.md).
 DENIED_ACTIONS: tuple[str, ...] = (
     "ec2:DescribeInstanceAttribute",  # UserData
     "ec2:DescribeLaunchTemplateVersions",  # Launch Template UserData
@@ -227,11 +230,13 @@ def read_settings(tools_config: Mapping[str, Any]) -> AwsSettings:
     arns = raw.get("managed_policy_arns")
     if (
         not isinstance(arns, list)
-        or not 1 <= len(arns) <= _MAX_MANAGED
-        or not all(isinstance(arn, str) and _MANAGED_ARN.fullmatch(arn) for arn in arns)
+        or not arns
+        or not all(isinstance(arn, str) and arn in MANAGED_POLICY_ARNS for arn in arns)
         or len(set(arns)) != len(arns)
     ):
-        raise ToolConfigError("[tools.aws] managed_policy_arns가 틀렸다(AWS 관리형 읽기 정책만)")
+        raise ToolConfigError(
+            "[tools.aws] managed_policy_arns가 틀렸다(SecurityAudit·job-function/ViewOnlyAccess만)"
+        )
     accounts_raw = raw.get("accounts")
     if not isinstance(accounts_raw, list):
         raise ToolConfigError("[tools.aws] accounts가 목록이 아니다")
