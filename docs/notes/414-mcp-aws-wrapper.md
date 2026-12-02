@@ -62,17 +62,27 @@ uv run python -m soc.tools.mcp_replay --data data/<파일>.json --port 8765 --re
 
 설정은 `[tools.aws] sign = false`, `mcp_url = "http://127.0.0.1:8765/mcp"`로 바꾸고 계정 항목은 그대로 둔다(역할 ARN은 읽지 않는다). 데이터 형식은 `tests/fixtures/aws_mcp/replay.json`과 D-093. 가공 로직(필터·합치기·반복)은 재현하지 않고, 같은 호출이 반복문 안에 있어도 한 번만 읽는다. 재생 서버는 Host 헤더 보호를 켠 채 127.0.0.1에만 연다.
 
-### 확인하지 못한 것(실제 AWS 계정에서 볼 것)
+### 실제 계정에서 확인한 것(2026-12-02, 사람이 실행)
 
-- **세션 정책 결합.** 인라인 정책에는 거부만 있고 허용은 `PolicyArns`가 준다는 전제다. AWS가 둘을 하나의 세션 정책 묶음으로 보지 않고 따로 교집합하면 모든 호출이 거부된다(닫힌 쪽으로 실패한다). 실제 계정에서 Describe 하나가 되는지 먼저 본다.
-- **리전 거부.** `aws:RequestedRegion` 조건이 MCP를 거친 요청(forward access sessions)에도 아래 서비스 기준으로 걸리는지 확인하지 못했다.
-- **`AWS_REGION` 메타데이터.** 요청 `_meta`의 `AWS_REGION`으로 기본 리전을 알린다. AWS 문서의 "metadata parameter"가 이 자리인지 실제 서버로 확인하지 못했다(재생 서버는 이 키를 읽는다). 안 먹으면 서버 기본은 us-east-1이고, 스크립트가 `region_name`을 적으면 상관없다.
-- **작업 응답 모양.** `aws___run_script`의 `{"task_id", "status": "working", "recommended_wait_seconds"}`와 `aws___get_tasks`의 `{"tasks": [{"task_id", "status", "result"}]}`는 도구 설명에서 짐작한 모양이다. `aws_mcp._find_task`가 `tasks`·`results`·`items`와 최상위를 모두 보지만, 실제 키가 다르면 `failed`(`task_error`)가 난다.
-- **실행 시간.** `run_script`의 실제 실행 시간과 서버 쪽 제한은 문서에 없다.
+테스트 전용 계정에서 IAM 사용자(`sts:AssumeRole`만)와 역할(`SecurityAudit`만)을 만들고, 실행기 없이 도구를 직접 부르는 점검 스크립트(레포 밖 `data/aws-check/`)로 6개 항목을 돌렸다. 6개 중 6개가 기대대로였다(t5는 기대와 다른 경로로 막혔다, 아래).
+
+- **세션 정책 결합(확인).** 인라인 거부 정책과 `PolicyArns`를 함께 붙여도 `ec2:DescribeSecurityGroups`가 허용됐다. 우려한 "모든 호출 거부"는 없다.
+- **`AWS_REGION` 메타데이터(확인).** `region_name` 없이 부른 `ec2:DescribeAvailabilityZones`가 `ap-northeast-2`로 갔다. 요청 `_meta`의 `AWS_REGION`이 실제 서버의 기본 리전을 바꾼다.
+- **리전 거부(확인).** `us-west-2` 호출이 `UnauthorizedOperation`(오류 문구 "explicit deny in a session policy")로 막혔다. MCP를 거친 요청에도 `aws:RequestedRegion`이 걸린다.
+- **거부 목록(확인).** `lambda:ListFunctions`가 `AccessDeniedException`("explicit deny in a session policy")으로 막혔다.
+- **쓰기(확인).** 실제 보안그룹에 `ec2:CreateTags`를 `DryRun`으로 부르면 `UnauthorizedOperation`("no identity-based policy allows")이다. 잘못된 모양의 ID를 쓰면 권한 검사 전에 `InvalidID`로 끝나 시험이 되지 않는다.
+- **API Gateway(다른 경로로 막힘).** `SecurityAudit`만 붙이면 `GetRestApis`는 허용되고 `GetApiKeys(includeValues)`는 "no identity-based policy allows"로 막혔다. `SecurityAudit`이 `apigateway:GET`을 일부 경로에만 허용하고 `/apikeys`는 빼 둔 것으로 보인다(원문 대조 때 놓침). 기본 설정에서 API 키 값은 나오지 않지만, 우리 경로 거부(`API_KEY_RESOURCES`)가 실제로 걸리는지는 `job-function/ViewOnlyAccess`를 함께 쓸 때만 확인된다(아직 안 함).
+- **실제 응답 모양.** 서버 결과는 `{"status": "success", "stdout", "stderr", "return_value", "api_calls": [{service, operation, status, n_items | error}]}`이고 우리 도구는 이것을 `result`에 그대로 담는다. 호출 하나에 약 16~17초 걸렸다(점검 스크립트는 프로세스마다 AssumeRole·서버 점검을 새로 한다).
+
+### 아직 확인하지 못한 것
+
+- **작업 응답 모양.** 짧은 조회는 작업 ID 없이 바로 끝나 폴링 경로를 타지 않았다. `aws___run_script`의 `{"task_id", "status": "working", "recommended_wait_seconds"}`와 `aws___get_tasks`의 `{"tasks": [{"task_id", "status", "result"}]}`는 도구 설명에서 짐작한 모양이다. `aws_mcp._find_task`가 `tasks`·`results`·`items`와 최상위를 모두 보지만, 실제 키가 다르면 `failed`(`task_error`)가 난다.
+- **API 키 경로 거부.** 위 API Gateway 항목.
+- **실행 시간.** `run_script`의 서버 쪽 실행 제한은 문서에 없다.
 
 ### 함정과 한계
 
-- 모델은 스크립트 오류 문구를 보지 못한다(`failed`만). 스크립트 성공률이 낮으면 문구를 데이터로 보여 줄지 새 이슈로 다룬다. 연속 2번 실패하면 그 run에서는 막힌다(레지스트리 규칙).
+- 스크립트 전체가 실패해 서버가 `isError`로 답하면 모델은 `failed`(`script_error`)만 본다. 반대로 스크립트 안에서 잡힌 AWS 오류는 서버가 `stderr`·`api_calls[].error`에 원문으로 넣어 결과에 담기므로 모델에게 간다. 이 원문에는 계정 ID, assumed-role ARN(`assumed-role/<역할>/soc-agent-readonly`), 자원 ARN, EC2의 "Encoded authorization failure message"(긴 인코딩 문자열)가 들어 있고, 모델 입력 가림은 assumed-role 모양을 가리지 않는다(`docs/security.md` 한계). 계정 ID는 AWS가 비밀로 보지 않지만 외부 LLM으로 나간다. 연속 2번 실패하면 그 run에서는 막힌다(레지스트리 규칙).
 - 인라인 정책은 2048자 안이어야 한다(지금 리전 2개로 1,387자, 리전 5개로 1,428자, 테스트가 리전 5개로 확인). 문장은 셋이다: `DENIED_ACTIONS` 34개 거부, `apigateway:GET`의 API 키 경로 거부(`API_KEY_RESOURCES`), 등록 리전 밖 거부.
 
 ### 정적 거부 정책의 한계와 허용 정책 2종
@@ -104,4 +114,4 @@ uv run python -m soc.tools.mcp_replay --data data/<파일>.json --port 8765 --re
 - `uv run ruff format --check .`, `uv run ruff check .`, `uv run pytest`(3,093 통과)
 - `tests/test_tools_aws.py`(51개 함수, 매개변수 포함 106개): 설정 검사(`test_bad_settings_are_config_errors`, `test_good_settings`: `*ReadOnlyAccess`·고객 정책 거부, 2종 허용), 정책 ARN 오류로 AssumeRole 거부 시 미등록·로그에 ARN 없음(`test_policy_arn_errors_at_start_are_not_installed`), 설정 속 비밀 조회 거부와 API 키 경로 거부(`test_session_policy_denies_secret_reads_and_other_regions`), 기본 설정에서 어느 태스크에도 없음, 도구 모양 고정·서버 설명 차단(`test_server_descriptions_never_reach_the_model`), 세션 정책(`test_session_policy_denies_secret_reads_and_other_regions`, Stubber로 AssumeRole의 `Policy`·`PolicyArns` 확인), SigV4 헤더와 비밀 미노출(`test_signed_requests_carry_sigv4_and_never_the_secret`), 시작 점검(`test_start_checks_the_server_tools`, 서버 다운·서명 거부), 재생 서버 끝까지(`test_replay_end_to_end_with_config_only`, 메타데이터 리전), 오류 코드(`test_http_errors_map_to_tool_codes`, 연결 실패, 스크립트 오류·연속 실패 차단), 결과 줄이기·`too_large`, 작업 폴링·마감·실패, D-048 가림
 - `tests/test_mcp_replay.py`(38개 함수): 리터럴 재생, 비리터럴·위치 인자·`**kw`·문법 오류·길이·깊은 중첩 거부, 스크립트를 실행하지 않음(파일 쓰기·`os.system` 문장이 실행되지 않음), 데이터 검증, MCP 수준 호출, 127.0.0.1 서버
-- 실제 AWS 관리형 MCP 서버와 실제 계정으로는 확인하지 않았다
+- 실제 AWS 관리형 MCP 서버와 테스트 계정으로 6개 항목을 확인했다(6개 중 6개 기대대로, 위 "실제 계정에서 확인한 것"). 작업 폴링과 API 키 경로 거부는 아직 확인하지 않았다
