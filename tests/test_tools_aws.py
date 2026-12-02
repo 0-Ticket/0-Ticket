@@ -522,7 +522,8 @@ def test_session_policy_denies_secret_reads_and_other_regions() -> None:
     # 사고 조사에 쓸모가 커서 열어 둔다(남은 위험으로 문서에 적음)
     for action in ("ecs:DescribeTasks", "cloudformation:DescribeStacks", "apigateway:GET"):
         assert action not in denied
-    # apigateway:GET은 API 키 경로만 거부한다. 다른 API Gateway 조회는 남는다
+    # apigateway:GET은 API 키 경로만 거부한다(두 관리형 정책이 넓어질 때의 방어선).
+    # 다른 API Gateway 조회는 남는다
     api_keys = policy["Statement"][1]
     assert api_keys == {
         "Effect": "Deny",

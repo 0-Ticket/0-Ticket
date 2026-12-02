@@ -131,7 +131,8 @@ DENIED_ACTIONS: tuple[str, ...] = (
     "datapipeline:GetPipelineDefinition",  # 정의 속 접속 정보
     "sagemaker:DescribeTrainingJob",  # Environment·HyperParameters
 )
-# apigateway:GET은 API Gateway 조회 전체라서 API 키 값이 나오는 경로만 거부한다
+# apigateway:GET 중 API 키 값이 나오는 경로만 거부한다. 지금 두 관리형 정책은 apigateway:GET을 정한
+# 경로에만 주고 /apikeys는 주지 않는다(2026-12-02 확인). AWS가 정책을 넓힐 때를 대비한 방어선이다
 API_KEY_RESOURCES: tuple[str, ...] = (
     "arn:aws:apigateway:*::/apikeys",
     "arn:aws:apigateway:*::/apikeys/*",

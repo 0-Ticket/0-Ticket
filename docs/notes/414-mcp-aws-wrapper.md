@@ -71,13 +71,12 @@ uv run python -m soc.tools.mcp_replay --data data/<파일>.json --port 8765 --re
 - **리전 거부(확인).** `us-west-2` 호출이 `UnauthorizedOperation`(오류 문구 "explicit deny in a session policy")로 막혔다. MCP를 거친 요청에도 `aws:RequestedRegion`이 걸린다.
 - **거부 목록(확인).** `lambda:ListFunctions`가 `AccessDeniedException`("explicit deny in a session policy")으로 막혔다.
 - **쓰기(확인).** 실제 보안그룹에 `ec2:CreateTags`를 `DryRun`으로 부르면 `UnauthorizedOperation`("no identity-based policy allows")이다. 잘못된 모양의 ID를 쓰면 권한 검사 전에 `InvalidID`로 끝나 시험이 되지 않는다.
-- **API Gateway(다른 경로로 막힘).** `SecurityAudit`만 붙이면 `GetRestApis`는 허용되고 `GetApiKeys(includeValues)`는 "no identity-based policy allows"로 막혔다. `SecurityAudit`이 `apigateway:GET`을 일부 경로에만 허용하고 `/apikeys`는 빼 둔 것으로 보인다(원문 대조 때 놓침). 기본 설정에서 API 키 값은 나오지 않지만, 우리 경로 거부(`API_KEY_RESOURCES`)가 실제로 걸리는지는 `job-function/ViewOnlyAccess`를 함께 쓸 때만 확인된다(아직 안 함).
+- **API Gateway(역할 정책 단계에서 막힘).** `GetRestApis`는 허용되고 `GetApiKeys(includeValues)`는 "no identity-based policy allows"로 막혔다. `ViewOnlyAccess`를 함께 붙여도 같았다. 원문을 다시 보니 `job-function/ViewOnlyAccess`(v49)는 `apigateway:GET`을 `/apis`·`/restapis`·`/domainnames` 등 정한 경로 40개에만 주고 `/apikeys`는 주지 않는다. `SecurityAudit`도 실제 결과로 보아 같다(처음 원문 대조 때 문서를 끝까지 받지 못해 놓쳤다). 그래서 두 정책 어느 쪽으로도 API 키 값은 나오지 않고, 우리 경로 거부(`API_KEY_RESOURCES`)는 지금은 걸릴 일이 없는 방어선이다(AWS가 정책을 넓힐 때 대비). 실제 계정에서 이 거부 문장이 걸리는 것은 확인할 수 없다.
 - **실제 응답 모양.** 서버 결과는 `{"status": "success", "stdout", "stderr", "return_value", "api_calls": [{service, operation, status, n_items | error}]}`이고 우리 도구는 이것을 `result`에 그대로 담는다. 호출 하나에 약 16~17초 걸렸다(점검 스크립트는 프로세스마다 AssumeRole·서버 점검을 새로 한다).
 
 ### 아직 확인하지 못한 것
 
 - **작업 응답 모양.** 짧은 조회는 작업 ID 없이 바로 끝나 폴링 경로를 타지 않았다. `aws___run_script`의 `{"task_id", "status": "working", "recommended_wait_seconds"}`와 `aws___get_tasks`의 `{"tasks": [{"task_id", "status", "result"}]}`는 도구 설명에서 짐작한 모양이다. `aws_mcp._find_task`가 `tasks`·`results`·`items`와 최상위를 모두 보지만, 실제 키가 다르면 `failed`(`task_error`)가 난다.
-- **API 키 경로 거부.** 위 API Gateway 항목.
 - **실행 시간.** `run_script`의 서버 쪽 실행 제한은 문서에 없다.
 
 ### 함정과 한계
@@ -92,7 +91,7 @@ uv run python -m soc.tools.mcp_replay --data data/<파일>.json --port 8765 --re
 - **확장성 한계.** 두 정책에 없는 서비스·API(예: `securitylake`, `vpc-lattice`, 일부 상세 조회)는 설정만으로 열 수 없다. 필요하면 고객 역할 쪽 화이트리스트 등 별도 검토를 새 이슈로 한다.
 - **남은 위험.** AWS가 두 정책을 사람 검토 없이 넓힐 수 있다. 태그·설명처럼 정상 API 응답에 섞인 비밀은 IAM으로 막지 못한다. 두 정책에는 서비스 설정을 돌려주며 환경변수 같은 값이 평문으로 들어 있을 수 있는 조회 API도 있다. 후보 약 35개를 골라 두 정책 원문과 대조했고(전수 조사 아님) 처리는 아래와 같다(A안, 사람이 정함, 2026-12-02).
   - 거부(`DENIED_ACTIONS`에 더함): `elasticbeanstalk:DescribeConfigurationSettings`(앱 환경 속성)·`apprunner:DescribeService`(`RuntimeEnvironmentVariables`)·`batch:DescribeJobDefinitions`(컨테이너 환경변수)·`datapipeline:GetPipelineDefinition`(정의 속 접속 정보)·`sagemaker:DescribeTrainingJob`(`Environment`·`HyperParameters`).
-  - 경로만 거부: `apigateway:GET`(ViewOnlyAccess)은 API Gateway 조회 전체라서 `arn:aws:apigateway:*::/apikeys`·`…/apikeys/*`만 거부한다(API 키 값 조회 `includeValue=true` 차단). 다른 API Gateway 조회(REST API·스테이지 등)는 남는다. 경로 거부가 MCP를 거친 요청에 실제로 걸리는지는 실제 계정에서 확인하지 못했다.
+  - 경로만 거부: `arn:aws:apigateway:*::/apikeys`·`…/apikeys/*`의 `apigateway:GET`만 거부한다(API 키 값 조회 `includeValue=true` 차단). 두 관리형 정책은 지금 `/apikeys`를 허용하지 않아(위 "실제 계정에서 확인한 것") 이 문장은 AWS가 정책을 넓힐 때를 대비한 방어선이다. 다른 API Gateway 조회(REST API·스테이지 등)는 남는다.
   - 열어 둠(남은 위험): `ecs:DescribeTasks`(태스크 실행 때 덮어쓴 환경변수 `overrides.containerOverrides[].environment`)·`cloudformation:DescribeStacks`(스택 출력값 `Outputs`. NoEcho 파라미터는 `****`). 사고 때 태스크 상태·IP·스택 상태를 보는 데 쓸모가 커서 열어 두었다.
   - 이 응답들은 비밀이 이름·값 쌍(`{"name": "DB_PASSWORD", "value": …}`, Beanstalk의 `OptionName`·`Value`)으로 들어 있어 모델 입력 가림(D-048)으로 대부분 가려지지 않는다(샘플로 확인. SageMaker의 `*_token`·`api_key` 모양 키만 가려졌다).
   - Step Functions 정의·CodePipeline 액션 설정처럼 대조하지 않은 다른 조회 API에도 설정 속 비밀이 있을 수 있다.
