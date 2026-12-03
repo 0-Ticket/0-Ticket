@@ -153,3 +153,5 @@ supersedes: []
 - **마이그레이션**: `0111` 하나로 정책 옮기기와 `ticket_alerts`를 함께 한다. 적용 전 파이프를 멈춘다.
 
 ## 바뀐 점
+
+- 2026-12-03 · `ticket_alerts`는 앱 코드가 직접 쓰지 않고 `tickets`의 AFTER INSERT/UPDATE 트리거(`tickets_sync_alerts`)가 `alert_ids`에서 맞춰 쓴다(같은 트랜잭션, 대상 origin `auto`·`scenario`·`l1`). 사람이 유지하기로 정함.
