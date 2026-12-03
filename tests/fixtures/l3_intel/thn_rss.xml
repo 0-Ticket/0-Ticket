@@ -34,5 +34,40 @@
 <description><![CDATA[Date is not RFC 822.]]></description>
 <pubDate>2026-11-04 15:35:55</pubDate>
 </item>
+<item>
+<title>⚡ Weekly Recap: Example Router Flaws and More</title>
+<guid isPermaLink="false">thn-recap</guid>
+<description>Roundup.</description>
+</item>
+<item>
+<title>THREATSDAY Bulletin: Example Short Stories</title>
+<guid isPermaLink="false">thn-threatsday</guid>
+<description>Roundup.</description>
+</item>
+<item>
+<title>[Webinar] How to Review Example Access Logs</title>
+<guid isPermaLink="false">thn-webinar-bracket</guid>
+<description>Promotion.</description>
+</item>
+<item>
+<title>Example Insider Risk: Watch Expert Webinar</title>
+<guid isPermaLink="false">thn-webinar-expert</guid>
+<description>Promotion.</description>
+</item>
+<item>
+<title>Shipping Faster? Watch This Webinar on Example Pipelines</title>
+<guid isPermaLink="false">thn-webinar-watch</guid>
+<description>Promotion.</description>
+</item>
+<item>
+<title>Attacks Move Fast. Join This Webinar on Example Defense</title>
+<guid isPermaLink="false">thn-webinar-join</guid>
+<description>Promotion.</description>
+</item>
+<item>
+<title>Fake Webinar Invites Deliver Example Backdoor</title>
+<guid isPermaLink="false">thn-webinar-attack</guid>
+<description>An attack story that mentions a webinar.</description>
+</item>
 </channel>
 </rss>
