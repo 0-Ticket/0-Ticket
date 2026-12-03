@@ -18,7 +18,7 @@ from starlette.testclient import TestClient
 from soc.contracts import to_datetime
 from soc.db.migrate import MIGRATIONS_DIR, MigrationError, migrate
 from soc.l1.ticketing import exit_code, main, run
-from soc.ticketing import TicketingPolicy, replace_active_policy
+from soc.ticketing import Scenario, TicketingPolicy, replace_active_policy
 
 pytestmark = pytest.mark.db
 
@@ -27,6 +27,7 @@ FIXTURE = json.loads(
 )
 BY_CASE = {row["case"]: row for row in FIXTURE}
 NOW_MS = 1_793_680_000_000
+SCENARIO_RULE = TicketingPolicy("scenario", (Scenario("scenario-rule", ("scenario-rule",)),))
 
 
 @pytest.fixture
@@ -51,10 +52,12 @@ def api_client(
 
 
 def seed_cases(
-    conn: psycopg.Connection, names: tuple[str, ...] | None = None
+    conn: psycopg.Connection,
+    names: tuple[str, ...] | None = None,
+    fixture: list[dict[str, Any]] = FIXTURE,
 ) -> dict[str, dict[str, Any]]:
     """fixture 원본과 W02 결과 위치를 넣어 실제 분기 후보를 만든다."""
-    selected = [row for row in FIXTURE if names is None or row["case"] in names]
+    selected = [row for row in fixture if names is None or row["case"] in names]
     for case in selected:
         raw_id = case["raw_id"]
         raw_kind = "event" if case["normalization"]["result_kind"] == "event" else "alert"
@@ -157,22 +160,33 @@ def test_ticketing_api_reads_fallback_then_prefers_active_database_policy(
     from soc import ticketing
 
     (tmp_path / "default.toml").write_text(
-        '[ticketing]\nmode = "default"\nscenario_rule_ids = []\n', encoding="utf-8"
+        '[ticketing]\nmode = "default"\nscenarios = []\n', encoding="utf-8"
     )
     (tmp_path / "local.toml").write_text(
-        '[ticketing]\nmode = "scenario"\nscenario_rule_ids = ["local-rule"]\n',
+        '[ticketing]\nmode = "scenario"\n'
+        '[[ticketing.scenarios]]\nname = "local"\nrule_ids = ["local-rule"]\n',
         encoding="utf-8",
     )
     monkeypatch.setattr(ticketing, "CONFIG_DIR", tmp_path)
 
     fallback = api_client.get("/api/ticketing-policy")
     assert fallback.status_code == 200
-    assert fallback.json() == {"mode": "scenario", "scenario_rule_ids": ["local-rule"]}
+    assert fallback.json() == {
+        "mode": "scenario",
+        "scenarios": [
+            {
+                "name": "local",
+                "rule_ids": ["local-rule"],
+                "window_minutes": 15,
+                "group_by": "src_ip",
+            }
+        ],
+    }
 
     replace_active_policy(conn, TicketingPolicy("default", ()))
     active = api_client.get("/api/ticketing-policy")
     assert active.status_code == 200
-    assert active.json() == {"mode": "default", "scenario_rule_ids": []}
+    assert active.json() == {"mode": "default", "scenarios": []}
 
 
 def test_ticketing_api_returns_default_mode_from_default_toml_without_db_row(
@@ -191,7 +205,7 @@ def test_ticketing_api_returns_default_mode_from_default_toml_without_db_row(
     response = api_client.get("/api/ticketing-policy")
 
     assert response.status_code == 200
-    assert response.json() == {"mode": "default", "scenario_rule_ids": []}
+    assert response.json() == {"mode": "default", "scenarios": []}
 
 
 def test_ticketing_api_put_replaces_policy_and_rejects_invalid_body_without_changes(
@@ -201,40 +215,55 @@ def test_ticketing_api_put_replaces_policy_and_rejects_invalid_body_without_chan
 
     replaced = api_client.put(
         "/api/ticketing-policy",
-        json={"mode": "scenario", "scenario_rule_ids": ["scenario-rule"]},
+        json={
+            "mode": "scenario",
+            "scenarios": [
+                {"name": "login", "rule_ids": ["r1", "r2"]},
+                {"name": "exfil", "rule_ids": ["r3"], "window_minutes": 60, "group_by": "user"},
+            ],
+        },
     )
     assert replaced.status_code == 200
-    assert replaced.json() == {"mode": "scenario", "scenario_rule_ids": ["scenario-rule"]}
-
-    empty = api_client.put(
-        "/api/ticketing-policy", json={"mode": "scenario", "scenario_rule_ids": []}
-    )
-    assert empty.status_code == 200
-    assert empty.json() == {"mode": "scenario", "scenario_rule_ids": []}
+    stored = {
+        "mode": "scenario",
+        "scenarios": [
+            {"name": "login", "rule_ids": ["r1", "r2"], "window_minutes": 15, "group_by": "src_ip"},
+            {"name": "exfil", "rule_ids": ["r3"], "window_minutes": 60, "group_by": "user"},
+        ],
+    }
+    assert replaced.json() == stored
+    assert api_client.get("/api/ticketing-policy").json() == stored
 
     marker = "BODY-MUST-NOT-LEAK"
-    rejected = api_client.put(
-        "/api/ticketing-policy",
-        json={"mode": "default", "scenario_rule_ids": marker},
+    for bad in (
+        marker,
+        [{"name": "a", "rule_ids": ["r1"], "group_by": marker}],
+        [{"name": "a", "rule_ids": ["r1"], "window_minutes": 1441}],
+        [{"name": "a", "rule_ids": [marker]}, {"name": "b", "rule_ids": [marker]}],
+        [{"name": marker, "rule_ids": ["r1"]}, {"name": marker, "rule_ids": ["r2"]}],
+    ):
+        rejected = api_client.put(
+            "/api/ticketing-policy", json={"mode": "default", "scenarios": bad}
+        )
+        assert rejected.status_code == 422
+        assert rejected.json() == {"error": "invalid_body", "fields": ["scenarios"]}
+        assert marker not in rejected.text
+    old_shape = api_client.put(
+        "/api/ticketing-policy", json={"mode": "default", "scenario_rule_ids": []}
     )
-    assert rejected.status_code == 422
-    assert rejected.json() == {"error": "invalid_body", "fields": ["scenario_rule_ids"]}
-    assert marker not in rejected.text
-    assert api_client.get("/api/ticketing-policy").json() == {
-        "mode": "scenario",
-        "scenario_rule_ids": [],
-    }
+    assert old_shape.status_code == 422
+    assert api_client.get("/api/ticketing-policy").json() == stored
 
 
 @pytest.mark.parametrize(
     "statement",
     [
-        "INSERT INTO ticketing_policy VALUES (2, 'default', '{}')",
-        "INSERT INTO ticketing_policy VALUES (1, 'manual', '{}')",
-        "INSERT INTO ticketing_policy VALUES (1, 'auto', '{}')",
-        "INSERT INTO ticketing_policy VALUES (1, 'default', ARRAY['rule', NULL])",
+        "INSERT INTO ticketing_policy VALUES (2, 'default', '[]')",
+        "INSERT INTO ticketing_policy VALUES (1, 'manual', '[]')",
+        "INSERT INTO ticketing_policy VALUES (1, 'auto', '[]')",
+        "INSERT INTO ticketing_policy VALUES (1, 'default', '{}')",
     ],
-    ids=["singleton_id", "mode", "old_auto_mode", "nonnull_rule_ids"],
+    ids=["singleton_id", "mode", "old_auto_mode", "scenarios_not_array"],
 )
 def test_ticketing_policy_table_rejects_invalid_rows(
     conn: psycopg.Connection, statement: str
@@ -280,7 +309,7 @@ def test_scenario_mode_creates_match_and_marks_nonmatches_pending(
         ),
     )
 
-    result = run(conn, TicketingPolicy("scenario", ("scenario-rule",)), clock=lambda: NOW_MS)
+    result = run(conn, SCENARIO_RULE, clock=lambda: NOW_MS)
 
     assert (result.candidates, result.created, result.pending, result.failed) == (3, 1, 2, 0)
     created_id = cases["scenario_match"]["alert"]["id"]
@@ -312,7 +341,9 @@ def test_active_database_policy_overrides_the_supplied_fallback(
     conn: psycopg.Connection,
 ) -> None:
     cases = seed_cases(conn, ("auto_alert",))
-    replace_active_policy(conn, TicketingPolicy("scenario", ("default-rule",)))
+    replace_active_policy(
+        conn, TicketingPolicy("scenario", (Scenario("default", ("default-rule",)),))
+    )
 
     result = run(conn, TicketingPolicy("default", ()), clock=lambda: NOW_MS)
 
@@ -443,7 +474,7 @@ def test_one_shot_command_processes_alerts_and_reports_counters(
     with psycopg.connect(migrated_database, autocommit=True) as setup:
         seed_cases(setup, ("auto_alert",))
     (tmp_path / "default.toml").write_text(
-        '[ticketing]\nmode = "default"\nscenario_rule_ids = []\n', encoding="utf-8"
+        '[ticketing]\nmode = "default"\nscenarios = []\n', encoding="utf-8"
     )
     monkeypatch.setattr(ticketing, "CONFIG_DIR", tmp_path)
     monkeypatch.setenv("DATABASE_URL", migrated_database)
@@ -452,7 +483,7 @@ def test_one_shot_command_processes_alerts_and_reports_counters(
 
     assert result == 0
     assert capsys.readouterr().out.strip() == (
-        "candidates=1 created=1 pending=0 skipped=0 failed=0"
+        "candidates=1 created=1 attached=0 pending=0 skipped=0 failed=0"
     )
 
 
@@ -468,10 +499,10 @@ def test_one_shot_command_tells_to_replace_the_old_auto_mode_in_local_toml(
     with psycopg.connect(migrated_database, autocommit=True) as setup:
         seed_cases(setup, ("auto_alert",))
     (tmp_path / "default.toml").write_text(
-        '[ticketing]\nmode = "default"\nscenario_rule_ids = []\n', encoding="utf-8"
+        '[ticketing]\nmode = "default"\nscenarios = []\n', encoding="utf-8"
     )
     (tmp_path / "local.toml").write_text(
-        '[ticketing]\nmode = "auto"\nscenario_rule_ids = []\n', encoding="utf-8"
+        '[ticketing]\nmode = "auto"\nscenarios = []\n', encoding="utf-8"
     )
     monkeypatch.setattr(ticketing, "CONFIG_DIR", tmp_path)
     monkeypatch.setenv("DATABASE_URL", migrated_database)
@@ -590,8 +621,12 @@ def test_migration_refuses_existing_multi_alert_w04_ticket_without_rewriting(
     legacy_dir = tmp_path / "legacy_migrations"
     legacy_dir.mkdir()
     for migration in MIGRATIONS_DIR.glob("*.sql"):
-        # 0110은 ticketing_policy가 있어야 하므로 0104와 함께 뺀다.
-        if migration.name not in ("0104_l1_ticketing.sql", "0110_ticketing_policy_default.sql"):
+        # 0110·0111은 ticketing_policy와 0104의 제약이 있어야 하므로 0104와 함께 뺀다.
+        if migration.name not in (
+            "0104_l1_ticketing.sql",
+            "0110_ticketing_policy_default.sql",
+            "0111_scenario_grouping.sql",
+        ):
             shutil.copyfile(migration, legacy_dir / migration.name)
     migrate(temp_database, legacy_dir)
     ids = [

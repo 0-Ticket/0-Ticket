@@ -10,7 +10,7 @@ import pytest
 from conftest import HiddenUrl
 from psycopg.types.json import Jsonb
 from test_ticket_title import CASES, CLEAN, expand
-from test_ticketing_db import NOW_MS, seed_cases
+from test_ticketing_db import NOW_MS, SCENARIO_RULE, seed_cases
 
 from soc.contracts import to_datetime
 from soc.db.migrate import MIGRATIONS_DIR, migrate
@@ -235,7 +235,7 @@ def test_run_creates_a_ticket_and_does_not_retry_when_the_alert_title_is_unusabl
 def test_run_title_equals_the_alert_title_in_scenario_mode_too(conn: psycopg.Connection) -> None:
     seed = seed_cases(conn, ("scenario_match",))["scenario_match"]
 
-    result = run(conn, TicketingPolicy("scenario", ("scenario-rule",)), clock=lambda: NOW_MS)
+    result = run(conn, SCENARIO_RULE, clock=lambda: NOW_MS)
 
     assert (result.created, result.failed) == (1, 0)
     assert list(titles(conn).values()) == [clean_title(seed["alert"]["title"])]

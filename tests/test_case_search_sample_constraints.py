@@ -1,7 +1,8 @@
 """Case 검색 샘플(tests/fixtures/case_search/cases.json)이 DB 제약을 지키는지 DB 없이 본다(#392).
 
 DB 테스트(test_tools_case_search_db.py)는 샘플을 실제 표에 넣는데, 제약을 어기면 CI에서야 알게 된다
-(Ticket 하나에 Alert 둘로 0104의 tickets_auto_scenario_l1_single_alert_check를 어긴 적이 있다).
+(Ticket 하나에 Alert 둘로 0104의 tickets_auto_scenario_l1_single_alert_check를 어긴 적이 있다.
+지금은 0111의 tickets_origin_alert_count_check가 같은 일을 한다).
 여기서는 마이그레이션 파일을 읽어 제약이 아래 검사와 같은지 대조하고(값 목록은 SQL에서 읽는다),
 샘플의 모든 행을 같은 검사로 본다. 표 종류가 늘거나 새 제약이 생기면 아래 목록이 어긋나 실패한다.
 """
@@ -35,13 +36,16 @@ COVERED_NAMED = {
         "tickets_origin_hunt_id_check",  # 0002
         "tickets_auto_scenario_l1_single_alert_check",  # 0104
         "tickets_title_check",  # 0109
+        "tickets_origin_alert_count_check",  # 0111(0104의 single_alert CHECK를 바꾼다)
         "alerts_ocsf_class_check",  # 0303
         "incidents_status_check",  # 0201(0001의 칸 CHECK를 바꾼다)
         "incident_proposals_kind_check",  # 0202(0200의 칸 CHECK를 바꾼다)
         "incident_proposals_artifact_id_seq_key",  # 0202(0200의 UNIQUE를 바꾼다)
         "incident_proposals_title_check",  # 0202
     },
-    "unique_index": {"tickets_auto_scenario_l1_alert_uidx"},  # 0104
+    "unique_index": {
+        "tickets_auto_scenario_l1_alert_uidx"
+    },  # 0104(0111이 지우고 ticket_alerts로 바꾼다)
     "add_column": {
         ("tickets", "hunt_id"),  # 0002: UNIQUE REFERENCES hunts
         ("incident_proposals", "priority"),  # 0202: CHECK
@@ -116,6 +120,12 @@ def _has_visible_char(text: str) -> bool:
     return any(ch not in WHITESPACE for ch in text)
 
 
+def _alert_owner_scope() -> list[str]:
+    """0111 트리거가 ticket_alerts에 쓰는 Ticket origin 목록."""
+    body = ALL_SQL["all"].split("CREATE FUNCTION tickets_sync_alerts()", 1)[1]
+    return re.findall(r"'([^']*)'", body.split("IF NEW.origin IN", 1)[1].split(")", 1)[0])
+
+
 def _unique(
     rows: list[dict[str, Any]], key: Callable[[dict[str, Any]], Any], what: str
 ) -> list[str]:
@@ -181,9 +191,7 @@ def violations(sample: dict[str, Any]) -> list[str]:
         add("hunts", r, problems)
 
     origins = values("tickets", "origin")
-    scoped = re.findall(
-        r"'([^']*)'", INDEX_SQL["tickets_auto_scenario_l1_alert_uidx"].split("WHERE", 1)[1]
-    )
+    scoped = _alert_owner_scope()
     for r in sample["tickets"]:
         problems = _in(r, "origin", origins) + _in(r, "status", values("tickets", "status"))
         problems += _no_null_items(r, "alert_ids") + _kind(r, "entities", list)
@@ -193,8 +201,10 @@ def violations(sample: dict[str, Any]) -> list[str]:
         count = len(r["alert_ids"])
         if r["origin"] != "l3" and count < 1:  # 0001
             problems.append("l3가 아닌 Ticket은 Alert가 하나 이상이어야 한다")
-        if r["origin"] != "l3" and count != 1:  # 0104
-            problems.append(f"l3가 아닌 Ticket은 Alert가 정확히 하나여야 한다(지금 {count}개)")
+        if r["origin"] == "scenario" and count > 10:  # 0111
+            problems.append(f"scenario Ticket은 Alert가 10개 이하여야 한다(지금 {count}개)")
+        if r["origin"] not in ("l3", "scenario") and count != 1:  # 0111
+            problems.append(f"auto·l1 Ticket은 Alert가 정확히 하나여야 한다(지금 {count}개)")
         if (r["origin"] == "l3") != (r["hunt_id"] is not None):  # 0002
             problems.append("l3 Ticket만 hunt_id를 가져야 한다")
         if r["hunt_id"] is not None and r["hunt_id"] not in ids["hunts"]:
@@ -209,12 +219,17 @@ def violations(sample: dict[str, Any]) -> list[str]:
         f"tickets: {p}"
         for p in _unique(sample["tickets"], lambda r: r["hunt_id"], "hunt_id UNIQUE")
     ]
-    out += [  # 0104의 부분 유일 인덱스: 같은 Alert로 auto·scenario·l1 Ticket을 둘 만들 수 없다
+    out += [  # 0111의 ticket_alerts(alert_id PK): Alert 하나는 auto·scenario·l1 Ticket 하나에만
         f"tickets: {p}"
         for p in _unique(
-            sample["tickets"],
-            lambda r: r["alert_ids"][0] if r["origin"] in scoped and r["alert_ids"] else None,
-            "alert_ids[1](auto·scenario·l1)",
+            [
+                {"alert": alert}
+                for r in sample["tickets"]
+                if r["origin"] in scoped
+                for alert in r["alert_ids"]
+            ],
+            lambda r: r["alert"],
+            "ticket_alerts.alert_id(auto·scenario·l1)",
         )
     ]
 
@@ -297,6 +312,15 @@ def test_a_ticket_with_two_alerts_is_caught() -> None:
     assert any("정확히 하나" in v for v in violations(broken))
 
 
+def test_a_scenario_ticket_with_eleven_alerts_is_caught() -> None:
+    broken = copy.deepcopy(SAMPLE)
+    ticket = next(t for t in broken["tickets"] if t["origin"] != "l3")
+    ticket["origin"] = "scenario"
+    ticket["alert_ids"] = [ticket["alert_ids"][0]] * 11
+
+    assert any("10개 이하" in v for v in violations(broken))
+
+
 @pytest.mark.parametrize(
     ("table", "key", "bad", "needle"),
     [
@@ -325,7 +349,7 @@ def test_duplicates_the_tables_forbid_are_caught() -> None:
     found = " ".join(violations(broken))
     assert "UNIQUE(artifact_id, seq)" in found
     assert "incident_id UNIQUE" in found
-    assert "alert_ids[1]" in found
+    assert "ticket_alerts.alert_id" in found
 
 
 # 마이그레이션과 대조: 위 검사가 가정한 제약이 SQL에 그대로 있다
@@ -339,7 +363,11 @@ DECLARED = [
     ("hunts", "confidence double precision CHECK (confidence BETWEEN 0 AND 1)"),
     ("hunts", "attempts integer NOT NULL CHECK (attempts >= 0)"),
     ("tickets", "CHECK (origin = 'l3' OR cardinality(alert_ids) >= 1)"),
-    ("tickets", "CHECK (origin = 'l3' OR cardinality(alert_ids) = 1)"),
+    (
+        "tickets",
+        "CHECK ( origin = 'l3' OR cardinality(alert_ids) = 1"
+        " OR (origin = 'scenario' AND cardinality(alert_ids) BETWEEN 1 AND 10) )",
+    ),
     ("tickets", "CHECK ((origin = 'l3') = (hunt_id IS NOT NULL))"),
     ("tickets", "ADD COLUMN hunt_id text UNIQUE REFERENCES hunts (id)"),
     ("tickets", "CHECK (title ~ E'[^\\\\t\\\\n\\\\u000b\\\\f\\\\r \\\\u00a0\\\\u3000]')"),
@@ -365,11 +393,10 @@ def test_the_migrations_still_declare_what_the_checks_assume(table: str, snippet
     assert declared(table, snippet), f"{table}의 마이그레이션에서 `{snippet}`를 찾지 못했다"
 
 
-def test_the_partial_unique_index_scopes_auto_scenario_and_l1() -> None:
-    index = INDEX_SQL["tickets_auto_scenario_l1_alert_uidx"]
-
-    assert index.startswith("tickets ((alert_ids[1]))")
-    assert re.findall(r"'([^']*)'", index.split("WHERE", 1)[1]) == ["auto", "scenario", "l1"]
+def test_the_alert_owner_table_scopes_auto_scenario_and_l1() -> None:
+    assert "alert_id text PRIMARY KEY" in ALL_SQL["all"]  # 0111 ticket_alerts
+    assert "DROP INDEX tickets_auto_scenario_l1_alert_uidx;" in ALL_SQL["all"]
+    assert _alert_owner_scope() == ["auto", "scenario", "l1"]
 
 
 def test_no_new_constraint_slipped_in_without_a_check() -> None:

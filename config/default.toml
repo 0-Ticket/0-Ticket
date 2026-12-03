@@ -567,6 +567,11 @@ cookie_secure = false
 allowed_origins = ["http://127.0.0.1:5173", "http://localhost:5173"]
 
 # Ticket 정책(#246). 정책 API에서 저장한 활성 DB 행이 있으면 이 기본값보다 우선한다.
+# scenario 모드의 시나리오(#415, D-091). 항목은 name, rule_ids, window_minutes(1~1440, 기본 15),
+# group_by(src_ip | dst_ip | user | host, 기본 src_ip). 한 룰 ID는 시나리오 하나에만 둔다. 예:
+# [[ticketing.scenarios]]
+# name = "brute-then-login"
+# rule_ids = ["rule-brute", "rule-login"]
 [ticketing]
 mode = "default"
-scenario_rule_ids = []
+scenarios = []

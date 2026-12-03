@@ -18,6 +18,7 @@ from soc.evidence import issue
 from soc.l1.ticketing import _insert_ticket, _make_ticket
 from soc.l2.branch.outbox import enqueue
 from soc.similar.index import make_indexer
+from soc.ticketing import FALLBACK_TITLE, clean_title
 from soc.tools import services
 from soc.tools.similar_cases import SERVICE as SERVICE_NAME
 
@@ -28,7 +29,8 @@ _DAY_MS = 86_400_000
 _PROMPT = (
     "입력된 Alert 또는 Ticket의 Alert를 조사해 verdict를 작성한다. "
     "입력의 window_start_ms와 window_end_ms는 조회에 쓸 시간 범위다. "
-    "근거는 실제 입력과 성공한 도구 결과에 있는 ID만 인용한다."
+    "근거는 실제 입력과 성공한 도구 결과에 있는 ID만 인용한다. "
+    "Ticket의 Alert가 2개 이상이면 사건 흐름을 요약한 title을 쓴다."
 )
 
 
@@ -78,6 +80,13 @@ def _read_subject(
     if kind == "ticket" and row["status"] != "new":
         return None
     return dict(row)
+
+
+def _waiting(subject: dict[str, Any], now_ms: int) -> bool:
+    """시나리오 Ticket은 생성 시각 + 창(judge_after)이 지날 때까지 판정하지 않는다(D-091)."""
+    details = subject.get("details")
+    scenario = details.get("scenario") if isinstance(details, dict) else None
+    return isinstance(scenario, dict) and scenario.get("judge_after", 0) > now_ms
 
 
 def _alert_data(row: dict[str, Any]) -> dict[str, Any]:
@@ -194,9 +203,10 @@ class L1Worker:
             rows = conn.execute(
                 "SELECT id FROM (SELECT id, time AS created FROM alerts "
                 "WHERE triage->>'status' = 'pending' UNION ALL "
-                "SELECT id, created_at AS created FROM tickets WHERE status = 'new') AS targets "
-                "ORDER BY created, id LIMIT %s",
-                (limit,),
+                "SELECT id, created_at AS created FROM tickets WHERE status = 'new' "
+                "AND COALESCE((details #>> '{scenario,judge_after}')::bigint, 0) <= %s"
+                ") AS targets ORDER BY created, id LIMIT %s",
+                (to_epoch_ms(self._clock()), limit),
             ).fetchall()
         return [row[0] for row in rows]
 
@@ -206,7 +216,7 @@ class L1Worker:
         try:
             with psycopg.connect(self._database_url, autocommit=True, row_factory=dict_row) as conn:
                 subject = _read_subject(conn, subject_id)
-                if subject is None:
+                if subject is None or _waiting(subject, to_epoch_ms(self._clock())):
                     return
                 count = conn.execute(
                     "SELECT failures FROM l1_attempts WHERE subject_id = %s", (subject_id,)
@@ -220,7 +230,13 @@ class L1Worker:
                     self._failure(conn, subject_id)
                     return
                 verdict = self._settle(conn, result)
-                self._apply(conn, subject_id, verdict)
+                self._apply(
+                    conn,
+                    subject_id,
+                    verdict,
+                    seen_alert_ids=subject.get("alert_ids"),
+                    title=result.output.get("title"),
+                )
                 self._index(conn, subject_id)
         except Exception as exc:
             logger.warning("L1 처리 예외 subject=%s (%s)", subject_id, type(exc).__name__)
@@ -258,7 +274,8 @@ class L1Worker:
         발급 전 문서는 ID가 없어 저장된 Verdict에 남기면 되돌릴 수 없는 포인터가 된다.
         발급에 실패한 문서는 버린다 — 그 근거만 빠지고 판정은 그대로 간다.
         """
-        verdict = {k: v for k, v in result.output.items() if k != "siem_refs"}
+        # title(D-071)도 저장 Verdict 계약에 없어 뗀다. 제목은 _apply가 Ticket에 쓴다
+        verdict = {k: v for k, v in result.output.items() if k not in ("siem_refs", "title")}
         if not result.cited_siem_refs:
             return verdict
         issued = issue(
@@ -275,17 +292,39 @@ class L1Worker:
         verdict["evidence_ids"] = [*existing, *added]
         return verdict
 
-    def _apply(self, conn: psycopg.Connection, subject_id: str, verdict: dict[str, Any]) -> None:
-        """DB 연결에서 대상 ID가 대기 중이면 검증할 Verdict를 적용한다."""
+    def _apply(
+        self,
+        conn: psycopg.Connection,
+        subject_id: str,
+        verdict: dict[str, Any],
+        *,
+        seen_alert_ids: list[str] | None = None,
+        title: object = None,
+    ) -> None:
+        """DB 연결에서 대상 ID가 대기 중이면 검증할 Verdict를 적용한다.
+
+        seen_alert_ids는 판정에 쓴 Ticket의 alert_ids다. 그 사이 Alert가 붙었으면 판정이 빠진
+        Alert가 생기므로 저장하지 않고 실패로도 세지 않는다. 다음 poll이 다시 판정한다(D-091).
+        title은 모델이 낸 요약 제목(LLM 출력)이고 Alert가 2개 이상인 Ticket에만 쓴다(D-071).
+        """
         validate_contract("verdict", verdict)
         with conn.transaction():
             subject = _read_subject(conn, subject_id, lock=True)
             if subject is None:
                 return
+            if seen_alert_ids is not None and subject.get("alert_ids") != seen_alert_ids:
+                logger.info("L1 판정 중 Alert가 붙어 다시 판정한다 subject=%s", subject_id)
+                return
             if not _evidence_exists(conn, verdict["evidence_ids"]):
                 raise ValueError("근거를 찾지 못했다")
             state = decide(_subject_type(subject_id), verdict, self._threshold)
             self._save(conn, subject_id, state, verdict)
+            if isinstance(title, str) and len(subject.get("alert_ids") or ()) >= 2:
+                cleaned = clean_title(title)
+                if cleaned != FALLBACK_TITLE:
+                    conn.execute(
+                        "UPDATE tickets SET title = %s WHERE id = %s", (cleaned, subject_id)
+                    )
             if state == "promoted":
                 ticket = _make_ticket(subject, "l1", to_epoch_ms(self._clock()))
                 validate_contract("ticket", ticket)

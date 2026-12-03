@@ -6,7 +6,7 @@
 export type Ticket = {
   id: string;
   /**
-   * 사건 제목. auto·scenario·l1은 소속 alert 제목, l3는 Hunt 가설 문장을 공백 정리해 자른 값(D-070). 1~200자이고 공백(탭·LF·VT·FF·CR·공백·U+00A0·U+3000)뿐인 값은 허용하지 않는다. pattern은 "공백 목록 밖 글자가 하나 이상"이라는 뜻이고(앞뒤를 고정하는 계약 규칙 때문에 ^…$로 쓴다) 공백 목록은 soc.ticketing.TITLE_SPACES·DB CHECK와 같다
+   * 사건 제목. auto·scenario·l1은 소속 alert 제목(alert가 여럿이면 심각도가 가장 높은 alert 제목, 판정 뒤에는 L1 요약 제목, D-071), l3는 Hunt 가설 문장을 공백 정리해 자른 값(D-070). 1~200자이고 공백(탭·LF·VT·FF·CR·공백·U+00A0·U+3000)뿐인 값은 허용하지 않는다. pattern은 "공백 목록 밖 글자가 하나 이상"이라는 뜻이고(앞뒤를 고정하는 계약 규칙 때문에 ^…$로 쓴다) 공백 목록은 soc.ticketing.TITLE_SPACES·DB CHECK와 같다
    */
   title: string;
   /**
@@ -18,7 +18,7 @@ export type Ticket = {
    */
   status: "new" | "closed" | "held" | "escalated" | "linked";
   /**
-   * origin이 auto, scenario, l1이면 Alert 하나만 가리킨다. 중복 없음
+   * auto·l1은 Alert 하나, scenario는 같은 시나리오로 묶은 Alert 1~10개(D-091). Alert 하나는 Ticket 하나에만 속한다. 중복 없음
    */
   alert_ids: string[];
   /**
