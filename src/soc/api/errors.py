@@ -43,7 +43,7 @@ class NotAwaitingReview(Exception):
 # 요청 본문 검증 오류에서 이름을 그대로 알려도 되는 필드(입력값이 아니라 우리가 정한 이름)
 BODY_FIELDS = {
     "mode",
-    "scenario_rule_ids",
+    "scenarios",
     "username",
     "display_name",
     "password",

@@ -89,9 +89,10 @@ class TicketingWorker:
         with psycopg.connect(self._database_url, autocommit=True) as conn:
             result = ticketing_run(conn)
         logger.info(
-            "ticketing candidates=%d created=%d pending=%d skipped=%d failed=%d",
+            "ticketing candidates=%d created=%d attached=%d pending=%d skipped=%d failed=%d",
             result.candidates,
             result.created,
+            result.attached,
             result.pending,
             result.skipped,
             result.failed,

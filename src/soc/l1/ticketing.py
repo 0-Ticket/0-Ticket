@@ -1,5 +1,6 @@
-"""정규화된 Alert를 현재 정책으로 한 번 분기하고 Ticket을 저장한다(#246)."""
+"""정규화된 Alert를 현재 정책으로 한 번 분기하고 Ticket을 저장한다(#246, 시나리오 묶음 #415)."""
 
+import json
 import os
 import sys
 import tomllib
@@ -18,7 +19,10 @@ from soc.contracts import ContractError, to_datetime, to_epoch_ms, validate_cont
 from soc.ids import new_id
 from soc.l2.branch.outbox import enqueue
 from soc.ticketing import (
+    GROUP_KEYS,
+    MAX_SCENARIO_ALERTS,
     ConfigError,
+    Scenario,
     TicketingPolicy,
     load_policy,
     read_active_policy,
@@ -64,7 +68,27 @@ _TICKET_COLUMNS = (
 )
 _TICKET_TIME_COLUMNS = frozenset({"created_at", "updated_at"})
 _TICKET_JSON_COLUMNS = frozenset({"entities", "verdict", "details"})
-_TICKET_UNIQUE_INDEX = "tickets_auto_scenario_l1_alert_uidx"
+# Alert당 Ticket 하나(0111). tickets 트리거가 alert_ids에서 맞춰 쓴다
+_TICKET_UNIQUE_INDEX = "ticket_alerts_pkey"
+_MINUTE_MS = 60_000
+
+# 같은 시나리오·묶음 키 값의 열린 Ticket 중 창 안에 있고 자리가 남은 가장 오래된 것(D-091).
+# FOR UPDATE는 잠근 뒤 조건을 다시 확인하므로, 그 사이 판정된 Ticket은 빠진다.
+_OPEN_SCENARIO_TICKET = f"""
+SELECT {", ".join(_TICKET_COLUMNS)}
+FROM tickets
+WHERE origin = 'scenario'
+  AND status = 'new'
+  AND details #>> '{{scenario,name}}' = %(name)s
+  AND details #>> '{{scenario,group_by}}' = %(group_by)s
+  AND details #>> '{{scenario,group_value}}' = %(group_value)s
+  AND cardinality(alert_ids) < %(max_alerts)s
+  AND abs(%(time_ms)s - (details #>> '{{scenario,anchor_time}}')::bigint)
+      <= (details #>> '{{scenario,window_minutes}}')::bigint * {_MINUTE_MS}
+ORDER BY created_at, id
+LIMIT 1
+FOR UPDATE
+"""
 
 
 @dataclass
@@ -73,6 +97,7 @@ class RunResult:
 
     candidates: int = 0
     created: int = 0
+    attached: int = 0
     pending: int = 0
     skipped: int = 0
     failed: int = 0
@@ -130,6 +155,8 @@ def run(
         else:
             if outcome.status == "created":
                 result.created += 1
+            elif outcome.status == "attached":
+                result.attached += 1
             elif outcome.status == "pending":
                 result.pending += 1
             else:
@@ -166,13 +193,22 @@ def _process_alert(
         policy = read_active_policy(conn)
         if policy is None:
             policy = fallback if fallback is not None else load_policy()
-        if policy.mode == "default" or alert["rule_id"] in policy.scenario_rule_ids:
+        scenario = policy.scenario_for(alert["rule_id"])
+        if policy.mode == "default" or scenario is not None:
+            details: dict[str, Any] = {}
+            if policy.mode == "scenario" and scenario is not None:
+                value = group_value(alert["entities"], scenario.group_by)
+                if value is not None:
+                    attached = _attach(conn, alert, scenario, value, now_ms)
+                    if attached is not None:
+                        return AlertOutcome("attached", attached)
+                details = _scenario_details(alert, scenario, value, now_ms)
             # origin "auto"는 default 모드가 만든 Ticket의 출처다(D-026).
             origin = "auto" if policy.mode == "default" else "scenario"
-            ticket = _make_ticket(alert, origin, now_ms)
+            ticket = _make_ticket(alert, origin, now_ms, details)
             validate_contract("ticket", ticket)
             conflict_ticket = _insert_ticket(conn, ticket)
-            # W04 유일성 인덱스의 충돌이면 기존 행을 그대로 사용한다.
+            # Alert 유일성(ticket_alerts) 충돌이면 기존 행을 그대로 사용한다.
             if conflict_ticket is not None:
                 return AlertOutcome("existing", conflict_ticket)
             return AlertOutcome("created", ticket)
@@ -184,9 +220,99 @@ def _process_alert(
         return AlertOutcome("pending")
 
 
-def _make_ticket(alert: dict[str, Any], origin: str, now_ms: int) -> dict[str, Any]:
-    # 시나리오 모드: 원본 alert 하나당 Ticket 하나이면 alert 제목이다. 여러 alert를 묶은 Ticket의
-    # AI 요약 제목은 계약이 묶음을 허용한 뒤 시나리오 로직 이슈에서 만든다(D-070, D-071).
+def group_value(entities: list[dict[str, Any]], group_by: str) -> str | None:
+    """묶음 키의 (type, role)에 맞는 엔티티 값. 정확히 하나일 때만 돌려준다(D-091)."""
+    kind, role = GROUP_KEYS[group_by]
+    values = {e["value"] for e in entities if e.get("type") == kind and e.get("role") == role}
+    return next(iter(values)) if len(values) == 1 else None
+
+
+def _scenario_details(
+    alert: dict[str, Any], scenario: Scenario, value: str | None, now_ms: int
+) -> dict[str, Any]:
+    """새 scenario Ticket의 details. L1 단계(W04·L1 워커)만 읽는다."""
+    return {
+        "scenario": {
+            "name": scenario.name,
+            "group_by": scenario.group_by,
+            "group_value": value,
+            "anchor_time": to_epoch_ms(alert["time"]),
+            "window_minutes": scenario.window_minutes,
+            # L1은 생성 시각(벽시계) + 창이 지난 뒤 판정한다
+            "judge_after": now_ms + scenario.window_minutes * _MINUTE_MS,
+        }
+    }
+
+
+def _attach(
+    conn: psycopg.Connection,
+    alert: dict[str, Any],
+    scenario: Scenario,
+    value: str,
+    now_ms: int,
+) -> dict[str, Any] | None:
+    """창 안의 열린 Ticket에 Alert를 붙인다. 붙일 Ticket이 없으면 None.
+
+    잠금 순서는 Alert(호출자) → (시나리오, 키 값) advisory → Ticket이다. advisory 잠금이 같은 키의
+    첫 Alert 둘이 동시에 새 Ticket을 만드는 것을 막는다.
+    """
+    key = json.dumps([scenario.name, scenario.group_by, value], ensure_ascii=False)
+    conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (key,))
+    row = conn.execute(
+        _OPEN_SCENARIO_TICKET,
+        {
+            "name": scenario.name,
+            "group_by": scenario.group_by,
+            "group_value": value,
+            "max_alerts": MAX_SCENARIO_ALERTS,
+            "time_ms": to_epoch_ms(alert["time"]),
+        },
+    ).fetchone()
+    if row is None:
+        return None
+    ticket = _row_dict(row)
+    ticket["created_at"] = to_epoch_ms(ticket["created_at"])
+    ticket["alert_ids"] = [*ticket["alert_ids"], alert["id"]]
+    seen = {(e["type"], e["value"], e["role"]) for e in ticket["entities"]}
+    for entity in alert["entities"]:
+        identity = (entity["type"], entity["value"], entity["role"])
+        if identity not in seen:
+            seen.add(identity)
+            ticket["entities"] = [*ticket["entities"], entity]
+    members = conn.execute(
+        "SELECT id, title, severity, time FROM alerts WHERE id = ANY(%s)", (ticket["alert_ids"],)
+    ).fetchall()
+    ticket["title"] = ticket_title(
+        [_row_dict(r, ("id", "title", "severity", "time")) for r in members]
+    )
+    ticket["updated_at"] = now_ms
+    validate_contract("ticket", ticket)
+    conn.execute(
+        "UPDATE tickets SET alert_ids = %s, entities = %s, title = %s, updated_at = %s"
+        " WHERE id = %s",
+        (
+            ticket["alert_ids"],
+            Jsonb(ticket["entities"]),
+            ticket["title"],
+            to_datetime(now_ms),
+            ticket["id"],
+        ),
+    )
+    enqueue(conn, ticket["id"])
+    return ticket
+
+
+def _row_dict(row: Any, columns: tuple[str, ...] = _TICKET_COLUMNS) -> dict[str, Any]:
+    if isinstance(row, Mapping):
+        return dict(row)
+    return dict(zip(columns, row, strict=True))
+
+
+def _make_ticket(
+    alert: dict[str, Any], origin: str, now_ms: int, details: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    # 새 Ticket은 alert 하나라 alert 제목이다. 묶음 Ticket은 alert가 붙을 때 ticket_title로 다시
+    # 계산하고(_attach), L1 판정이 저장될 때 모델 요약 제목으로 덮어쓴다(D-070, D-071).
     return {
         "id": new_id("tkt"),
         "title": ticket_title([alert]),
@@ -198,7 +324,7 @@ def _make_ticket(alert: dict[str, Any], origin: str, now_ms: int) -> dict[str, A
         "verdict": None,
         "created_at": now_ms,
         "updated_at": now_ms,
-        "details": {},
+        "details": {} if details is None else details,
     }
 
 
@@ -252,7 +378,8 @@ def _db_value(column: str, value: Any) -> Any:
 
 def _format(result: RunResult) -> str:
     line = (
-        f"candidates={result.candidates} created={result.created} pending={result.pending}"
+        f"candidates={result.candidates} created={result.created} attached={result.attached}"
+        f" pending={result.pending}"
         f" skipped={result.skipped} failed={result.failed}"
     )
     failures = " ".join(f"{code}={count}" for code, count in sorted(result.failures.items()))

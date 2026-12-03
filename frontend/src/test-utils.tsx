@@ -17,7 +17,7 @@ export const server = setupServer(
   http.get("*/api/auth/me", () => HttpResponse.json(adminMe)),
   // The dashboard reads the policy mode to pick the 6- or 7-stage flow; default unless a test says otherwise.
   http.get("*/api/ticketing-policy", () =>
-    HttpResponse.json({ mode: "default", scenario_rule_ids: [] }),
+    HttpResponse.json({ mode: "default", scenarios: [] }),
   ),
 );
 export const requests: URL[] = [];

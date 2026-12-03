@@ -5,7 +5,8 @@ import { auth, requests, server, show } from "./test-utils";
 
 const policy = () =>
   http.get("*/api/ticketing-policy", () => HttpResponse.json(auth.policy));
-const [first, second] = auth.policy.scenario_rule_ids;
+const [stored] = auth.policy.scenarios;
+const [first, second] = stored.rule_ids;
 
 test("shows the stored policy and keeps rule ids as text", async () => {
   server.use(policy());
@@ -31,7 +32,10 @@ test("saving sends the whole policy and shows success", async () => {
   fireEvent.click(await screen.findByRole("checkbox", { name: first }));
   fireEvent.click(screen.getByRole("button", { name: "저장" }));
   expect(await screen.findByText("정책을 저장했어요")).toBeInTheDocument();
-  expect(body).toEqual({ mode: "scenario", scenario_rule_ids: [second] });
+  expect(body).toEqual({
+    mode: "scenario",
+    scenarios: [{ ...stored, rule_ids: [second] }],
+  });
 });
 
 test("switching to default keeps the chosen rule ids in the request", async () => {
@@ -51,7 +55,30 @@ test("switching to default keeps the chosen rule ids in the request", async () =
   await waitFor(() => expect(body).not.toBeNull());
   expect(body).toEqual({
     mode: "default",
-    scenario_rule_ids: auth.policy.scenario_rule_ids,
+    scenarios: auth.policy.scenarios,
+  });
+});
+
+test("a new rule id is saved as its own scenario with server defaults", async () => {
+  let body: unknown = null;
+  server.use(
+    policy(),
+    http.put("*/api/ticketing-policy", async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json(auth.policy);
+    }),
+  );
+  show("/policy");
+  await screen.findByRole("checkbox", { name: first });
+  fireEvent.change(screen.getByLabelText("규칙 ID 추가"), {
+    target: { value: "new-rule" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "추가" }));
+  fireEvent.click(screen.getByRole("button", { name: "저장" }));
+  await waitFor(() => expect(body).not.toBeNull());
+  expect(body).toEqual({
+    mode: "scenario",
+    scenarios: [stored, { name: "new-rule", rule_ids: ["new-rule"] }],
   });
 });
 

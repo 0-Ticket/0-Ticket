@@ -127,8 +127,27 @@ def test_pattern_end_anchor_rejects_trailing_newline(
 @pytest.mark.parametrize(("name", "sample"), VALID, ids=case_ids(VALID))
 def test_valid_samples_pass_without_losing_fields(name: str, sample: dict) -> None:
     model = validate_contract(name, sample["data"])
+    dumped = model.model_dump(mode="json")
+    # 최상위 선택 필드(l1_verdict.title, #415)는 입력에 없으면 생성 모델이 None으로 채운다.
+    # 그 키만 빼고 비교해서, 다른 필드가 사라지거나 더해지는 것은 그대로 잡는다.
+    for key in _optional_top_level(name) - sample["data"].keys():
+        if dumped.get(key) is None:
+            dumped.pop(key, None)
+    assert dumped == sample["data"]
 
-    assert model.model_dump(mode="json") == sample["data"]
+
+def _optional_top_level(name: str) -> set[str]:
+    path = SCHEMA_DIR / f"{name}.schema.json"
+    if not path.exists():
+        path = SCHEMA_DIR / "common" / f"{name}.schema.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    return set(schema.get("properties", {})) - set(schema.get("required", []))
+
+
+def test_only_l1_verdict_has_optional_top_level_fields() -> None:
+    """선택 필드가 새로 생기면 위 왕복 비교가 그 키를 빼게 되므로 여기서 알아챈다."""
+    found = {name: _optional_top_level(name) for name in CONTRACT_NAMES}
+    assert {name: keys for name, keys in found.items() if keys} == {"l1_verdict": {"title"}}
 
 
 @pytest.mark.parametrize(("name", "sample"), INVALID, ids=case_ids(INVALID))
