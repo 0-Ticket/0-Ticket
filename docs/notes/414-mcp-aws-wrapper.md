@@ -10,11 +10,11 @@ supersedes: [397-aws-state-tools.md]
 
 ## 한 일
 
-- 레지스트리 도구 `run_aws_script`(`code` 하나, `src/soc/tools/aws.py`)를 만들었다. 모델이 쓴 파이썬 스크립트를 AWS 관리형 원격 MCP 서버의 `aws___run_script`로 보내고, 결과를 `aggregate`(`status`·`queried_at`·`result`)로 돌려준다. 이름·설명·인자는 코드에 고정했고 서버가 주는 설명·스키마는 모델에 보내지 않는다(D-023, D-091).
+- 레지스트리 도구 `run_aws_script`(`code` 하나, `src/soc/tools/aws.py`)를 만들었다. 모델이 쓴 파이썬 스크립트를 AWS 관리형 원격 MCP 서버의 `aws___run_script`로 보내고, 결과를 `aggregate`(`status`·`queried_at`·`result`)로 돌려준다. 이름·설명·인자는 코드에 고정했고 서버가 주는 설명·스키마는 모델에 보내지 않는다(D-023, D-092).
 - MCP 연결(`src/soc/tools/aws_mcp.py`): 호출마다 새 이벤트 루프에서 새 세션을 열고 닫는다. 서명을 켜면 요청마다 botocore SigV4(서비스 `aws-mcp`)로 서명한다. 서버가 작업 ID(`working`)를 주면 같은 세션에서 `aws___get_tasks`를 마감 안에서 폴링한다.
 - 자격증명은 D-090의 AssumeRole 경로를 이어 쓰고, AssumeRole에 세션 정책 두 겹을 붙인다: 설정 `managed_policy_arns`(`SecurityAudit`·`job-function/ViewOnlyAccess` 2종만)와 코드 고정 인라인 거부 정책(설정·비밀이 나오는 읽기 API 34개 `DENIED_ACTIONS`, `apigateway:GET`의 API 키 경로, 등록 리전 밖).
 - 시작 점검이 서버 `list_tools()`로 두 도구와 `code` 스키마를 확인한다. 맞지 않으면 등록하지 않고, 일시 장애면 첫 호출 때 다시 본다.
-- 재생 서버 `soc.tools.mcp_replay`(D-093)를 만들었다. 127.0.0.1에서 같은 도구 이름을 주고, 스크립트를 `ast`로 파싱만 해서 리터럴 `call_boto3` 호출을 기록된 응답으로 돌려준다.
+- 재생 서버 `soc.tools.mcp_replay`(D-094)를 만들었다. 127.0.0.1에서 같은 도구 이름을 주고, 스크립트를 `ast`로 파싱만 해서 리터럴 `call_boto3` 호출을 기록된 응답으로 돌려준다.
 - D-090의 조회 도구 3개와 그 조회 테스트를 지웠다(사람 승인). 기본 설정에서는 어느 태스크에도 AWS 도구가 없다.
 
 ## 계획과 달라진 점
@@ -60,7 +60,7 @@ l2_investigate = [ ...default.toml의 목록..., "run_aws_script" ]
 uv run python -m soc.tools.mcp_replay --data data/<파일>.json --port 8765 --region ap-northeast-2
 ```
 
-설정은 `[tools.aws] sign = false`, `mcp_url = "http://127.0.0.1:8765/mcp"`로 바꾸고 계정 항목은 그대로 둔다(역할 ARN은 읽지 않는다). 데이터 형식은 `tests/fixtures/aws_mcp/replay.json`과 D-093. 가공 로직(필터·합치기·반복)은 재현하지 않고, 같은 호출이 반복문 안에 있어도 한 번만 읽는다. 재생 서버는 Host 헤더 보호를 켠 채 127.0.0.1에만 연다.
+설정은 `[tools.aws] sign = false`, `mcp_url = "http://127.0.0.1:8765/mcp"`로 바꾸고 계정 항목은 그대로 둔다(역할 ARN은 읽지 않는다). 데이터 형식은 `tests/fixtures/aws_mcp/replay.json`과 D-094. 가공 로직(필터·합치기·반복)은 재현하지 않고, 같은 호출이 반복문 안에 있어도 한 번만 읽는다. 재생 서버는 Host 헤더 보호를 켠 채 127.0.0.1에만 연다.
 
 ### 실제 계정에서 확인한 것(2026-12-02, 사람이 실행)
 

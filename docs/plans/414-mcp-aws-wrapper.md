@@ -13,7 +13,7 @@ AWS 관리형 원격 MCP 서버의 스크립트 실행 도구를 레지스트리
 
 ## 방법
 
-### 1. 도구 `run_aws_script` (D-091)
+### 1. 도구 `run_aws_script` (D-092)
 
 - 레지스트리 도구 하나. 이름·설명·인자는 코드에 고정한다. 인자는 `code`(문자열, 필수, 길이 상한은 코드 상수) 하나다. 서버가 주는 도구 설명과 `inputSchema`는 모델에게 보내지 않는다(밖에서 온 문자열). 설명에는 `call_boto3` 사용법, 읽기 전용이라는 것, 결과 인용 방법(`call_id`만)을 우리 말로 적는다.
 - 서버 쪽 도구 이름 `aws___run_script`·`aws___get_tasks`는 코드 상수다. 모델에게는 `run_aws_script`만 보이고 `get_tasks`·`get_presigned_url`은 보이지 않는다.
@@ -24,7 +24,7 @@ AWS 관리형 원격 MCP 서버의 스크립트 실행 도구를 레지스트리
 
 1. 동기 핸들러가 호출마다 전용 데몬 스레드에서 돈다(D-055). 그 스레드 안에서 `asyncio.run`으로 새 이벤트 루프를 만든다. 단계 스레드의 루프에서는 비동기 클라이언트를 쓰지 않는다.
 2. 공유 객체 `services["aws"]`에서 임시 자격증명을 받는다(만료 전 갱신은 기존 잠금 그대로).
-3. `mcp` SDK(D-092)의 Streamable HTTP 클라이언트로 새 세션을 연다. 서명을 켜면 요청마다 botocore SigV4로 서명한다(서비스 이름 `aws-mcp`, 서명 리전은 설정). 리다이렉트는 따라가지 않는다.
+3. `mcp` SDK(D-093)의 Streamable HTTP 클라이언트로 새 세션을 연다. 서명을 켜면 요청마다 botocore SigV4로 서명한다(서비스 이름 `aws-mcp`, 서명 리전은 설정). 리다이렉트는 따라가지 않는다.
 4. `initialize` → `call_tool("aws___run_script", {"code": ...})`. 조회 기본 리전(등록 리전의 첫 값)을 서버 메타데이터 `AWS_REGION`으로 보낸다.
 5. 응답이 작업 ID(`working`)면 같은 세션에서 `aws___get_tasks`를 `recommended_wait_seconds`대로 폴링한다. 호출 전체 마감(`deadline_seconds`)을 넘으면 `timeout`.
 6. 세션을 닫는다. 호출 사이에 연결을 들고 있지 않는다.
@@ -76,7 +76,7 @@ AWS 관리형 원격 MCP 서버의 스크립트 실행 도구를 레지스트리
 
 `sign = false`이면 AWS 자격증명이 없어도 도구를 등록한다(재생 서버로 실험할 때). 이때도 `[[tools.aws.accounts]]`의 `regions`는 메타데이터 기본 리전으로 쓴다. 새 환경변수는 없다.
 
-### 7. 재생 MCP 서버 `soc.tools.mcp_replay` (D-093)
+### 7. 재생 MCP 서버 `soc.tools.mcp_replay` (D-094)
 
 - 실행: `uv run python -m soc.tools.mcp_replay --data <JSON 파일> [--port N]`. `127.0.0.1`에만 열고 인증은 없다. Streamable HTTP로 `aws___run_script`·`aws___get_tasks`를 제공한다(실제 서버와 같은 이름·인자).
 - 스크립트를 실행하지 않는다. `ast.parse`로 파싱만 해서 `call_boto3(...)` 호출을 찾고, `service_name`·`operation_name`·`region_name`·`params`가 모두 리터럴(`ast.literal_eval`)이면 데이터 파일에서 같은 항목을 찾아 응답한다. 하나라도 리터럴이 아니거나 파싱이 실패하면(길이 상한, 깊은 중첩 포함) `isError`로 답한다.
@@ -134,7 +134,7 @@ AWS 관리형 원격 MCP 서버의 스크립트 실행 도구를 레지스트리
 
 ## 완료 기준
 
-- [ ] `docs/decisions.md`에 D-023 수정, D-090 폐기, D-091·D-092·D-093 추가, D-039·D-055·D-089 메모 보강이 있다
+- [ ] `docs/decisions.md`에 D-023 수정, D-090 폐기, D-092·D-093·D-094 추가, D-039·D-055·D-089 메모 보강이 있다
 - [ ] `run_aws_script`가 레지스트리를 거쳐서만 등록·호출되고, 기본 설정의 어느 태스크에도 붙지 않는다. 허용 목록에 넣으면 그 태스크에서만 보이고, 목록 밖에서 부르면 `not_allowed`다
 - [ ] 모델에게 보이는 도구 설명·인자 스키마는 코드에 고정한 것이고, 서버가 준 설명이 섞이지 않는다(테스트: 가짜 서버가 다른 설명을 줘도 FunctionTool의 설명·스키마가 같다)
 - [ ] 정상 호출은 `aggregate` 결과와 `call_id`를 장부에 남기고, 결과 길이 한도·`too_large`, D-048 가림(결과 JSON 안의 비밀 키), 연속 실패 차단이 동작한다
@@ -154,13 +154,13 @@ AWS 관리형 원격 MCP 서버의 스크립트 실행 도구를 레지스트리
 원래 이슈와 달라진 점과 이유.
 
 1. **기본 비활성.** 래퍼와 AWS 연결은 만들되 기본 허용 목록에는 넣지 않고 배포에서 설정으로 켠다. 모델이 쓴 코드가 AWS에서 도니 고객 역할과 세션 정책을 확인한 배포에서만 연다.
-2. **읽기 범위는 세션 정책으로 막는다(D-091).** 이슈 원안은 고객 역할에만 맡겼다. 새 AWS 서비스마다 코드를 고치지 않도록 AWS 관리형 읽기 정책(설정, 기본 `SecurityAudit`)을 세션 정책으로 붙이고, 코드 고정 인라인 거부 정책을 함께 붙인다. `SecurityAudit`(v95, 2026-11-13 확인)에는 `ec2:Describe*`(UserData), `lambda:GetFunctionConfiguration`·`lambda:List*`(환경변수), `ecs:Describe*`, `codebuild:BatchGetProjects`가 들어 있어 거부 정책 없이는 비밀이 외부 LLM으로 갈 수 있다.
+2. **읽기 범위는 세션 정책으로 막는다(D-092).** 이슈 원안은 고객 역할에만 맡겼다. 새 AWS 서비스마다 코드를 고치지 않도록 AWS 관리형 읽기 정책(설정, 기본 `SecurityAudit`)을 세션 정책으로 붙이고, 코드 고정 인라인 거부 정책을 함께 붙인다. `SecurityAudit`(v95, 2026-11-13 확인)에는 `ec2:Describe*`(UserData), `lambda:GetFunctionConfiguration`·`lambda:List*`(환경변수), `ecs:Describe*`, `codebuild:BatchGetProjects`가 들어 있어 거부 정책 없이는 비밀이 외부 LLM으로 갈 수 있다.
 3. **D-090 도구 3개 폐기.** 이슈의 "변경 또는 대체" 중 대체를 골랐다. D-089(boto3)는 AssumeRole·서명에 계속 쓰므로 대체하지 않는다(이슈 원안과 다름).
-4. **연결은 `mcp` SDK + botocore SigV4를 직접 붙인다(D-092).** `mcp-proxy-for-aws` 라이브러리는 `fastmcp`·`botocore[crt]`가 새로 들어오고, 프록시 프로세스는 넘긴 임시 자격증명이 만료되면 다시 띄워야 한다. `mcp==2.3.0`은 이미 `openai-agents`를 통해 `uv.lock`에 있다.
+4. **연결은 `mcp` SDK + botocore SigV4를 직접 붙인다(D-093).** `mcp-proxy-for-aws` 라이브러리는 `fastmcp`·`botocore[crt]`가 새로 들어오고, 프록시 프로세스는 넘긴 임시 자격증명이 만료되면 다시 띄워야 한다. `mcp==2.3.0`은 이미 `openai-agents`를 통해 `uv.lock`에 있다.
 5. **호출마다 새 루프·새 세션.** D-055의 동기 핸들러 모델에 맞춘다. 오래 사는 연결은 단계 스레드마다 루프가 달라 공유할 수 없다. D-055·D-039 메모에 MCP 예외를 적는다.
 6. **`get_tasks`는 핸들러가 폴링한다.** 모델에는 `run_aws_script`만 보인다. 그래서 배열 인자가 필요 없고 `ArgType` 확장은 후속 이슈로 미룬다(이슈 원안과 다름).
 7. **도구 정의는 코드에 고정한다.** 이슈 원안의 "설명 고정"에 인자 스키마까지 더했다(인자 설명도 모델 지시에 들어간다). 설정에는 서버 주소·서명 리전·서명 여부·정책 ARN만 둔다. `list_tools()`는 시작 점검에만 쓴다. 그래서 기동 검사(#411)를 바꾸지 않는다.
-8. **재생 서버를 이번에 포함한다(D-093).** 모델이 쓴 코드를 우리 기계에서 실행하지 않으려고 `ast` 파싱으로 리터럴 `call_boto3` 호출만 재생한다. 데이터는 우리 JSON 형식이다(확정된 AWS 상태 데이터셋이 없다).
+8. **재생 서버를 이번에 포함한다(D-094).** 모델이 쓴 코드를 우리 기계에서 실행하지 않으려고 `ast` 파싱으로 리터럴 `call_boto3` 호출만 재생한다. 데이터는 우리 JSON 형식이다(확정된 AWS 상태 데이터셋이 없다).
 9. **기본으로 정한 것(사람 동의).** 모델용 이름 `run_aws_script`, 켤 때 태스크 `l2_investigate`·`l3_hypothesize`·`l3_verify`, `aggregate` 결과, 위 오류 코드 표, 시간 제한 세 키, `sign = false`는 루프백만, 시작 점검 규칙.
 10. **이슈 사실 확인.** `aws-mcp:*` IAM 액션이 효과 없음, 서울 엔드포인트 없음(지원 리전 8개, 도쿄 포함), PrivateLink 미지원, 도쿄 엔드포인트로 다른 리전 자원 조회 가능(기본 리전 us-east-1이라 메타데이터 지정 필요), 컨텍스트 키 `aws:ViaAWSMCPService`·`aws:CalledViaAWSMCP`를 IAM 정책·SCP에 쓸 수 있음은 AWS 문서로 확인했다. `aws___call_aws` 제거 날짜(2026-08-31)와 `awslabs.aws-api-mcp-server` 개발 종료 날짜(2026-07-15), `--read-only`가 `run_script`를 빼는지는 출처를 찾지 못해 문서에 사실로 적지 않는다. 이슈 "왜"의 "`mcp_servers`로 넘기면 D-048 가림을 못 한다"는 틀렸다(가림은 모델 입력 필터라 적용된다). 레지스트리로 감싸는 이유는 장부·길이 상한·실패 차단·허용 목록·설명 고정이다.
 

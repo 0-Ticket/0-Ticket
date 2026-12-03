@@ -1,4 +1,4 @@
-"""AWS 스크립트 도구 run_aws_script(#414, D-091). 실제 AWS·MCP 서버는 부르지 않는다.
+"""AWS 스크립트 도구 run_aws_script(#414, D-092). 실제 AWS·MCP 서버는 부르지 않는다.
 
 AssumeRole·계정 확인은 botocore Stubber로, MCP 서버는 127.0.0.1에 띄운 가짜 서버와 재생 서버
 (soc.tools.mcp_replay)로, HTTP 오류는 httpx2 MockTransport로 대신한다. #397의 조회 도구 3개(D-090)와

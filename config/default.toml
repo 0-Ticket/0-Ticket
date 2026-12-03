@@ -148,7 +148,7 @@ max_limit = 100
 # 줄 수 있지만 그 판단은 #389 담당의 것이라 동작을 그대로 두고 둘 다에 넣는다(원칙 7)
 # 확정 Case 검색(#392, D-087): search_confirmed_cases는 l3_hypothesize·l3_verify 둘 다에 둔다. 가설 생성·검증 run이
 # 모두 받는다(계획대로). 환경변수 QDRANT_URL이 없으면 등록되지 않는다
-# AWS 스크립트 도구(#414, D-091): run_aws_script는 기본으로 어느 태스크에도 넣지 않는다. 모델이 쓴 코드가
+# AWS 스크립트 도구(#414, D-092): run_aws_script는 기본으로 어느 태스크에도 넣지 않는다. 모델이 쓴 코드가
 # AWS에서 돌기 때문에 역할과 세션 정책을 확인한 배포에서만 config/local.toml에서 켠다. 켤 때는
 # l2_investigate·l3_hypothesize·l3_verify의 목록 끝에 "run_aws_script"를 더한다(이 파일의 목록을 통째로
 # 옮겨 적고 더한다). l2_classify·l2_report·L1에는 넣지 않는다. D-090의 get_ec2_instance·
@@ -397,7 +397,7 @@ list_max_items = 10
 # 한도가 그 마지막 단계 한 건(약 500자)보다 작을 때만 오류다
 result_max_chars = 4000
 
-# AWS 스크립트 도구(#414, D-091): run_aws_script. AWS 관리형 원격 MCP 서버의 aws___run_script를 감싼다.
+# AWS 스크립트 도구(#414, D-092): run_aws_script. AWS 관리형 원격 MCP 서버의 aws___run_script를 감싼다.
 # 모델이 쓴 파이썬 스크립트가 AWS 쪽 샌드박스에서 call_boto3로 API를 부른다. 읽기 범위는 IAM으로만 막는다:
 # 서버의 기본 자격증명(AWS 표준 자격증명 체인)으로 sts:AssumeRole만 불러 역할을 빌리고, 이때 세션 정책 두 겹
 # (아래 managed_policy_arns + 코드에 고정한 거부 정책)을 붙인다. 그 임시 자격증명으로 계정을 확인한 뒤에만
@@ -407,7 +407,7 @@ result_max_chars = 4000
 mcp_url = "https://aws-mcp.ap-northeast-1.api.aws/mcp"
 # SigV4 서명 리전(mcp_url의 리전과 같게 둔다)
 mcp_signing_region = "ap-northeast-1"
-# 서명 여부. false는 mcp_url이 루프백 주소일 때만 받는다(재생 서버 soc.tools.mcp_replay, D-093)
+# 서명 여부. false는 mcp_url이 루프백 주소일 때만 받는다(재생 서버 soc.tools.mcp_replay, D-094)
 sign = true
 # 세션 정책으로 붙일 AWS 관리형 읽기 정책. 아래 둘 중 1~2개만 받는다(중복 불가):
 #   "arn:aws:iam::aws:policy/SecurityAudit", "arn:aws:iam::aws:policy/job-function/ViewOnlyAccess"

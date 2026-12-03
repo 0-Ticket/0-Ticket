@@ -54,7 +54,7 @@ def test_default_tools_config(default_config_dir: Path) -> None:
     # 키는 태스크 이름이다(#382, D-086). 단계 키는 두지 않는다 — 등록되지 않은 태스크는 기본 거부다.
     # query_siem은 근거를 발급하는 태스크에만 있고 l2_classify·l2_report에는 없다.
     local_intel = ["get_attack_technique", "search_attack_techniques", "get_cve"]
-    # AWS 스크립트 도구(#414, D-091)는 기본으로 어느 태스크에도 없다(배포에서 켠다)
+    # AWS 스크립트 도구(#414, D-092)는 기본으로 어느 태스크에도 없다(배포에서 켠다)
     allowed = tools["allowed"]
     assert sorted(allowed) == sorted(TASK_NAMES)
     l1_tools = [*with_raw, "lookup_indicator", "search_similar_cases"]
