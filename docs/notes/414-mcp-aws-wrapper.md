@@ -71,8 +71,8 @@ uv run python -m soc.tools.mcp_replay --data data/<파일>.json --port 8765 --re
 - **리전 거부(확인).** `us-west-2` 호출이 `UnauthorizedOperation`(오류 문구 "explicit deny in a session policy")로 막혔다. MCP를 거친 요청에도 `aws:RequestedRegion`이 걸린다.
 - **거부 목록(확인).** `lambda:ListFunctions`가 `AccessDeniedException`("explicit deny in a session policy")으로 막혔다.
 - **쓰기(확인).** 실제 보안그룹에 `ec2:CreateTags`를 `DryRun`으로 부르면 `UnauthorizedOperation`("no identity-based policy allows")이다. 잘못된 모양의 ID를 쓰면 권한 검사 전에 `InvalidID`로 끝나 시험이 되지 않는다.
-- **API Gateway(역할 정책 단계에서 막힘).** `GetRestApis`는 허용되고 `GetApiKeys(includeValues)`는 "no identity-based policy allows"로 막혔다. `ViewOnlyAccess`를 함께 붙여도 같았다. 원문을 다시 보니 `job-function/ViewOnlyAccess`(v49)는 `apigateway:GET`을 `/apis`·`/restapis`·`/domainnames` 등 정한 경로 40개에만 주고 `/apikeys`는 주지 않는다. `SecurityAudit`도 실제 결과로 보아 같다(처음 원문 대조 때 문서를 끝까지 받지 못해 놓쳤다). 그래서 두 정책 어느 쪽으로도 API 키 값은 나오지 않고, 우리 경로 거부(`API_KEY_RESOURCES`)는 지금은 걸릴 일이 없는 방어선이다(AWS가 정책을 넓힐 때 대비). 실제 계정에서 이 거부 문장이 걸리는 것은 확인할 수 없다.
-- **실제 응답 모양.** 서버 결과는 `{"status": "success", "stdout", "stderr", "return_value", "api_calls": [{service, operation, status, n_items | error}]}`이고 우리 도구는 이것을 `result`에 그대로 담는다. 호출 하나에 약 16~17초 걸렸다(점검 스크립트는 프로세스마다 AssumeRole·서버 점검을 새로 한다).
+- **API Gateway(역할 정책 단계에서 막힘).** `GetRestApis`는 허용되고 `GetApiKeys(includeValues)`는 "no identity-based policy allows"로 막혔다. `managed_policy_arns`에 `ViewOnlyAccess`를 더한 뒤에도 결과가 같았지만, 역할에도 붙었는지는 확인하지 못했다. 원문을 다시 보니 `job-function/ViewOnlyAccess`(v49)는 `apigateway:GET`을 `/apis`·`/restapis`·`/domainnames` 등 정한 경로 40개에만 주고 `/apikeys`는 주지 않는다. `SecurityAudit`도 실제 결과로 보아 같다(처음 원문 대조 때 문서를 끝까지 받지 못해 놓쳤다). 그래서 두 정책 어느 쪽으로도 API 키 값은 나오지 않고, 우리 경로 거부(`API_KEY_RESOURCES`)는 지금은 걸릴 일이 없는 방어선이다(AWS가 정책을 넓힐 때 대비). 실제 계정에서 이 거부 문장이 걸리는 것은 확인할 수 없다.
+- **실제 응답 모양.** 서버 결과는 `{"status": "success", "stdout", "stderr", "return_value", "api_calls": [{service, operation, status, n_items | error}]}`이고 우리 도구는 이것을 `result`에 그대로 담는다. 호출 하나의 시간은 재지 않았다(점검 사이 간격 약 16~17초는 프로세스 시작·AssumeRole·서버 점검을 포함한다).
 
 ### 아직 확인하지 못한 것
 
@@ -110,7 +110,7 @@ uv run python -m soc.tools.mcp_replay --data data/<파일>.json --port 8765 --re
 
 ## 확인 방법
 
-- `uv run ruff format --check .`, `uv run ruff check .`, `uv run pytest`(3,093 통과)
+- `uv run ruff format --check .`, `uv run ruff check .`, `uv run pytest`(`main`을 합친 뒤 3,120 통과)
 - `tests/test_tools_aws.py`(51개 함수, 매개변수 포함 106개): 설정 검사(`test_bad_settings_are_config_errors`, `test_good_settings`: `*ReadOnlyAccess`·고객 정책 거부, 2종 허용), 정책 ARN 오류로 AssumeRole 거부 시 미등록·로그에 ARN 없음(`test_policy_arn_errors_at_start_are_not_installed`), 설정 속 비밀 조회 거부와 API 키 경로 거부(`test_session_policy_denies_secret_reads_and_other_regions`), 기본 설정에서 어느 태스크에도 없음, 도구 모양 고정·서버 설명 차단(`test_server_descriptions_never_reach_the_model`), 세션 정책(`test_session_policy_denies_secret_reads_and_other_regions`, Stubber로 AssumeRole의 `Policy`·`PolicyArns` 확인), SigV4 헤더와 비밀 미노출(`test_signed_requests_carry_sigv4_and_never_the_secret`), 시작 점검(`test_start_checks_the_server_tools`, 서버 다운·서명 거부), 재생 서버 끝까지(`test_replay_end_to_end_with_config_only`, 메타데이터 리전), 오류 코드(`test_http_errors_map_to_tool_codes`, 연결 실패, 스크립트 오류·연속 실패 차단), 결과 줄이기·`too_large`, 작업 폴링·마감·실패, D-048 가림
 - `tests/test_mcp_replay.py`(38개 함수): 리터럴 재생, 비리터럴·위치 인자·`**kw`·문법 오류·길이·깊은 중첩 거부, 스크립트를 실행하지 않음(파일 쓰기·`os.system` 문장이 실행되지 않음), 데이터 검증, MCP 수준 호출, 127.0.0.1 서버
 - 실제 AWS 관리형 MCP 서버와 테스트 계정으로 6개 항목을 확인했다(6개 중 6개 기대대로, 위 "실제 계정에서 확인한 것"). 작업 폴링과 API 키 경로 거부는 아직 확인하지 않았다
