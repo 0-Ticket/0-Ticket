@@ -20,7 +20,9 @@ supersedes: []
 ## 계획과 달라진 점
 
 - **`ticket_alerts`를 쓰는 주체.** 앱 코드가 직접 쓰지 않고 `tickets`의 AFTER INSERT/UPDATE 트리거(`tickets_sync_alerts`)가 `alert_ids`에서 맞춰 쓴다. 대상 origin은 예전 유일 인덱스와 같은 `auto`·`scenario`·`l1`이다. 트리거도 같은 트랜잭션이라 계획의 "같은 트랜잭션에서 쓴다"는 지켜진다. 이렇게 한 이유는 두 가지다. 앱 코드가 아닌 곳(시드, 테스트의 직접 INSERT)에서 만든 Ticket도 같은 보장을 받고, 쓰는 곳을 빠뜨릴 수 없다. `_insert_ticket`의 충돌 판단은 제약 이름 `ticket_alerts_pkey`로 바꿨다.
-- **실행 집계에 `attached`를 더했다.** `python -m soc.l1.ticketing` 출력이 `candidates= created= attached= pending= skipped= failed=`가 됐다. 붙인 알럿을 `created`나 `skipped`로 세면 뜻이 틀려서다.
+- **실행 집계에 `attached`를 더했다.** `python -m soc.l1.ticketing` 출력과 파이프 워커 로그(`pipeline/workers.py`)가 `candidates= created= attached= pending= skipped= failed=`가 됐다. 붙인 알럿을 `created`나 `skipped`로 세면 뜻이 틀려서다.
+- **대기 확인 위치.** 계획은 `_read_subject`에서 대기 중인 Ticket을 거르라고 했지만, `handle`에서 `_waiting()`으로 거른다. `_read_subject`는 실패 기록·저장 경로도 함께 쓰는데, 대기는 판정 시작에서만 막으면 충분하다. `poll`도 같은 조건으로 거른다.
+- **왕복 테스트를 바꾼 것의 영향.** `exclude_unset` 비교는 입력 필드를 잃는 것은 계속 잡는다. 하지만 생성 모델이 입력에 없던 필드를 더하는 것은 더 이상 잡지 않는다.
 - **열린 Ticket 조건은 Ticket에 저장된 창(`details.scenario.window_minutes`)으로 잰다.** 정책의 창을 바꿔도 이미 만든 Ticket의 창은 그대로다. 기준 시각도 처음 정한 값에서 바뀌지 않는다.
 - **status 재확인은 잠금 조회로 한다.** 붙일 Ticket은 `SELECT … FOR UPDATE`로 고른다. PostgreSQL은 행 잠금을 얻은 뒤 WHERE(`status = 'new'` 포함)를 다시 확인하므로, 그 사이 판정된 Ticket은 뽑히지 않는다. 같은 조건을 한 번 더 따로 확인하지 않았다.
 - **계약 왕복 테스트(`test_valid_samples_pass_without_losing_fields`)를 `exclude_unset=True`로 비교한다.** 계약에 처음 생긴 선택 필드(`l1_verdict.title`)는 입력에 없으면 생성 모델이 `None`으로 채운다. 입력에 있던 필드를 잃는지는 그대로 검사한다.
