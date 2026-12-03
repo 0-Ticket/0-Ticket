@@ -1,26 +1,50 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { get, send } from "./api/client";
-import type { TicketingPolicyResponse as Policy } from "./api/generated/TicketingPolicyResponse";
+import type {
+  TicketingPolicyResponse as Policy,
+  ScenarioResponse as Scenario,
+} from "./api/generated/TicketingPolicyResponse";
 import { Button } from "./components/ui/button";
 import { ErrorState } from "./error-state";
 import { useCan } from "./auth/session";
+
+// Omitted window_minutes and group_by take the server defaults (#415).
+type Body = {
+  mode: Policy["mode"];
+  scenarios: (Pick<Scenario, "name" | "rule_ids"> & Partial<Scenario>)[];
+};
+
+const ruleIds = (policy: Policy) => policy.scenarios.flatMap((s) => s.rule_ids);
+
+// Minimal screen for scenarios (#415): rules stay a flat checklist. Stored scenarios keep their
+// settings and lose unchecked rules; a newly checked rule becomes its own scenario named after it.
+function toScenarios(stored: Policy, chosen: Set<string>): Body["scenarios"] {
+  const kept = stored.scenarios
+    .map((s) => ({ ...s, rule_ids: s.rule_ids.filter((id) => chosen.has(id)) }))
+    .filter((s) => s.rule_ids.length > 0);
+  const old = new Set(ruleIds(stored));
+  const added = [...chosen]
+    .filter((id) => !old.has(id))
+    .map((id) => ({ name: id, rule_ids: [id] }));
+  return [...kept, ...added];
+}
 
 function PolicyForm({ stored, canEdit }: { stored: Policy; canEdit: boolean }) {
   const client = useQueryClient();
   const [mode, setMode] = useState(stored.mode);
   // The API lists only chosen rules (no catalog), so rules not yet chosen exist only while editing.
-  const [known, setKnown] = useState(stored.scenario_rule_ids);
-  const [chosen, setChosen] = useState(new Set(stored.scenario_rule_ids));
+  const [known, setKnown] = useState(ruleIds(stored));
+  const [chosen, setChosen] = useState(new Set(ruleIds(stored)));
   const [adding, setAdding] = useState("");
-  const save = useMutation<Policy, Error, Policy>({
+  const save = useMutation<Policy, Error, Body>({
     mutationFn: (body) => send<Policy>("PUT", "ticketing-policy", body),
     onSuccess: (saved) => client.setQueryData(["policy"], saved),
   });
   function cancel() {
     setMode(stored.mode);
-    setKnown(stored.scenario_rule_ids);
-    setChosen(new Set(stored.scenario_rule_ids));
+    setKnown(ruleIds(stored));
+    setChosen(new Set(ruleIds(stored)));
     setAdding("");
     save.reset();
   }
@@ -127,7 +151,10 @@ function PolicyForm({ stored, canEdit }: { stored: Policy; canEdit: boolean }) {
             onClick={() =>
               save.mutate({
                 mode,
-                scenario_rule_ids: known.filter((id) => chosen.has(id)),
+                scenarios: toScenarios(
+                  stored,
+                  new Set(known.filter((id) => chosen.has(id))),
+                ),
               })
             }
           >

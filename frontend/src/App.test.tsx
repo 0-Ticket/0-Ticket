@@ -747,7 +747,7 @@ test("dashboard flow has seven stages in scenario mode (design 21a)", async () =
   dashboard();
   server.use(
     http.get("*/api/ticketing-policy", () =>
-      HttpResponse.json({ mode: "scenario", scenario_rule_ids: [] }),
+      HttpResponse.json({ mode: "scenario", scenarios: [] }),
     ),
   );
   show("/");
