@@ -10,6 +10,8 @@ supersedes: []
 
 ## 한 일
 
+시나리오 모드는 지금까지 룰에 걸린 알럿마다 Ticket을 하나씩 만들어서, 한 공격자가 시나리오의 여러 단계를 거치면 Ticket이 단계 수만큼 흩어지고 L1은 알럿 하나씩만 보고 판정했다. 이제는 같은 시나리오·같은 공격 주체(묶음 키)·시간 창 안의 알럿을 Ticket 하나로 묶고, L1이 창이 끝난 뒤 묶음 전체를 한 번에 판정한다.
+
 - **시나리오 정의**: `[ticketing] scenario_rule_ids`(룰 목록)는 `scenarios`(이름·룰 ID·창·묶음 키)가 됐다. 설정 파일, DB `ticketing_policy.scenarios`(jsonb), 정책 API가 같은 규칙(`soc.ticketing.parse_policy`)으로 검사한다. 한 룰이 두 시나리오에 있는 설정과 옛 키는 거부한다.
 - **묶기**: 시나리오 룰에 걸린 알럿은 같은 시나리오·같은 키 값·창 안·`new`·10개 미만인 Ticket에 붙는다. 없으면 새 scenario Ticket이 된다. 붙일 때 엔티티를 합치고 제목을 다시 계산하며 L2 색인을 다시 예약한다.
 - **L1**: L1은 시나리오 Ticket을 `created_at` + 창이 지난 뒤 판정한다. 판정 중 알럿이 붙었으면 그 판정은 버린다. 알럿이 2개 이상이면 모델의 `title`을 정리해 제목으로 쓴다(D-071).
@@ -49,14 +51,22 @@ supersedes: []
 - **이 PC의 실행 환경.**
   - `.env`의 `DATABASE_URL`은 컨테이너에 없는 DB 이름(`zt_dev`)을 가리킨다. DB 테스트는 같은 서버의 `zt`로 접속해 돌렸다(`export DATABASE_URL="${DATABASE_URL%/*}/zt"`). 테스트는 그 안에 임시 DB를 만들기만 하므로 결과는 같다.
   - `QDRANT_URL`도 `.env`에 없어 `http://127.0.0.1:6333`(compose)으로 주고 돌렸다.
-- **이 PC에서 `main`에도 있는 실패.** 기본 `pytest` 5건이 `main`에서도 똑같이 실패한다. `config/local.toml`의 `[tools.allowed]` 때문이다: `test_agent_task_tools` 2건, `test_tools_get_raw`, `test_tools_siem`, `test_tools_ssh`. `test_tools_ssh_host`와 ELK 테스트는 실제 접속 대상이 필요하다.
+- **이 PC에서 `main`에도 있는 실패.** 기본 `pytest` 5건이 `main`에서도 똑같이 실패한다: `test_agent_task_tools` 2건, `test_tools_get_raw`, `test_tools_siem`, `test_tools_ssh`.
+  - 원인은 커밋하지 않는 `config/local.toml`의 `[tools.allowed]`에 단계 이름 키 `l1`이 남아 있는 것이다. 지금은 작업 이름 키만 허용한다(#411).
+  - 저장소 코드 문제가 아니라 고치지 않았다. 그 PC의 local.toml을 작업 이름 키로 바꾸면 된다.
+  - CI(local.toml 없음)에서는 통과할 것으로 보지만 확인하지 못했다.
+  - `test_tools_ssh_host`와 ELK 테스트는 실제 접속 대상이 필요하다.
+- **확인하지 못한 것.** 실제 LLM이 묶음 Ticket에 `title`을 잘 내는지(`llm` 마커)는 돌리지 않았다. 유사 사례 색인이 판정을 버린 Ticket을 건너뛰는지는 코드(`similar/index.py`의 `verdict IS NOT NULL`)로만 확인했다.
+- **동시 테스트의 가정.** `test_concurrent_insert_of_the_same_alert_reuses_the_committed_ticket`은 임시 DB에서 잠금 대기 세션이 1개가 될 때까지 최대 10초 기다린다. 임시 DB는 테스트마다 따로 만들어서 다른 세션이 끼어들 가능성은 낮다.
 
 ## 확인 방법
 
-- `uv run ruff format --check .`: 562 files already formatted
+- 마무리 때 다시 돌린 결과(2026-12-03)
+- `uv run ruff format .`: 562 files left unchanged
 - `uv run ruff check .`: All checks passed
-- `uv run pytest`: 3033 passed, 5 failed. 5건은 위 local.toml 때문이고 `main`에서도 실패한다.
-- `uv run pytest -m "db or qdrant"`(`DATABASE_URL`을 `zt`로 바꿈): 861 passed. qdrant 31 errors와 `test_l2_branch_db` 2 failed는 `QDRANT_URL`이 없어서였다. `QDRANT_URL`을 주고 해당 5개 파일을 다시 돌려 90 passed.
+- `uv run pytest`: 3034 passed, 5 failed. 5건은 위 local.toml 때문이고 `main`에서도 실패한다.
+- `uv run pytest -m "db or qdrant"`(`DATABASE_URL`을 `zt`로, `QDRANT_URL`을 compose 주소로 줌): 897 passed.
+- 브랜치 변경분에서 비밀처럼 보이는 문자열(키·비밀번호·접속 문자열 모양)을 찾았고 없었다. `.env`·`.env.example`은 바뀌지 않았다.
 - `frontend/`: `pnpm contracts:check`(37개 일치), `pnpm lint`(오류 0, 경고 1은 기존 `flow-chart.tsx`), `pnpm test`(16 files, 237 tests), `pnpm build` 성공.
 - 주요 테스트:
   - `tests/test_scenario_grouping_db.py`: 붙이기, 늦은 알럿, 창 밖·키 다름·다른 시나리오·판정됨·10개 초과, 키 없음·여럿, 동시 처리, `ticket_alerts`·CHECK, 충돌 시 재사용(순서·동시), 빠진 알럿·지운 Ticket의 행 정리
