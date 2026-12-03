@@ -6,7 +6,7 @@ plan: 417-l3-intel-news-filter.md
 supersedes: [221-threat-intel.md]   # RSS 파싱·저장 규칙과 수집 출력 줄만 바뀌었다. 나머지는 그대로다
 ---
 
-# L3 뉴스 수집이 저장 전에 출처별 규칙으로 기사를 거른다(db 테스트와 실제 출처 실행은 아직)
+# L3 뉴스 수집이 저장 전에 출처별 규칙으로 기사를 거른다
 
 ## 한 일
 
@@ -29,54 +29,50 @@ supersedes: [221-threat-intel.md]   # RSS 파싱·저장 규칙과 수집 출력
 - **출처 표의 모르는 키.** `config/local.toml`의 출처에 `name`·`kind`·`url`·`include_categories`·`exclude_title` 밖의 키가 있으면 시작이 실패한다.
 - **피드가 분류 이름이나 형식을 바꾸면** 보안뉴스는 종료 코드 0인 채 `걸러냄`이 `가져옴`과 같아지고 저장이 0건이 된다. 건수로 알아챈다. 가운뎃점은 U+00B7이고 닮은 글자는 맞지 않는다.
 - **이미 저장된 행은 남는다.** 다시 받아 필터에 걸려도 지우거나 갱신하지 않는다. 카테고리는 저장하지 않으므로 기존 보안뉴스 행은 카테고리로 거를 수 없고, 정리 작업이 다시 쓸 수 있는 것은 `title_excluded()`다. 가설 생성 입력은 최근 `news_window_days`일만 보므로 기존 행은 시간이 지나면 입력에서 빠진다. 뉴스 API에는 계속 보인다.
-- **Windows(cp949)에서 전체 `uv run pytest`는 수집 오류 5건으로 멈춘다.** `tests/fixtures/api/ui_seed.json`을 인코딩 지정 없이 읽는 테스트들이다. 이 변경에서 고친 파일이 아니다. `PYTHONUTF8=1`을 주면 통과한다.
+- **Windows(cp949)에서 `uv run pytest`가 수집 오류 5건으로 멈추는 것은 이 브랜치와 무관한 기존 문제다**(`tests/fixtures/api/ui_seed.json`을 인코딩 지정 없이 읽는 테스트들). `PYTHONUTF8=1`로 피한다.
 
 ## 확인 방법
 
-- `uv run ruff format --check .`: 통과(564개 파일), `uv run ruff check .`: 통과
+- `uv run ruff format --check .`, `uv run ruff check .`: 통과(564개 파일)
 - `uv run pytest`(이 Windows PC)
   - 그대로: 수집 오류 5건(위 cp949)
   - `PYTHONUTF8=1`: 3073건 통과, 921건 제외
-- 구현 전 실패 확인(기본 테스트): `tests/test_l3_intel.py`는 `category_allowed` import 오류, `tests/test_l3_config.py`는 15건 실패·13건 통과
+- `PYTHONUTF8=1 uv run pytest -m db`: 868건 통과, 2건 실패, 7건 오류(약 22분)
+  - 임시 PostgreSQL 16.15 컨테이너(`postgres:16-alpine`, trust 인증, UTF8). CI는 17.6이다
+  - 통과하지 못한 9건은 모두 `qdrant` 표시 테스트이고 원인은 `QDRANT_URL`이 없는 것이다. Qdrant는 띄우지 않았고, 이 브랜치가 고친 파일이 아니다
+  - 새 테스트 5건과 기대값을 고친 9건은 모두 통과했다
+  - `test_l3_intel_db.py` 46/46, `test_l3_hunt_db.py` 47/47, `test_l3_hunt_worker_db.py` 19/19, `test_tools_local_intel_db.py` 24/24
+- 구현 전 실패 확인
+  - 기본 테스트(구현 전): `tests/test_l3_intel.py`는 `category_allowed` import 오류, `tests/test_l3_config.py`는 15건 실패·13건 통과
+  - db 테스트(구현 뒤에 `origin/main` 코드 사본에 새 테스트와 샘플을 넣어 확인): 새 5건과 고친 9건, 모두 14건이 실패하고 나머지 32건은 통과
 - 주요 테스트
   - `tests/test_l3_intel.py`: 카테고리 파싱(여러 개, 앞뒤 공백, CDATA 안 엔티티, 빈 값), `category_allowed`, 기본 설정 문구의 제외·유지 제목
   - `tests/test_l3_config.py`: 기본 필터 값(U+00B7), 틀린 필터 설정과 모르는 키 거부(메시지에 값 없음), 다른 표의 키는 무시
-  - `tests/test_l3_intel_db.py`(`db`): 아래 목록
+  - `tests/test_l3_intel_db.py`(`db`)
+    - 새 테스트: `test_filtered_items_are_not_saved`, `test_sources_without_rules_save_everything`, `test_source_with_both_rules_needs_both_to_pass`, `test_fully_filtered_source_succeeds`, `test_filtered_items_leave_stored_rows_untouched`
+    - 기대값을 고친 테스트: `test_collect_saves_all_sources`, `test_same_items_twice_are_stored_once`, `test_changed_item_is_updated`, `test_failed_sources_are_skipped_and_others_saved`, `test_timeout_source_is_skipped`, `test_output_has_counts_only`, `test_new_attack_version_is_added_next_to_old`, `test_stored_attack_version_without_detail_is_downloaded_again`, `test_stored_attack_version_without_actors_is_downloaded_again`
 - 샘플 크기: `boannews_rss.xml` 2,700바이트, `thn_rss.xml` 2,727바이트(테스트의 RSS 상한 5,000바이트)
-- 실제 RSS를 DB 없이 받아 파싱·필터만 한 번 돌렸다(2026-12-03, 저장 건수는 확인하지 않음)
 
-  | 출처 | 가져옴 | 걸러냄 | 남음 | `<category>`가 있는 항목 |
-  |---|---|---|---|---|
-  | `boannews` | 50 | 36 | 14 | 50 |
-  | `thehackernews` | 50 | 2 | 48 | 0 |
+### 실제 출처로 실행(임시 DB, 2026-12-03)
 
-### `db` 마커 테스트: 로컬에서 돌리지 못했다(CI에서 처음 확인되는 것)
+빈 임시 DB에 마이그레이션 35개를 적용하고 `uv run python -m soc.l3.intel`을 두 번 이어서 돌렸다. 두 번 다 종료 코드 0, 실패 없음.
 
-시작할 때는 Docker 엔진에 연결됐으나 개발 중에 끊겨 `uv run pytest -m db`를 돌리지 못했다. 구현 전 실패도 확인하지 못했다.
+| 출처 | 1차 가져옴 | 1차 걸러냄 | 1차 새로 저장 | 1차 갱신 | 2차 가져옴 | 2차 걸러냄 | 2차 새로 저장 | 2차 갱신 |
+|---|---|---|---|---|---|---|---|---|
+| `boannews` | 50 | 36 | 14 | 0 | 50 | 36 | 0 | 0 |
+| `thehackernews` | 50 | 2 | 48 | 0 | 50 | 2 | 0 | 0 |
+| `cisa_kev` | 1810 | 0 | 1810 | 0 | 1810 | 0 | 0 | 0 |
+| `attack` | 706 | 0 | 706 | 0 | 건너뜀(버전 20.0이 이미 있음) | | | |
 
-- 새 테스트(`tests/test_l3_intel_db.py`)
-  - `test_filtered_items_are_not_saved`
-  - `test_sources_without_rules_save_everything`
-  - `test_source_with_both_rules_needs_both_to_pass`
-  - `test_fully_filtered_source_succeeds`
-  - `test_filtered_items_leave_stored_rows_untouched`
-- 샘플과 결과 줄이 바뀌어 기대값을 고친 테스트(같은 파일)
-  - `test_collect_saves_all_sources`
-  - `test_same_items_twice_are_stored_once`
-  - `test_changed_item_is_updated`
-  - `test_failed_sources_are_skipped_and_others_saved`
-  - `test_timeout_source_is_skipped`
-  - `test_output_has_counts_only`
-  - `test_new_attack_version_is_added_next_to_old`
-  - `test_stored_attack_version_without_detail_is_downloaded_again`
-  - `test_stored_attack_version_without_actors_is_downloaded_again`
-- 고치지 않았고 함께 확인할 것: `tests/test_l3_hunt_db.py`, `tests/test_l3_hunt_worker_db.py`
+실행 뒤 `threat_news` 행은 `boannews` 14, `thehackernews` 48, `cisa_kev` 1810이고 `kev_entries`는 1810이다.
 
-저장 함수를 메모리 대역으로 바꿔 위 가운데 9개(새 5개와 `same_items_twice`, `failed_sources`, `timeout_source`, `output_has_counts_only`)의 기대값이 맞는 것은 확인했다. SQL(upsert, 트랜잭션, CHECK)은 확인되지 않는다.
+### CI에서 처음 확인되는 것
+
+- `qdrant` 표시 테스트 9건: `tests/test_case_index_qdrant.py` 4건, `tests/test_tools_case_search_qdrant.py` 3건, `tests/test_l2_branch_db.py` 2건
+- PostgreSQL 17.6에서의 `db` 테스트(로컬은 16.15)
 
 ### 사람이 확인
 
-- `uv run pytest -m db`(PostgreSQL 필요)
-- 실제 출처로 `uv run python -m soc.l3.intel`을 한 번 돌려 출처별 가져옴·걸러냄·저장 건수를 PR에 적는다. 로컬 DB가 없어 돌리지 못했다(위의 DB 없는 확인은 저장 건수를 대신하지 않는다). 기사 제목은 적지 않는다.
+- 위 실제 출처 실행 건수를 PR에 적는다.
 - `config/local.toml`에서 `sources`를 다시 적은 환경: 필터 키를 함께 적었는지, 다른 키가 없는지(있으면 시작 실패)
 - 담당 확인(Pandyo): `soc.l3.intel`·`[l3.intel]` 설정(#221), 가설 생성 입력과 로그 줄(#223), 뉴스 API에 보이는 기사(#239)
