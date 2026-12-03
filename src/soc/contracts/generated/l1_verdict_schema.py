@@ -37,3 +37,9 @@ class L1Verdict(BaseModel):
             le=253402214399999,
         ),
     ]
+    title: Annotated[
+        str | None,
+        Field(
+            description="Alert가 2개 이상인 Ticket 판정에서 쓰는 사건 요약 제목(D-071). 저장하는 Verdict에는 넣지 않는다. 워커가 떼어 공백을 정리한 뒤 Ticket 제목으로 쓴다. 길이·형식은 저장할 때 정리한다"
+        ),
+    ] = None

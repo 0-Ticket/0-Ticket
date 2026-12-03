@@ -1,0 +1,302 @@
+[
+  {
+    "case": "first",
+    "raw_id": "raw_01a19f93-1150-7000-8000-000000000501",
+    "normalization": {
+      "status": "succeeded",
+      "result_kind": "alert",
+      "result_id": "alt_01a19f93-1150-7000-8000-000000000501"
+    },
+    "alert": {
+      "id": "alt_01a19f93-1150-7000-8000-000000000501",
+      "time": 1793678578100,
+      "severity": 3,
+      "title": "Brute force attempt",
+      "rule_id": "sc-brute",
+      "entities": [
+        {
+          "type": "ip",
+          "value": "203.0.113.10",
+          "role": "src"
+        }
+      ],
+      "assets": [],
+      "triage": null,
+      "ocsf": {
+        "class_uid": 2004,
+        "time": 1793678578100,
+        "severity_id": 3,
+        "finding_info": {
+          "uid": "sc-brute",
+          "title": "Brute force attempt"
+        }
+      },
+      "details": {}
+    }
+  },
+  {
+    "case": "second",
+    "raw_id": "raw_01a19f93-1150-7000-8000-000000000502",
+    "normalization": {
+      "status": "succeeded",
+      "result_kind": "alert",
+      "result_id": "alt_01a19f93-1150-7000-8000-000000000502"
+    },
+    "alert": {
+      "id": "alt_01a19f93-1150-7000-8000-000000000502",
+      "time": 1793678878100,
+      "severity": 5,
+      "title": "Login after brute force",
+      "rule_id": "sc-login",
+      "entities": [
+        {
+          "type": "ip",
+          "value": "203.0.113.10",
+          "role": "src"
+        },
+        {
+          "type": "ip",
+          "value": "198.51.100.5",
+          "role": "dst"
+        },
+        {
+          "type": "user",
+          "value": "kim.admin",
+          "role": "actor"
+        }
+      ],
+      "assets": [],
+      "triage": null,
+      "ocsf": {
+        "class_uid": 2004,
+        "time": 1793678878100,
+        "severity_id": 5,
+        "finding_info": {
+          "uid": "sc-login",
+          "title": "Login after brute force"
+        }
+      },
+      "details": {}
+    }
+  },
+  {
+    "case": "late",
+    "raw_id": "raw_01a19f93-1150-7000-8000-000000000503",
+    "normalization": {
+      "status": "succeeded",
+      "result_kind": "alert",
+      "result_id": "alt_01a19f93-1150-7000-8000-000000000503"
+    },
+    "alert": {
+      "id": "alt_01a19f93-1150-7000-8000-000000000503",
+      "time": 1793677978100,
+      "severity": 2,
+      "title": "Earlier brute force",
+      "rule_id": "sc-brute",
+      "entities": [
+        {
+          "type": "ip",
+          "value": "203.0.113.10",
+          "role": "src"
+        }
+      ],
+      "assets": [],
+      "triage": null,
+      "ocsf": {
+        "class_uid": 2004,
+        "time": 1793677978100,
+        "severity_id": 2,
+        "finding_info": {
+          "uid": "sc-brute",
+          "title": "Earlier brute force"
+        }
+      },
+      "details": {}
+    }
+  },
+  {
+    "case": "outside_window",
+    "raw_id": "raw_01a19f93-1150-7000-8000-000000000504",
+    "normalization": {
+      "status": "succeeded",
+      "result_kind": "alert",
+      "result_id": "alt_01a19f93-1150-7000-8000-000000000504"
+    },
+    "alert": {
+      "id": "alt_01a19f93-1150-7000-8000-000000000504",
+      "time": 1793679778100,
+      "severity": 3,
+      "title": "Brute force later",
+      "rule_id": "sc-brute",
+      "entities": [
+        {
+          "type": "ip",
+          "value": "203.0.113.10",
+          "role": "src"
+        }
+      ],
+      "assets": [],
+      "triage": null,
+      "ocsf": {
+        "class_uid": 2004,
+        "time": 1793679778100,
+        "severity_id": 3,
+        "finding_info": {
+          "uid": "sc-brute",
+          "title": "Brute force later"
+        }
+      },
+      "details": {}
+    }
+  },
+  {
+    "case": "other_key",
+    "raw_id": "raw_01a19f93-1150-7000-8000-000000000505",
+    "normalization": {
+      "status": "succeeded",
+      "result_kind": "alert",
+      "result_id": "alt_01a19f93-1150-7000-8000-000000000505"
+    },
+    "alert": {
+      "id": "alt_01a19f93-1150-7000-8000-000000000505",
+      "time": 1793678638100,
+      "severity": 3,
+      "title": "Brute force other source",
+      "rule_id": "sc-brute",
+      "entities": [
+        {
+          "type": "ip",
+          "value": "203.0.113.99",
+          "role": "src"
+        }
+      ],
+      "assets": [],
+      "triage": null,
+      "ocsf": {
+        "class_uid": 2004,
+        "time": 1793678638100,
+        "severity_id": 3,
+        "finding_info": {
+          "uid": "sc-brute",
+          "title": "Brute force other source"
+        }
+      },
+      "details": {}
+    }
+  },
+  {
+    "case": "other_scenario",
+    "raw_id": "raw_01a19f93-1150-7000-8000-000000000506",
+    "normalization": {
+      "status": "succeeded",
+      "result_kind": "alert",
+      "result_id": "alt_01a19f93-1150-7000-8000-000000000506"
+    },
+    "alert": {
+      "id": "alt_01a19f93-1150-7000-8000-000000000506",
+      "time": 1793678698100,
+      "severity": 4,
+      "title": "Large upload",
+      "rule_id": "sc-exfil",
+      "entities": [
+        {
+          "type": "ip",
+          "value": "203.0.113.10",
+          "role": "src"
+        },
+        {
+          "type": "user",
+          "value": "kim.admin",
+          "role": "actor"
+        }
+      ],
+      "assets": [],
+      "triage": null,
+      "ocsf": {
+        "class_uid": 2004,
+        "time": 1793678698100,
+        "severity_id": 4,
+        "finding_info": {
+          "uid": "sc-exfil",
+          "title": "Large upload"
+        }
+      },
+      "details": {}
+    }
+  },
+  {
+    "case": "no_key",
+    "raw_id": "raw_01a19f93-1150-7000-8000-000000000507",
+    "normalization": {
+      "status": "succeeded",
+      "result_kind": "alert",
+      "result_id": "alt_01a19f93-1150-7000-8000-000000000507"
+    },
+    "alert": {
+      "id": "alt_01a19f93-1150-7000-8000-000000000507",
+      "time": 1793678758100,
+      "severity": 3,
+      "title": "Brute force without source",
+      "rule_id": "sc-brute",
+      "entities": [
+        {
+          "type": "user",
+          "value": "kim.admin",
+          "role": "actor"
+        }
+      ],
+      "assets": [],
+      "triage": null,
+      "ocsf": {
+        "class_uid": 2004,
+        "time": 1793678758100,
+        "severity_id": 3,
+        "finding_info": {
+          "uid": "sc-brute",
+          "title": "Brute force without source"
+        }
+      },
+      "details": {}
+    }
+  },
+  {
+    "case": "two_keys",
+    "raw_id": "raw_01a19f93-1150-7000-8000-000000000508",
+    "normalization": {
+      "status": "succeeded",
+      "result_kind": "alert",
+      "result_id": "alt_01a19f93-1150-7000-8000-000000000508"
+    },
+    "alert": {
+      "id": "alt_01a19f93-1150-7000-8000-000000000508",
+      "time": 1793678818100,
+      "severity": 3,
+      "title": "Brute force two sources",
+      "rule_id": "sc-brute",
+      "entities": [
+        {
+          "type": "ip",
+          "value": "203.0.113.10",
+          "role": "src"
+        },
+        {
+          "type": "ip",
+          "value": "203.0.113.11",
+          "role": "src"
+        }
+      ],
+      "assets": [],
+      "triage": null,
+      "ocsf": {
+        "class_uid": 2004,
+        "time": 1793678818100,
+        "severity_id": 3,
+        "finding_info": {
+          "uid": "sc-brute",
+          "title": "Brute force two sources"
+        }
+      },
+      "details": {}
+    }
+  }
+]

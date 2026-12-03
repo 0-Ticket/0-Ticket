@@ -69,7 +69,7 @@ EVENT_SOURCE = Source(kind="event", key="filebeat-*", time_field="@timestamp")
 NORMALIZE = NormalizeSettings(
     batch_size=200, lease_seconds=600, connect_timeout_seconds=5, asset_statement_timeout_ms=5000
 )
-DEFAULT_POLICY = TicketingPolicy(mode="default", scenario_rule_ids=())
+DEFAULT_POLICY = TicketingPolicy(mode="default", scenarios=())
 BRANCH = BranchSettings(candidate_window_ms=86_400_000, max_candidates=5, max_incident_tickets=10)
 ANALYZE = AnalyzeSettings(
     lookback_ms=86_400_000,

@@ -128,7 +128,9 @@ def test_pattern_end_anchor_rejects_trailing_newline(
 def test_valid_samples_pass_without_losing_fields(name: str, sample: dict) -> None:
     model = validate_contract(name, sample["data"])
 
-    assert model.model_dump(mode="json") == sample["data"]
+    # 선택 필드(l1_verdict.title, #415)는 입력에 없으면 None으로 채워지므로
+    # 입력에 있던 필드만 비교한다
+    assert model.model_dump(mode="json", exclude_unset=True) == sample["data"]
 
 
 @pytest.mark.parametrize(("name", "sample"), INVALID, ids=case_ids(INVALID))

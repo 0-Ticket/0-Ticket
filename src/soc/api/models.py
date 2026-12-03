@@ -8,10 +8,12 @@ JSON 문자열 그대로 돌려준다. 화면은 텍스트로만 보인다(D-019
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr, field_validator
 
 from soc.contracts.generated.hunt_schema import Hunt
+from soc.ticketing import DEFAULT_WINDOW_MINUTES, ConfigError, parse_policy
 
+GroupBy = Literal["src_ip", "dst_ip", "user", "host"]  # soc.ticketing.GROUP_KEYS
 HuntStatus = Literal["pending", "confirmed", "rejected", "inconclusive", "failed"]
 
 
@@ -83,14 +85,46 @@ class NewsPage(_Model):
     next_cursor: str | None
 
 
+class ScenarioBody(_Model):
+    """시나리오 하나(#415, D-091). 생략한 창·묶음 키는 기본값이다."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    name: StrictStr
+    rule_ids: list[StrictStr]
+    window_minutes: StrictInt = DEFAULT_WINDOW_MINUTES
+    group_by: GroupBy = "src_ip"
+
+
 class TicketingPolicyBody(_Model):
-    """Ticket 정책 API 요청·응답 모양(#246)."""
+    """Ticket 정책 API 요청 모양(#246, 시나리오 #415)."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
     mode: Literal["default", "scenario"]
-    scenario_rule_ids: list[StrictStr]
+    scenarios: list[ScenarioBody]
+
+    @field_validator("scenarios")
+    @classmethod
+    def _check_scenarios(cls, value: list[ScenarioBody]) -> list[ScenarioBody]:
+        # 범위·빈 값·중복 이름·여러 시나리오에 든 룰은 설정 파일과 같은 규칙(parse_policy)으로
+        # 막는다
+        try:
+            parse_policy({"mode": "default", "scenarios": [s.model_dump() for s in value]})
+        except ConfigError as exc:
+            raise ValueError(str(exc)) from None
+        return value
 
 
-class TicketingPolicyResponse(TicketingPolicyBody):
-    pass
+class ScenarioResponse(_Model):
+    name: str
+    rule_ids: list[str]
+    window_minutes: int
+    group_by: GroupBy
+
+
+class TicketingPolicyResponse(_Model):
+    """Ticket 정책 API 응답 모양. 시나리오의 생략 값을 채워 돌려준다."""
+
+    mode: Literal["default", "scenario"]
+    scenarios: list[ScenarioResponse]
