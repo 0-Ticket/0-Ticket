@@ -41,7 +41,7 @@ export function ClassificationBasis({
         .map((path) => ({ source: graph.ticket_id, path })),
     );
   return (
-    <section className="incident-graph">
+    <section className="card incident-basis">
       {ticketGraphs === undefined || ticketGraphs.length === 0 ? (
         <p className="incident-graph-empty">
           Ticket별 탐색 기록을 받지 못했습니다.

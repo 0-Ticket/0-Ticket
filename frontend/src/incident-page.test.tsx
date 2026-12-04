@@ -719,7 +719,7 @@ test("recommendations have no 'why' label and are split into paragraphs and rule
   expect(document.querySelectorAll("hr.incident-rule").length).toBe(1);
 });
 
-test("the graph tab shows the graph with a working view switch; saved paths and exploration status wait in a folded basis", async () => {
+test("the graph tab shows the graph with a working view switch; saved paths and exploration status wait in a folded basis at the foot of the overview", async () => {
   serve(
     detail({
       incident: { ...base, ticket_ids: graphFixture.ticket_ids, entities: [] },
@@ -735,7 +735,16 @@ test("the graph tab shows the graph with a working view switch; saved paths and 
   expect(
     await screen.findByRole("region", { name: "Incident 관계도" }),
   ).toBeInTheDocument();
-  const basis = screen.getByText("분류 근거(고급)").closest("details")!;
+  expect(screen.queryByText("분류 근거(고급)")).toBeNull();
+  expect(screen.getByRole("button", { name: "Entity 보기" })).toBeEnabled();
+  expect(screen.queryByText("준비 중")).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: "개요" }));
+  const overview = screen.getByRole("tabpanel");
+  const basis = within(overview)
+    .getByText("분류 근거(고급)")
+    .closest("details")!;
+  // the last thing in the overview
+  expect(overview.lastElementChild).toContainElement(basis);
   expect(basis).not.toHaveAttribute("open");
   expect(
     within(basis).getByRole("heading", { name: "저장된 연결 경로" }),
@@ -745,8 +754,6 @@ test("the graph tab shows the graph with a working view switch; saved paths and 
       name: "Ticket별 분류 당시 탐색 상태",
     }),
   ).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Entity" })).toBeEnabled();
-  expect(screen.queryByText("준비 중")).toBeNull();
 });
 
 test("the graph view stays in the address and node places survive a visit to another tab", async () => {
@@ -762,14 +769,14 @@ test("the graph view stays in the address and node places survive a visit to ano
     }),
   );
   show(`${url}?tab=graph&view=entity`);
-  const entity = await screen.findByRole("button", { name: "Entity" });
+  const entity = await screen.findByRole("button", { name: "Entity 보기" });
   expect(entity).toHaveAttribute("aria-pressed", "true");
-  fireEvent.click(screen.getByRole("button", { name: "Ticket" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ticket 보기" }));
   expect(screen.getByTestId("where")).toHaveTextContent(`${url}?tab=graph`);
   expect(screen.getByTestId("where")).not.toHaveTextContent("view=");
-  fireEvent.click(screen.getByRole("button", { name: "Entity" }));
+  fireEvent.click(screen.getByRole("button", { name: "Entity 보기" }));
   expect(screen.getByTestId("where")).toHaveTextContent("view=entity");
-  fireEvent.click(screen.getByRole("button", { name: "Ticket" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ticket 보기" }));
   const name = "Ticket 원본 Ticket 제목 1";
   const left = () => parseFloat(screen.getByRole("group", { name }).style.left);
   const node = screen.getByRole("group", { name });

@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import seed from "../../tests/fixtures/api/ui_seed.json";
 import sample from "../../tests/fixtures/frontend/incident_graph.json";
 import type { IncidentDetail } from "./api/generated/IncidentDetail";
 import { IncidentGraph } from "./incident-graph";
 import { ClassificationBasis } from "./incident/basis";
-import { useGraphMemory } from "./incident/graph-memory";
-import { graphDetail } from "./incident/graph-sample";
+import { useGraphMemory, type GraphMemory } from "./incident/graph-memory";
+import { graphDetail, rolesDetail } from "./incident/graph-sample";
 import type { GraphView } from "./incident/graph-model";
 
 function Harness({
@@ -57,8 +57,8 @@ test("opens in the ticket view and switches to the entity view", () => {
   const { container } = render(<Harness />);
   const diagram = screen.getByRole("region", { name: "Incident 관계도" });
   expect(diagram).toHaveAttribute("tabindex", "0");
-  const ticket = screen.getByRole("button", { name: "Ticket" });
-  const entity = screen.getByRole("button", { name: "Entity" });
+  const ticket = screen.getByRole("button", { name: "Ticket 보기" });
+  const entity = screen.getByRole("button", { name: "Entity 보기" });
   expect(ticket).toHaveAttribute("aria-pressed", "true");
   expect(entity).toBeEnabled();
   expect(nodes(container, "ticket")).toHaveLength(14);
@@ -98,10 +98,12 @@ test("the entity view says it is cut to 60 and explains the arrows", () => {
   expect(screen.queryByText(/위험 경로|공격 경로/)).toBeNull();
 });
 
-test("lines carry no description labels and only src to dst lines have an arrowhead", () => {
+test("lines are curves, only src to dst lines have an arrowhead, and the entity view has no line labels", () => {
   const { container } = render(<Harness initial="entity" />);
-  const arrows = container.querySelectorAll("line[data-arrow='true']");
-  const plain = container.querySelectorAll("line[data-arrow='false']");
+  const arrows = container.querySelectorAll("path[data-arrow='true']");
+  const plain = container.querySelectorAll("path[data-arrow='false']");
+  for (const line of [...arrows, ...plain])
+    expect(line.getAttribute("d")).toMatch(/^M\S+ \S+ Q/);
   expect(arrows.length).toBeGreaterThan(0);
   expect(plain.length).toBeGreaterThan(0);
   for (const line of arrows) expect(line).toHaveAttribute("marker-end");
@@ -118,7 +120,7 @@ test("lines carry no description labels and only src to dst lines have an arrowh
 test("the type filter shows that type only and can be switched off again", () => {
   const { container } = render(<Harness initial="entity" />);
   const chips = screen.getByRole("group", { name: "종류 필터" });
-  const ip = within(chips).getByRole("button", { name: "ip" });
+  const ip = within(chips).getByRole("button", { name: "ip 18" });
   fireEvent.click(ip);
   expect(ip).toHaveAttribute("aria-pressed", "true");
   expect(nodes(container, "entity")).toHaveLength(18);
@@ -144,11 +146,11 @@ test("a search brings in a match below the cut and dims what does not match", ()
 const faded = (c: HTMLElement) =>
   c.querySelectorAll(".incident-graph-node.faded");
 const fadedLines = (c: HTMLElement) =>
-  c.querySelectorAll(".incident-graph-lines line.faded");
+  c.querySelectorAll(".incident-graph-lines path.faded");
 
 test("choosing a node fades everything but its direct neighbours and removes nothing", () => {
   const { container } = render(<Harness initial="entity" />);
-  const lines = container.querySelectorAll(".incident-graph-lines line").length;
+  const lines = container.querySelectorAll(".incident-graph-lines path").length;
   fireEvent.click(node("ip: 203.0.113.10"));
   const side = inspector();
   expect(within(side).getByText("203.0.113.10")).toBeInTheDocument();
@@ -156,7 +158,7 @@ test("choosing a node fades everything but its direct neighbours and removes not
     "4",
   );
   expect(nodes(container, "entity")).toHaveLength(60);
-  expect(container.querySelectorAll(".incident-graph-lines line")).toHaveLength(
+  expect(container.querySelectorAll(".incident-graph-lines path")).toHaveLength(
     lines,
   );
   const fadedNow = faded(container).length;
@@ -176,7 +178,7 @@ test("hovering fades the same way in both views, overrides the choice and goes b
   expect(node("Ticket 샘플 Ticket 1")).not.toHaveClass("faded");
   fireEvent.mouseLeave(node("Ticket 샘플 Ticket 1"));
   expect(faded(container)).toHaveLength(0);
-  fireEvent.click(screen.getByRole("button", { name: "Entity" }));
+  fireEvent.click(screen.getByRole("button", { name: "Entity 보기" }));
   fireEvent.click(node("ip: 203.0.113.10"));
   const chosenFaded = faded(container).length;
   fireEvent.mouseEnter(node("ip: 198.51.100.2"));
@@ -445,4 +447,242 @@ test("a zoom and a position the user chose stay when new nodes arrive", () => {
   expect(picture(container).view).toBe(before.view);
   fireEvent.click(screen.getByRole("button", { name: "화면에 맞추기" }));
   expect(picture(container).view).not.toBe(before.view);
+});
+
+test("the ticket view labels the incident-to-ticket lines with 'Incident 소속', and only while there are 7 tickets or fewer", () => {
+  const { container, unmount } = render(<Harness detail={rolesDetail()} />);
+  const labels = () => [
+    ...container.querySelectorAll(".incident-graph-lines text"),
+  ];
+  expect(labels()).toHaveLength(2);
+  expect(new Set(labels().map((l) => l.textContent))).toEqual(
+    new Set(["Incident 소속"]),
+  );
+  expect(
+    container.querySelectorAll("path[data-arrow='true']").length,
+  ).toBeGreaterThan(0);
+  expect(screen.queryByText(/위험 경로|HTTP 요청|SQLi|POST 200/)).toBeNull();
+  unmount();
+  // the 104-entity sample has 14 tickets: the labels would pile up
+  const big = render(<Harness />);
+  expect(
+    big.container.querySelectorAll(".incident-graph-lines text"),
+  ).toHaveLength(0);
+});
+
+test("nodes are round icons with two text lines, the incident a diamond, coloured like the legend", () => {
+  const { container } = render(<Harness detail={rolesDetail()} />);
+  const incident = container.querySelector(".incident-graph-node.incident")!;
+  expect(incident.querySelector(".glyph.diamond")).not.toBeNull();
+  const ip = node("ip: 203.0.113.50");
+  expect(ip.querySelector(".glyph svg")).not.toBeNull();
+  expect(within(ip).getByText("203.0.113.50")).toBeInTheDocument();
+  expect(within(ip).getByText("IP · 출발지·목적지")).toBeInTheDocument();
+  expect(within(node("host: web-1")).getByText("Host")).toBeInTheDocument();
+  const legend = screen.getByRole("list", { name: "범례" });
+  const swatch = (name: string) =>
+    within(legend).getByText(name).previousElementSibling as HTMLElement;
+  const glyph = (el: Element) => el.querySelector<HTMLElement>(".glyph")!;
+  expect(swatch("IP").style.background).toBe(glyph(ip).style.background);
+  expect(swatch("Ticket").style.background).toBe(
+    glyph(node("Ticket 역할 Ticket 1")).style.background,
+  );
+  expect(swatch("IP").style.background).not.toBe(
+    swatch("Ticket").style.background,
+  );
+  // only the kinds on screen are in the legend
+  expect(within(legend).queryByText("Process")).toBeNull();
+});
+
+test("the toolbar counts come from the response, are not buttons, and hide in the entity view", () => {
+  render(<Harness detail={rolesDetail()} />);
+  const counts = screen.getByRole("group", { name: "개수" });
+  expect(counts).toHaveTextContent("Ticket 2");
+  expect(counts).toHaveTextContent("Alert 3");
+  expect(within(counts).queryAllByRole("button")).toHaveLength(0);
+  const chips = screen.getByRole("group", { name: "종류 필터" });
+  expect(
+    within(chips).getByRole("button", { name: "ip 3" }),
+  ).toBeInTheDocument();
+  expect(
+    within(chips).getByRole("button", { name: "domain 1" }),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Entity 보기" }));
+  expect(screen.queryByRole("group", { name: "개수" })).toBeNull();
+});
+
+test("the inspector is shown only while a node is chosen and its close button lets go", () => {
+  render(<Harness detail={rolesDetail()} />);
+  expect(
+    screen.queryByRole("complementary", { name: "선택된 노드" }),
+  ).toBeNull();
+  fireEvent.click(node("ip: 203.0.113.50"));
+  const side = inspector();
+  expect(
+    within(side).getByText(/선택된 노드 · ENTITY · IP/),
+  ).toBeInTheDocument();
+  expect(within(side).getByText("출발지")).toHaveClass("role");
+  expect(within(side).getByText("목적지")).toHaveClass("role");
+  expect(within(side).getByText("관련 Alert")).toBeInTheDocument();
+  fireEvent.click(within(side).getByRole("button", { name: "선택 해제" }));
+  expect(
+    screen.queryByRole("complementary", { name: "선택된 노드" }),
+  ).toBeNull();
+});
+
+test("reset puts dragged nodes back and fits the view again", () => {
+  const { container } = render(<Harness />);
+  const name = "Ticket 샘플 Ticket 1";
+  const left = () => parseFloat(node(name).style.left);
+  const start = left();
+  const view = picture(container).view;
+  fireEvent.pointerDown(node(name), { clientX: 100, clientY: 100, button: 0 });
+  fireEvent.pointerMove(node(name), { clientX: 200, clientY: 100 });
+  fireEvent.pointerUp(node(name), { clientX: 200, clientY: 100 });
+  fireEvent.click(screen.getByRole("button", { name: "확대" }));
+  expect(left()).not.toBeCloseTo(start, 5);
+  fireEvent.click(screen.getByRole("button", { name: "초기화" }));
+  expect(left()).toBeCloseTo(start, 5);
+  expect(picture(container).view).toBe(view);
+});
+
+test("the fullscreen button shows only where the browser allows it and asks for the graph to fill the screen", () => {
+  const { unmount } = render(<Harness />);
+  expect(screen.queryByRole("button", { name: "전체화면" })).toBeNull();
+  unmount();
+  const request = vi.fn(() => Promise.resolve());
+  Object.defineProperty(document, "fullscreenEnabled", {
+    value: true,
+    configurable: true,
+  });
+  HTMLElement.prototype.requestFullscreen = request;
+  try {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "전체화면" }));
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally {
+    delete (document as { fullscreenEnabled?: boolean }).fullscreenEnabled;
+    delete (HTMLElement.prototype as { requestFullscreen?: unknown })
+      .requestFullscreen;
+  }
+});
+
+test("unfolding a ticket after the first picture puts its alerts between the tickets and the entities", () => {
+  const { container } = render(<Harness />);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Alert 펼치기: 샘플 Ticket 묶음" }),
+  );
+  const tops = (kind: string) =>
+    [...nodes(container, kind)].map((n) =>
+      parseFloat((n as HTMLElement).style.top),
+    );
+  expect(tops("alert")).toHaveLength(2);
+  expect(Math.max(...tops("ticket"))).toBeLessThan(Math.min(...tops("alert")));
+  expect(Math.max(...tops("alert"))).toBeLessThan(Math.min(...tops("entity")));
+});
+
+test("a node the person dragged keeps its place when a ticket unfolds; the others are placed in tiers again", () => {
+  render(<Harness />);
+  const name = "Ticket 샘플 Ticket 1";
+  fireEvent.pointerDown(node(name), { clientX: 100, clientY: 100, button: 0 });
+  fireEvent.pointerMove(node(name), { clientX: 180, clientY: 160 });
+  fireEvent.pointerUp(node(name), { clientX: 180, clientY: 160 });
+  fireEvent.click(node(name));
+  const dropped = [node(name).style.left, node(name).style.top];
+  const entityTop = parseFloat(node("ip: 203.0.113.10").style.top);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Alert 펼치기: 샘플 Ticket 묶음" }),
+  );
+  expect([node(name).style.left, node(name).style.top]).toEqual(dropped);
+  // the entities moved down to make room for the alert tier
+  expect(parseFloat(node("ip: 203.0.113.10").style.top)).toBeGreaterThan(
+    entityTop,
+  );
+});
+
+test("the entity view is fitted to its own nodes even when the new view arrives a render after the click", () => {
+  const detail = rolesDetail();
+  const fresh = render(<Harness detail={detail} initial="entity" />);
+  const want = picture(fresh.container).view;
+  fresh.unmount();
+  // the page keeps the view in the address, so the graph hears of it only on a later render
+  const still: GraphMemory = {
+    ticket: new Map(),
+    entity: new Map(),
+    dragged: { ticket: new Set(), entity: new Set() },
+  };
+  const props = { detail, onView: () => {}, memory: still, onMemory: () => {} };
+  const { container, rerender } = render(
+    <IncidentGraph {...props} view="ticket" />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Entity 보기" }));
+  rerender(<IncidentGraph {...props} view="entity" />);
+  expect(picture(container).view).toBe(want);
+});
+
+test("the incident label is wide and its id is cut in the middle, with the whole id kept as a tooltip", () => {
+  const detail = graphDetail();
+  render(<Harness detail={detail} />);
+  const incident = node("Incident 샘플 Incident");
+  expect(incident).toHaveClass("incident");
+  const id = within(incident).getByText("inc_01a19f93…0001");
+  expect(id).toHaveAttribute("title", detail.incident.id);
+});
+
+test("many lines are drawn quiet and the hovered or chosen node's own lines stand out, also over the D-081 fade", () => {
+  const small = render(<Harness detail={rolesDetail()} />);
+  expect(
+    small.container.querySelector(".incident-graph-lines"),
+  ).not.toHaveClass("dense");
+  small.unmount();
+  const { container } = render(<Harness />);
+  const svg = container.querySelector(".incident-graph-lines")!;
+  expect(svg).toHaveClass("dense");
+  expect(svg.querySelectorAll("path.near")).toHaveLength(0);
+  fireEvent.click(node("Ticket 샘플 Ticket 1"));
+  const near = [...svg.querySelectorAll("path.near")];
+  expect(near.length).toBeGreaterThan(0);
+  for (const line of near) expect(line).not.toHaveClass("faded");
+  expect(svg.querySelectorAll("path.faded").length).toBeGreaterThan(0);
+  // hovering another node moves the strong lines to it
+  fireEvent.mouseEnter(node("Ticket 샘플 Ticket 2"));
+  const hovered = svg.querySelectorAll("path.near").length;
+  expect(hovered).toBeGreaterThan(0);
+  fireEvent.mouseLeave(node("Ticket 샘플 Ticket 2"));
+  expect(svg.querySelectorAll("path.near")).toHaveLength(near.length);
+});
+
+test("a type chip reached with Tab scrolls itself into view inside the chip strip", () => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  try {
+    render(<Harness />);
+    const chips = screen.getByRole("group", { name: "종류 필터" });
+    const last = within(chips).getAllByRole("button").at(-1)!;
+    fireEvent.focus(last);
+    expect(scroll).toHaveBeenCalledWith({
+      block: "nearest",
+      inline: "nearest",
+    });
+  } finally {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  }
+});
+
+test("with few lines a choice still sets its own lines apart: they are strong and every other line and arrow is faded", () => {
+  const { container } = render(<Harness detail={rolesDetail()} />);
+  const svg = container.querySelector(".incident-graph-lines")!;
+  expect(svg).not.toHaveClass("dense");
+  expect(svg.querySelectorAll("path.near, path.faded")).toHaveLength(0);
+  fireEvent.click(node("host: web-1"));
+  const near = [...svg.querySelectorAll("path.near")];
+  expect(near.length).toBeGreaterThan(0);
+  // web-1 has no role, so no arrow touches it: every arrow fades, arrowhead included (it is part of the path)
+  const arrows = [...svg.querySelectorAll("path[data-arrow='true']")];
+  expect(arrows.length).toBeGreaterThan(0);
+  for (const a of arrows) {
+    expect(a).toHaveClass("faded");
+    expect(a).toHaveAttribute("marker-end");
+  }
+  for (const line of near) expect(line).not.toHaveClass("faded");
 });

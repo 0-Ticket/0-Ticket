@@ -961,119 +961,114 @@ td {
 .proposal pre {
   margin: 8px 0 0;
 }
+/* Incident relation graph (#427, design "Incident 상세 · 관계 그래프"). */
 .incident-graph {
-  margin: 12px 0 28px;
-  padding: 16px;
-  border: 1px solid #dce5f0;
-  border-radius: 12px;
+  margin: 0 0 28px;
+  border: 1px solid #e7e6e1;
+  border-radius: 10px;
+  overflow: hidden;
   background: #fff;
 }
+.incident-graph:fullscreen {
+  display: flex;
+  flex-direction: column;
+  border-radius: 0;
+}
+/* One row: when it runs short, only the type chips scroll sideways; the rest always shows. */
 .incident-graph-toolbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 8px;
+  min-height: 54px;
+  padding: 10px;
+  box-sizing: border-box;
+  border-bottom: 1px solid #e7e6e1;
 }
-.incident-graph-modes,
-.incident-graph-zoom {
-  display: inline-flex;
-  padding: 2px;
-  border: 1px solid #dce5f0;
-  border-radius: 8px;
-  background: #f4f7fb;
-}
-.incident-graph-modes button,
-.incident-graph-zoom button {
-  padding: 4px 12px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  font-size: 11px;
-  color: #63738b;
-  cursor: pointer;
-}
-.incident-graph-modes button[aria-pressed="true"] {
-  background: #fff;
-  color: #1d365e;
-  font-weight: 600;
-  box-shadow: 0 1px 3px #1e315014;
-}
-.incident-graph-toolbar input {
-  min-width: 160px;
-  padding: 5px 10px;
-  border: 1px solid #dce5f0;
-  border-radius: 8px;
-  font-size: 12px;
-}
+.incident-graph-counts,
 .incident-graph-chips {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  flex: none;
+  gap: 8px;
+}
+.incident-graph-chips {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 .incident-graph-chips button {
-  padding: 3px 10px;
-  border: 1px solid #dce5f0;
-  border-radius: 20px;
-  background: #fff;
+  flex: none;
+  white-space: nowrap;
+}
+.incident-graph-counts span {
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: #f3f5f8;
+  color: #52514e;
   font-size: 11px;
-  color: #465772;
+}
+.incident-graph-chips button,
+.incident-graph-modes button,
+.incident-graph-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid #e7e6e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #171717;
+  font-size: 11px;
   cursor: pointer;
 }
-.incident-graph-chips button[aria-pressed="true"] {
-  border-color: #447ee3;
-  background: #e8f0fd;
-  color: #1d365e;
+.incident-graph-chips button[aria-pressed="true"],
+.incident-graph-modes button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
 }
-.incident-graph-note,
-.incident-graph-hint {
-  margin: 10px 0 0;
-  color: #63738b;
-  font-size: 12px;
-  line-height: 1.5;
-}
-.incident-graph-hint {
-  font-size: 11px;
-}
-.incident-graph-legend {
+.incident-graph-modes {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  margin-top: 12px;
-  font-size: 11px;
-  color: #465772;
+  flex: none;
+  gap: 8px;
 }
-.incident-graph-legend span::before {
-  content: "";
-  display: inline-block;
-  width: 22px;
-  margin-right: 6px;
-  vertical-align: middle;
-  border-top: 2px solid #a8b3c5;
+.incident-graph-tool {
+  flex: none;
+  padding: 8px 10px;
+  color: #52514e;
 }
-.incident-graph-legend .arrow::before {
-  border-color: #447ee3;
+.incident-graph-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 120px;
+  padding: 0 10px;
+  border: 1px solid #e7e6e1;
+  border-radius: 6px;
+  color: #a3a29d;
 }
-.incident-graph-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
-  gap: 12px;
-  margin-top: 12px;
-}
-@media (max-width: 900px) {
-  .incident-graph-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.incident-graph-search input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 12px;
 }
 .incident-graph-viewport {
   position: relative;
-  height: 560px;
+  height: 680px;
   overflow: hidden;
-  border: 1px solid #e5ebf4;
-  border-radius: 9px;
-  background: #f8fafc;
+  background: #faf9f6;
   cursor: grab;
   touch-action: none;
   user-select: none;
+}
+.incident-graph:fullscreen .incident-graph-viewport {
+  flex: 1;
+  height: auto;
 }
 .incident-graph-viewport:active {
   cursor: grabbing;
@@ -1098,90 +1093,142 @@ td {
   overflow: visible;
   pointer-events: none;
 }
-.incident-graph-lines line {
-  stroke: #a8b3c5;
+.incident-graph-lines path {
+  fill: none;
+  stroke: #b9b8b3;
   stroke-width: 1.5;
 }
-.incident-graph-lines line[data-arrow="true"] {
-  stroke: #447ee3;
+.incident-graph-lines path[data-arrow="true"] {
+  stroke: #171717;
   stroke-width: 2;
 }
 .incident-graph-lines marker path {
-  fill: #447ee3;
+  fill: #171717;
+  stroke: none;
 }
-.incident-graph-lines line.dim {
+.incident-graph-lines .relation {
+  fill: #5b3dc2;
+  font-size: 10px;
+  paint-order: stroke;
+  stroke: #f2eeff;
+  stroke-width: 6px;
+  stroke-linejoin: round;
+}
+.incident-graph-lines .dim {
   opacity: 0.15;
 }
-.incident-graph-lines line.faded {
-  opacity: 0.3;
+.incident-graph-lines .faded {
+  opacity: 0.12;
 }
-.incident-graph-lines line.dim.faded {
+.incident-graph-lines .dim.faded {
+  opacity: 0.15;
+}
+/* Many lines: all quiet, the hovered or chosen node's own lines strong, even where D-081 fades the rest. */
+.incident-graph-lines.dense path {
+  opacity: 0.25;
+}
+.incident-graph-lines.dense path.faded {
+  opacity: 0.08;
+}
+/* The hovered or chosen node's own lines, in any graph: darker and thicker than every other line.
+   Opacity on a path covers its arrowhead too, so a faded arrow fades with its head. */
+.incident-graph-lines path.near,
+.incident-graph-lines.dense path.near {
+  opacity: 1;
+  stroke: #3a3936;
+  stroke-width: 2.5;
+}
+.incident-graph-lines path.near[data-arrow="true"],
+.incident-graph-lines.dense path.near[data-arrow="true"] {
+  stroke: #171717;
+  stroke-width: 3;
+}
+.incident-graph-lines path.near.dim,
+.incident-graph-lines.dense path.near.dim {
   opacity: 0.15;
 }
 .incident-graph-node {
   position: absolute;
   z-index: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  box-sizing: border-box;
-  width: 168px;
-  height: 44px;
-  padding: 0 8px;
-  border: 1px solid #dce5f0;
-  border-radius: 8px;
-  background: #fff;
-  font-size: 10px;
+  width: 160px;
   cursor: pointer;
   transition: opacity 0.15s;
 }
-.incident-graph-node .marker {
+.incident-graph .glyph {
+  display: grid;
+  place-items: center;
   flex: none;
-  width: 12px;
-  height: 12px;
+  width: 44px;
+  height: 44px;
+  border: 2px solid #fff;
   border-radius: 50%;
-  background: #f26a2e;
+  box-sizing: border-box;
+  color: #fff;
+  box-shadow: 0 3px 8px #17171722;
 }
-.incident-graph-node strong {
-  flex: none;
-  color: #526277;
-  font-size: 9px;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
+.incident-graph .glyph.diamond {
+  width: 42px;
+  height: 42px;
+  margin: 1px 0 8px;
+  border: 0;
+  border-radius: 4px;
+  transform: rotate(45deg);
+  box-shadow: 0 4px 10px #6c4cd633;
 }
+.incident-graph .glyph.diamond svg {
+  transform: rotate(-45deg);
+}
+.incident-graph .glyph.small {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  box-shadow: none;
+}
+.incident-graph-node.selected .glyph {
+  border-color: #171717;
+}
+.incident-graph-node.incident {
+  width: 300px;
+}
+/* The canvas colour under the text, so lines passing behind a label do not cut through its letters. */
+.incident-graph-node strong,
 .incident-graph-node span {
-  flex: 1;
-  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #faf9f6;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #1d365e;
-  font-size: 11px;
+  text-align: center;
+}
+.incident-graph-node strong {
+  margin-top: 7px;
+  color: #171717;
+  font-size: 12px;
   font-weight: 600;
 }
-.incident-graph-node button {
-  flex: none;
-  padding: 1px 6px;
-  border: 1px solid #dce5f0;
-  border-radius: 10px;
-  background: #f4f7fb;
+.incident-graph-node span {
+  margin-top: 2px;
+  color: #85847f;
   font-size: 10px;
+}
+.incident-graph-node button {
+  position: absolute;
+  top: 28px;
+  left: calc(50% + 12px);
+  padding: 0 5px;
+  border: 1px solid #e7e6e1;
+  border-radius: 10px;
+  background: #fff;
+  color: #52514e;
+  font-size: 10px;
+  line-height: 16px;
   cursor: pointer;
-}
-.incident-graph-node.incident .marker {
-  border-radius: 2px;
-  background: #6d4ae6;
-  transform: rotate(45deg) scale(0.85);
-}
-.incident-graph-node.alert .marker {
-  background: #dc4c56;
-}
-.incident-graph-node.entity .marker {
-  background: #2f9e6b;
-}
-.incident-graph-node.selected {
-  border-color: #447ee3;
-  box-shadow: 0 0 0 2px #447ee366;
 }
 .incident-graph-node.dim {
   opacity: 0.2;
@@ -1192,69 +1239,202 @@ td {
 .incident-graph-node.dim.faded {
   opacity: 0.2;
 }
-.incident-graph-links {
-  margin: 6px 0 0;
-  padding-left: 16px;
-  color: #344661;
+.incident-graph-overlay {
+  position: absolute;
+  z-index: 2;
+  cursor: auto;
+}
+.incident-graph-status {
+  top: 14px;
+  left: 16px;
+  right: 280px;
+  pointer-events: none;
+}
+.incident-graph-status p {
+  margin: 0 0 4px;
+  color: #6b6a66;
   font-size: 11px;
-  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+/* 28px up, so the buttons and legend stay on a 1000px-high screen, where the canvas ends just past the bottom. */
+.incident-graph-controls {
+  left: 16px;
+  right: 280px;
+  bottom: 28px;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+.incident-graph-zoom {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #e7e6e1;
+  border-radius: 8px;
+  background: #fff;
+}
+.incident-graph-zoom button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  background: transparent;
+  color: #52514e;
+  cursor: pointer;
+}
+.incident-graph-zoom button + button {
+  border-top: 1px solid #e7e6e1;
+}
+.incident-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #fcfcfbf2;
+  list-style: none;
+  color: #44433f;
+  font-size: 11px;
+}
+.incident-graph-legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.incident-graph-legend .swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.incident-graph-legend .swatch.diamond {
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+.incident-graph-legend .line::before,
+.incident-graph-legend .arrow::before {
+  content: "";
+  width: 18px;
+  border-top: 2px solid #b9b8b3;
+}
+.incident-graph-legend .arrow::before {
+  border-color: #171717;
 }
 .incident-graph-inspector {
-  display: grid;
-  align-content: start;
-  gap: 4px;
-  padding: 12px 14px;
-  border: 1px solid #e5ebf4;
+  top: 16px;
+  right: 16px;
+  max-height: calc(100% - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 240px;
+  box-sizing: border-box;
+  padding: 16px;
+  overflow-y: auto;
+  border: 1px solid #e7e6e1;
   border-radius: 10px;
-  background: #fbfcfe;
+  background: #fff;
+  box-shadow: 0 6px 20px #1717171a;
+}
+.incident-graph-inspector .head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.incident-graph-inspector .eyebrow {
+  color: #7a7a76;
+  font-size: 10px;
+  letter-spacing: 0.4px;
+}
+.incident-graph-inspector .head button {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: #85847f;
+  cursor: pointer;
 }
 .incident-graph-inspector h4 {
-  margin: 2px 0 0;
-  font-size: 14px;
+  margin: 0;
+  color: #171717;
+  font-size: 20px;
   overflow-wrap: anywhere;
 }
+.incident-graph-inspector .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.incident-graph-inspector .role,
 .incident-graph-inspector .decision {
-  justify-self: start;
-  padding: 2px 9px;
-  border-radius: 20px;
-  background: #f0f3f7;
-  color: #162841;
-  font-weight: 600;
-}
-.incident-graph-inspector code {
-  color: #7b8ca5;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #efeeea;
+  color: #52514e;
   font-size: 11px;
-  overflow-wrap: anywhere;
+  font-weight: 600;
 }
 .incident-graph-inspector dl {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  margin: 8px 0 0;
+  margin: 0 -16px;
+  padding: 12px 16px;
+  background: #faf9f6;
+}
+.incident-graph-inspector dl div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
 }
 .incident-graph-inspector dt {
-  color: #7b8ca5;
+  color: #85847f;
   font-size: 10px;
 }
 .incident-graph-inspector dd {
-  margin: 2px 0 0;
-  color: #1d365e;
+  margin: 0;
+  color: #252525;
   font-size: 16px;
   font-weight: 700;
 }
-.incident-graph-inspector button {
-  justify-self: start;
-  margin-top: 8px;
-  padding: 4px 12px;
-  border: 1px solid #dce5f0;
-  border-radius: 6px;
-  background: #fff;
-  font-size: 11px;
-  cursor: pointer;
+.incident-graph-inspector h5 {
+  margin: 0;
+  color: #252525;
+  font-size: 13px;
 }
-.incident-graph-inspector small {
-  color: #7b8ca5;
-  font-size: 11px;
+.incident-graph-links {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.incident-graph-links li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.incident-graph-links li > span {
+  display: grid;
+  min-width: 0;
+}
+.incident-graph-links strong {
+  overflow: hidden;
+  color: #252525;
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.incident-graph-links small {
+  color: #85847f;
+  font-size: 10px;
 }
 .incident-graph-routes li,
 .incident-graph-statuses span {
@@ -1267,7 +1447,7 @@ td {
   color: #1d365e;
   font-weight: 600;
 }
-.incident-graph h4 {
+.incident-basis h4 {
   margin: 18px 0 8px;
   color: #344661;
   font-size: 12px;

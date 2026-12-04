@@ -1,0 +1,67 @@
+{
+  "_comment": "Incident 그래프 역할 샘플(#427). 손으로 만든 값이고 IP·도메인은 문서용이다. Ticket 2개, Alert 3개. 203.0.113.50은 한 Alert에서 src, 다른 Alert에서 dst이고, host web-1은 역할이 없고, example.org는 actor와 target을 함께 갖는다.",
+  "tickets": [
+    {
+      "id": "tkt_01a19f93-1266-7000-8000-000000000501",
+      "title": "역할 Ticket 1",
+      "decision": "malicious",
+      "severity": 4,
+      "created_at": 1793678060000,
+      "evidence_count": 1,
+      "alert_ids": ["alt_01a19f93-1266-7000-8000-000000000401"],
+      "entities": [
+        { "type": "ip", "value": "203.0.113.50", "role": "src" },
+        { "type": "ip", "value": "198.51.100.60", "role": "dst" },
+        { "type": "host", "value": "web-1", "role": null }
+      ]
+    },
+    {
+      "id": "tkt_01a19f93-1266-7000-8000-000000000502",
+      "title": "역할 Ticket 2",
+      "decision": null,
+      "severity": 3,
+      "created_at": 1793678120000,
+      "evidence_count": 0,
+      "alert_ids": [
+        "alt_01a19f93-1266-7000-8000-000000000402",
+        "alt_01a19f93-1266-7000-8000-000000000403"
+      ],
+      "entities": [
+        { "type": "ip", "value": "198.51.100.70", "role": "src" },
+        { "type": "ip", "value": "203.0.113.50", "role": "dst" },
+        { "type": "user", "value": "alice", "role": "target" },
+        { "type": "domain", "value": "example.org", "role": "target" },
+        { "type": "domain", "value": "example.org", "role": "actor" }
+      ]
+    }
+  ],
+  "alerts": [
+    {
+      "id": "alt_01a19f93-1266-7000-8000-000000000401",
+      "time": 1793678060000,
+      "entities": [
+        { "type": "ip", "value": "203.0.113.50", "role": "src" },
+        { "type": "ip", "value": "198.51.100.60", "role": "dst" },
+        { "type": "host", "value": "web-1", "role": null }
+      ]
+    },
+    {
+      "id": "alt_01a19f93-1266-7000-8000-000000000402",
+      "time": 1793678120000,
+      "entities": [
+        { "type": "ip", "value": "198.51.100.70", "role": "src" },
+        { "type": "ip", "value": "203.0.113.50", "role": "dst" },
+        { "type": "user", "value": "alice", "role": "target" }
+      ]
+    },
+    {
+      "id": "alt_01a19f93-1266-7000-8000-000000000403",
+      "time": 1793678180000,
+      "entities": [
+        { "type": "domain", "value": "example.org", "role": "actor" },
+        { "type": "domain", "value": "example.org", "role": "target" }
+      ]
+    }
+  ],
+  "entity_criticality": []
+}
