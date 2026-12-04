@@ -1,6 +1,6 @@
 ---
 issue: 417
-date: 2026-12-03
+date: 2026-12-04
 owner: Interludeal
 plan: 417-l3-intel-news-filter.md
 supersedes: [221-threat-intel.md]   # RSS 파싱·저장 규칙과 수집 출력 줄만 바뀌었다. 나머지는 그대로다
@@ -30,9 +30,11 @@ supersedes: [221-threat-intel.md]   # RSS 파싱·저장 규칙과 수집 출력
 - **피드가 분류 이름이나 형식을 바꾸면** 보안뉴스는 종료 코드 0인 채 `걸러냄`이 `가져옴`과 같아지고 저장이 0건이 된다. 건수로 알아챈다. 가운뎃점은 U+00B7이고 닮은 글자는 맞지 않는다.
 - **이미 저장된 행은 남는다.** 다시 받아 필터에 걸려도 지우거나 갱신하지 않는다. 카테고리는 저장하지 않으므로 기존 보안뉴스 행은 카테고리로 거를 수 없고, 정리 작업이 다시 쓸 수 있는 것은 `title_excluded()`다. 가설 생성 입력은 최근 `news_window_days`일만 보므로 기존 행은 시간이 지나면 입력에서 빠진다. 뉴스 API에는 계속 보인다.
 - **Windows(cp949)에서 `uv run pytest`가 수집 오류 5건으로 멈추는 것은 이 브랜치와 무관한 기존 문제다**(`tests/fixtures/api/ui_seed.json`을 인코딩 지정 없이 읽는 테스트들). `PYTHONUTF8=1`로 피한다.
+- **열린 PR #419와 `docs/decisions.md`가 겹친다**(2026-12-04 확인). 둘 다 "기록" 맨 위에 줄을 더해 병합 충돌이 난다. 나중에 머지하는 쪽이 양쪽 줄을 모두 남긴다. `config/default.toml`은 둘 다 고치지만 자동으로 합쳐진다.
 
 ## 확인 방법
 
+- 마무리 검사(2026-12-04): `uv run ruff format .`(바뀐 파일 없음), `uv run ruff check .`, `PYTHONUTF8=1 uv run pytest`(3073건 통과, 921건 제외), `scripts/generate_contracts.py --check`, `uv lock --check` 모두 통과. `db` 테스트는 다시 돌리지 않았고 아래 결과를 쓴다. `llm`·`embedder` 마커는 돌리지 않았다
 - `uv run ruff format --check .`, `uv run ruff check .`: 통과(564개 파일)
 - `uv run pytest`(이 Windows PC)
   - 그대로: 수집 오류 5건(위 cp949)
@@ -74,5 +76,5 @@ supersedes: [221-threat-intel.md]   # RSS 파싱·저장 규칙과 수집 출력
 ### 사람이 확인
 
 - 위 실제 출처 실행 건수를 PR에 적는다.
-- `config/local.toml`에서 `sources`를 다시 적은 환경: 필터 키를 함께 적었는지, 다른 키가 없는지(있으면 시작 실패)
+- 쓰는 환경에서 순서대로: `config/local.toml`에서 `sources`를 덮어썼다면 필터 키를 함께 적고 다른 키는 지운다(있으면 시작 실패) → `uv run python -m soc.l3.intel` → `걸러냄` 건수 확인 → 새로 들어온 보안뉴스 행이 `사건·사고` 기사뿐인지 확인(카테고리는 저장하지 않으므로 원문에서 본다)
 - 담당 확인(Pandyo): `soc.l3.intel`·`[l3.intel]` 설정(#221), 가설 생성 입력과 로그 줄(#223), 뉴스 API에 보이는 기사(#239)
