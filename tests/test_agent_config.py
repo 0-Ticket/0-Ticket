@@ -54,8 +54,7 @@ def test_default_tools_config(default_config_dir: Path) -> None:
     # 키는 태스크 이름이다(#382, D-086). 단계 키는 두지 않는다 — 등록되지 않은 태스크는 기본 거부다.
     # query_siem은 근거를 발급하는 태스크에만 있고 l2_classify·l2_report에는 없다.
     local_intel = ["get_attack_technique", "search_attack_techniques", "get_cve"]
-    # AWS 상태 조회(#397)는 l2_investigate·l3_hypothesize·l3_verify에만 있다
-    aws_tools = ["get_ec2_instance", "get_security_group", "get_iam_principal"]
+    # AWS 스크립트 도구(#414, D-092)는 기본으로 어느 태스크에도 없다(배포에서 켠다)
     allowed = tools["allowed"]
     assert sorted(allowed) == sorted(TASK_NAMES)
     l1_tools = [*with_raw, "lookup_indicator", "search_similar_cases"]
@@ -76,7 +75,6 @@ def test_default_tools_config(default_config_dir: Path) -> None:
         "lookup_indicator",
         *local_intel,
         "search_similar_cases",
-        *aws_tools,
     ]
     assert allowed["l2_report"] == local_intel
     # 행위자 조회(#389)는 l3만이다. 단계 키 l3가 태스크 키 둘로 갈렸으므로 둘 다에 있다
@@ -89,7 +87,6 @@ def test_default_tools_config(default_config_dir: Path) -> None:
         *local_intel,
         "get_attack_actor",
         "search_confirmed_cases",  # Case 검색(#392)도 둘 다에 있다
-        *aws_tools,
     ]
     assert allowed["l3_hypothesize"] == l3_tools
     assert allowed["l3_verify"] == l3_tools
