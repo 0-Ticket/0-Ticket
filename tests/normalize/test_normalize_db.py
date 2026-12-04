@@ -34,7 +34,14 @@ pytestmark = pytest.mark.db
 
 _FIXTURE = Path(__file__).parent.parent / "fixtures" / "normalize" / "raw.json"
 CASES = json.loads(_FIXTURE.read_text(encoding="utf-8"))
-FAILURES = [case["expect"]["error"] for case in CASES if "error" in case["expect"]]
+# 룰 결과가 검증에서 떨어지는 이벤트는 failed가 아니라 Base Event 폴백으로 저장한다(#423)
+RULE_FAILED = {
+    case["case"]
+    for case in CASES
+    if case["kind"] == "event" and case["expect"].get("error") == "schema_failed"
+}
+FAILED_CASES = {c["case"] for c in CASES if "error" in c["expect"]} - RULE_FAILED
+FAILURES = [case["expect"]["error"] for case in CASES if case["case"] in FAILED_CASES]
 OCSF_CLASSES = Path(validate_ocsf.__code__.co_filename).parent / "ocsf" / "classes"
 # events에 저장할 수 있는 클래스: 고정한 정의에서 알럿 전용 2004를 뺀 것(#422)
 EVENT_CLASSES = sorted(int(p.stem) for p in OCSF_CLASSES.glob("*.json") if p.stem != "2004")
@@ -126,7 +133,7 @@ def owner() -> str:
 def test_run_saves_valid_results_and_records_each_failure(conn: psycopg.Connection) -> None:
     ids = add_raw_records(conn, CASES)
     add_assets(conn)
-    expected_ok = [case for case in CASES if "error" not in case["expect"]]
+    expected_ok = [case for case in CASES if case["case"] not in FAILED_CASES]
 
     result = run(SETTINGS, conn, owner())
 
@@ -138,10 +145,14 @@ def test_run_saves_valid_results_and_records_each_failure(conn: psycopg.Connecti
     assert result.failures == {code: FAILURES.count(code) for code in set(FAILURES)}
     assert exit_code(result) == 1
     assert count(conn, "alerts") == sum(c["expect"].get("kind") == "alert" for c in expected_ok)
-    assert count(conn, "events") == sum(c["expect"].get("kind") == "event" for c in expected_ok)
+    assert count(conn, "events") == sum(c["kind"] == "event" for c in expected_ok)
+    assert conn.execute(
+        "SELECT count(*) FROM normalize_status WHERE error_code = 'class_validation_failed'"
+    ).fetchone() == (len(RULE_FAILED),)
     status = dict(conn.execute("SELECT raw_id, status FROM normalize_status").fetchall())
     for case in CASES:
-        assert status[ids[case["case"]]] == ("failed" if "error" in case["expect"] else "succeeded")
+        expected = "failed" if case["case"] in FAILED_CASES else "succeeded"
+        assert status[ids[case["case"]]] == expected
     codes = conn.execute(
         "SELECT error_code FROM normalize_status WHERE status = 'failed' ORDER BY error_code"
     ).fetchall()

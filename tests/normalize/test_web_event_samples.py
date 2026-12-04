@@ -142,15 +142,16 @@ def test_modsecurity_uses_collection_time_when_activity_time_is_absent(modsecuri
 
 
 @pytest.mark.parametrize("invalid_time", ["invalid", "", None])
-def test_modsecurity_rejects_present_but_invalid_activity_time(
+def test_modsecurity_invalid_activity_time_falls_back_to_a_marked_base_event(
     modsecurity: RawRow, invalid_time: str | None
 ) -> None:
     modsecurity.original["_source"]["transaction"]["time_stamp"] = invalid_time
 
-    with pytest.raises(NormalizeError) as raised:
-        normalize(modsecurity)
+    result = normalize(modsecurity)
 
-    assert raised.value.code == "validation_failed"
+    assert result.row["ocsf_class"] == 0
+    assert result.row["time"] == COLLECTION_TIME
+    assert result.error_code == "class_validation_failed"
 
 
 def test_modsecurity_rejects_missing_activity_and_collection_times(modsecurity: RawRow) -> None:
@@ -189,12 +190,13 @@ def test_event_without_matching_source_falls_back_to_index(
     nginx: RawRow, index: str, expected_class: int
 ) -> None:
     nginx.original["_index"] = index
-    nginx.original["_source"]["event"]["module"] = "synthetic-other"
+    nginx.original["_source"]["event"] = {"module": "nginx", "dataset": "synthetic.other"}
 
     row = normalize(nginx).row
 
     assert row["ocsf_class"] == expected_class
-    assert any(entity["type"] == "host" for entity in row["entities"]) == (expected_class == 0)
+    # 센서 값(host.name)은 Base Event에서도 엔티티가 아니다(D-059)
+    assert not any(entity["type"] == "host" for entity in row["entities"])
 
 
 def test_web_ecs_destination_ip_is_preserved(nginx: RawRow) -> None:

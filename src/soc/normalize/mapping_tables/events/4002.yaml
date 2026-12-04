@@ -60,25 +60,4 @@ entries:
     from: [http.response.body.bytes]
     transform: to_int
 
-entities:
-  # 기존 웹 이벤트의 IP 문자열 보존 규칙을 따른다(#302). type·role은 알럿과 같다.
-  - type: ip
-    role: src
-    from: [source.ip]
-  - type: ip
-    role: dst
-    from: [destination.ip]
-  - type: user
-    role: actor
-    from: [user.name]
-  - type: domain
-    role: dst
-    from: [url.domain]
-    transform: domain_or_ip
-  - type: domain
-    role: dst
-    from: [destination.domain]
-    transform: domain_or_ip
-  - type: url
-    role: dst
-    from: [url.original]
+# 엔티티는 알럿과 같은 common.yaml의 규칙을 쓰고 소스 표가 더한다(D-059, D-062, #423)

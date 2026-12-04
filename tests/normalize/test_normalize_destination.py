@@ -13,6 +13,7 @@ from soc.ids import new_id
 from soc.normalize.errors import NormalizeError
 from soc.normalize.mapping import RawRow, normalize
 from soc.normalize.ocsf_schema import validate_ocsf
+from soc.normalize.transforms import is_ip
 
 CASES = json.loads(
     (Path(__file__).parent.parent / "fixtures/normalize/destination.json").read_text()
@@ -38,7 +39,9 @@ def convert(case: dict[str, Any]) -> dict[str, Any]:
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case["case"])
 def test_destination_is_preserved(case: dict[str, Any]) -> None:
     row = convert(case)
-    assert {"type": "ip", "value": case["destination"], "role": "dst"} in row["entities"]
+    entity = {"type": "ip", "value": case["destination"], "role": "dst"}
+    # IP가 아닌 값은 엔티티가 아니다(D-059). OCSF 본문에는 원문 글자 그대로 남는다
+    assert (entity in row["entities"]) == is_ip(case["destination"])
     src = case["original"]["_source"].get("source.ip")
     assert [e for e in row["entities"] if e["role"] == "src"] == (
         [{"type": "ip", "value": src, "role": "src"}] if src else []

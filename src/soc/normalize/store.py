@@ -47,7 +47,7 @@ _ADD_STATUS_ROWS = """
 INSERT INTO normalize_status (raw_id)
 SELECT r.id FROM raw_records r
 WHERE NOT EXISTS (SELECT 1 FROM normalize_status s WHERE s.raw_id = r.id)
-ORDER BY r.id
+ORDER BY (r.kind <> 'alert'), r.id
 LIMIT %s
 ON CONFLICT (raw_id) DO NOTHING
 """
@@ -56,11 +56,11 @@ _LEASE = """
 UPDATE normalize_status
 SET lease_owner = %s, lease_expires_at = now() + make_interval(secs => %s), last_attempt_at = now()
 WHERE raw_id IN (
-    SELECT raw_id FROM normalize_status
-    WHERE status = %s AND (lease_expires_at IS NULL OR lease_expires_at < now())
-    ORDER BY last_attempt_at NULLS FIRST, raw_id
+    SELECT s.raw_id FROM normalize_status s JOIN raw_records r ON r.id = s.raw_id
+    WHERE s.status = %s AND (s.lease_expires_at IS NULL OR s.lease_expires_at < now())
+    ORDER BY (r.kind <> 'alert'), s.last_attempt_at NULLS FIRST, s.raw_id
     LIMIT %s
-    FOR UPDATE SKIP LOCKED
+    FOR UPDATE OF s SKIP LOCKED
 )
 RETURNING raw_id
 """
@@ -92,6 +92,7 @@ def claim_pending_batch(
 ) -> list[RawRow]:
     """미처리 원본을 최대 batch_size건 임대해 읽어 온다.
 
+    알럿을 먼저 잡는다(#423). 이벤트가 밀려도 알럿 정규화와 L1이 늦어지지 않게 한다.
     아직 상태 행이 없는 원본에 행을 만든 뒤, pending 상태이고 임대가 없거나 만료된 행을 잡는다.
     다른 작업자가 잠근 행은 건너뛴다.
 

@@ -22,7 +22,7 @@ from soc.normalize.config import Settings
 from soc.normalize.errors import NormalizeError
 from soc.normalize.event_tables import load_event_summaries
 from soc.normalize.mapping import RawRow, normalize
-from soc.normalize.run import _checked_row, _failure_code
+from soc.normalize.run import _checked_row, _failure_code, checked_result
 from soc.normalize.store import _db_value
 from soc.normalize.tables import load_tables
 
@@ -40,10 +40,12 @@ ORDER BY a.time, a.id
 LIMIT %s
 """
 
-# 이벤트는 품질이 비어 있는 행도 갱신 대상이라 정규화된 행 전부가 대상이다. since·limit만 건다
+# 이벤트는 품질이 비어 있는 행도 갱신 대상이라 정규화된 행 전부가 대상이다. since·limit만 건다.
+# 근거 발급(source = issued)은 이미 인용한 근거라 내용을 바꾸지 않는다(#423)
 _EVENT_CANDIDATES = """
 SELECT s.raw_id FROM normalize_status s JOIN events e ON e.id = s.result_id
 WHERE s.result_kind = 'event' AND s.status = 'succeeded'
+  AND s.source IS DISTINCT FROM 'issued'
   AND (%s::timestamptz IS NULL OR e.time >= %s)
 ORDER BY e.time, e.id
 LIMIT %s
@@ -233,14 +235,16 @@ def _one_event(
         return  # 읽은 뒤 다른 곳에서 바뀌었다. 다음 실행이 다시 본다
     (event_id, *old_event, old_outcome, old_source, old_missing, old_code) = current
     old = dict(zip(_EVENT_COLUMNS, old_event, strict=True))
-    mapped = normalize(raw)
+    # 새 정규화와 같은 폴백을 거친 결과를 비교한다(D-073)
+    mapped, row = checked_result(
+        settings, conn, raw, normalize(raw), (old["entities"], old["assets"])
+    )
     new_source = mapped.source or "unknown"
     base_downgrade = mapped.outcome == "fallback" and old["ocsf_class"] != 0
     lower = old_outcome is not None and _RANK[mapped.outcome or "ok"] < _RANK[old_outcome]
     if base_downgrade or lower:
         _count_skip(result, new_source, "worse")
         return
-    row = _checked_row(settings, conn, mapped, (old["entities"], old["assets"]))
     changed_event = {
         column: row[column]
         for column in _EVENT_COLUMNS

@@ -434,17 +434,15 @@ def test_event_reprocess_reclassifies_filebeat_base_event(
     conn: psycopg.Connection, source: str
 ) -> None:
     original = json.loads((ROOT / "events" / f"{source}.json").read_text(encoding="utf-8"))
-    legacy_source = {
-        **original["_source"],
-        "event": {"dataset": original["_source"]["event"]["dataset"]},
-    }
+    # 판별에 쓰는 event.module·event.dataset이 없던 때의 Base Event를 만든다
+    legacy_source = {key: value for key, value in original["_source"].items() if key != "event"}
     legacy_original = {**original, "_source": legacy_source}
     add_raw(conn, [{"case": source, "original": legacy_original}], kind="event")
     run(SETTINGS, conn, "seed")
     raw_id = raw_id_of(source)
     before = event_row(conn, raw_id)
     assert before[3] == before[7]["class_uid"] == 0
-    assert any(entity["type"] == "host" for entity in before[5])
+    assert all(entity["type"] != "host" for entity in before[5])
     assert status_row(conn, raw_id)[3:7] == (
         "fallback",
         "unknown",

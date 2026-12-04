@@ -82,14 +82,22 @@ def test_modsecurity_without_request_time_uses_at_timestamp_as_partial() -> None
 
 
 @pytest.mark.parametrize("invalid", ["invalid", "", None])
-def test_modsecurity_unreadable_request_time_fails(invalid: str | None) -> None:
+def test_modsecurity_unreadable_request_time_is_a_base_event_fallback(
+    invalid: str | None,
+) -> None:
+    """읽지 못한 요청 시각을 표시 없이 바꾸지 않는다. 사유 코드가 남은 Base Event다(#423)."""
     raw = sample("modsecurity")
     raw.original["_source"]["transaction"]["time_stamp"] = invalid
 
-    with pytest.raises(NormalizeError) as raised:
-        normalize(raw)
+    result = normalize(raw)
 
-    assert raised.value.code == "validation_failed"
+    assert result.row["ocsf"]["class_uid"] == 0
+    assert result.row["ocsf"]["time"] == 1795103401000  # @timestamp 2026-11-19T15:50:01Z
+    assert (result.outcome, result.source, result.error_code) == (
+        "fallback",
+        "modsecurity",
+        "class_validation_failed",
+    )
 
 
 def test_modsecurity_without_any_time_fails() -> None:
@@ -141,7 +149,7 @@ def test_a_required_value_that_a_table_cannot_get_makes_the_event_partial(
 
 def test_event_reason_codes_are_listed_separately() -> None:
     assert EVENT_PARTIAL_REASONS == (FALLBACK_TIME_CODE,)
-    assert EVENT_FALLBACK_REASONS == ("unsupported_event_mapping",)
+    assert EVENT_FALLBACK_REASONS == ("unsupported_event_mapping", "class_validation_failed")
 
 
 def test_event_source_table_names_must_be_safe_identifiers(tmp_path: Path) -> None:

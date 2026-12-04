@@ -36,6 +36,11 @@ REQUEST_TIME_CODE = "missing_request_time_used_at_timestamp"
 
 _WEB_INDEX = re.compile(r"^(?:\.ds-)?logs-(?:nginx|apache)\.access-")
 _CLOUD_INDEX = re.compile(r"^(?:\.ds-)?logs-(?:aws\.cloudtrail|azure\.activitylogs|gcp\.audit)-")
+# filebeat-*처럼 인덱스 이름에 소스가 없으면 같은 이름의 event.dataset으로 고른다(#423)
+_CLOUD_DATASETS = ("aws.cloudtrail", "azure.activitylogs", "gcp.audit")
+# 이벤트 폴백 사유: 클래스를 정하지 못함, 정한 클래스의 룰이 실패함
+UNSUPPORTED_EVENT_CODE = "unsupported_event_mapping"
+RULE_FAILED_CODE = "class_validation_failed"
 
 API_ACTIVITY_PREFIXES = (
     ("Create", 1),
@@ -51,14 +56,6 @@ API_ACTIVITY_PREFIXES = (
     ("Modify", 3),
     ("Delete", 4),
     ("Remove", 4),
-)
-ENTITY_FIELDS = (
-    ("source.ip", "ip", "src"),
-    ("destination.ip", "ip", "dst"),
-    ("host.name", "host", None),
-    ("user.name", "user", "actor"),
-    ("url.domain", "domain", None),
-    ("url.original", "url", None),
 )
 _ABSENT = object()
 UNKNOWN_ID = 0
@@ -113,7 +110,8 @@ class Result:
             EVENT_PARTIAL_REASONS, EVENT_FALLBACK_REASONS).
         missing_fields: 얻지 못한 OCSF 경로 목록.
         source: 소스 이름. Alert는 suricata·modsecurity·guardduty·unknown. Event는 일치한 소스 표
-            이름, 인덱스 규칙이면 class_4002·class_6003, 지원 매핑이 없으면 unknown.
+            이름, 인덱스나 event.dataset으로 골랐으면 class_4002·class_6003, 지원 매핑이 없으면
+            unknown. 룰이 실패해 Base Event가 된 것도 실패한 룰의 이름을 남긴다.
     """
 
     kind: str
@@ -134,36 +132,64 @@ class _Fallback(Exception):
 
 
 def normalize(raw: RawRow) -> Result:
-    """원본 종류와 이벤트 소스 표를 보고 변환을 고른다. 소스가 없으면 인덱스를 본다.
+    """원본 종류와 이벤트 소스 표를 보고 변환을 고른다.
+
+    이벤트의 클래스는 소스 표의 detect, 인덱스 이름, 감사 로그의 event.dataset 순으로 정한다. 정하지
+    못하면 Base Event다. 정한 클래스의 룰이 변환 중에 실패해도 Base Event로 남긴다(#423).
 
     Args:
         raw: 정규화할 원본 한 행.
 
     Raises:
-        NormalizeError: 필수 값이 없거나 시각을 읽을 수 없다(validation_failed).
+        NormalizeError: 필수 값이 없거나 시각을 읽을 수 없다(validation_failed). 이벤트는 Base
+            Event도 만들 수 없을 때만 낸다.
     """
     if raw.kind == "alert":
         return _alert(raw)
     tables = load_event_tables()
     name = matching_source(tables.sources, raw.original)
-    if name is not None:
-        class_uid = tables.source_classes[name]
-    else:
-        index = raw.original.get("_index")
-        index = index if isinstance(index, str) else ""
-        if _WEB_INDEX.match(index):
-            class_uid = 4002
-        elif _CLOUD_INDEX.match(index):
-            class_uid = 6003
-        else:
-            class_uid = 0
-    if class_uid == 4002:
-        return _web_event(
-            raw, tables.classes[class_uid], tables.sources.get(name) if name else None, name
-        )
-    if class_uid == 6003:
-        return _cloud_event(raw, name)
-    return _base_event(raw)
+    class_uid = tables.source_classes[name] if name else _class_without_source_table(raw.original)
+    if class_uid == 0:
+        return _base_event(raw)
+    source_name = name or f"class_{class_uid}"
+    try:
+        if class_uid == 4002:
+            specific = tables.sources.get(name) if name else None
+            return _web_event(raw, tables.classes[class_uid], specific, source_name)
+        return _cloud_event(raw, source_name)
+    except NormalizeError:
+        return fallback_event(raw, source_name)
+
+
+def _class_without_source_table(hit: dict[str, Any]) -> int:
+    """소스 표가 맞지 않는 이벤트의 클래스. 인덱스 이름, 감사 로그의 event.dataset 순이고 없으면 0.
+
+    Args:
+        hit: raw.original.
+    """
+    index = hit.get("_index")
+    index = index if isinstance(index, str) else ""
+    if _WEB_INDEX.match(index):
+        return 4002
+    if _CLOUD_INDEX.match(index):
+        return 6003
+    source = hit.get("_source")
+    if isinstance(source, dict) and _text(source, "event.dataset") in _CLOUD_DATASETS:
+        return 6003
+    return 0
+
+
+def fallback_event(raw: RawRow, source_name: str) -> Result:
+    """정한 클래스의 룰이 실패한 이벤트를 Base Event(0)로 남긴다. 시각은 @timestamp다(#423).
+
+    Args:
+        raw: kind가 event인 원본.
+        source_name: 실패한 룰의 이름(소스 표 이름 또는 class_N).
+
+    Raises:
+        NormalizeError: _source가 객체가 아니거나 @timestamp를 읽을 수 없다(validation_failed).
+    """
+    return _base_event(raw, source_name, RULE_FAILED_CODE)
 
 
 def _alert(raw: RawRow) -> Result:
@@ -613,7 +639,7 @@ def _optional_time_ms(source: dict[str, Any], path: str) -> int | None:
         return None
 
 
-def _web_event(raw: RawRow, common: Table, specific: Table | None, name: str | None) -> Result:
+def _web_event(raw: RawRow, common: Table, specific: Table | None, source_name: str) -> Result:
     """HTTP 클래스 표에 소스 표의 값을 더해 4002 이벤트를 만든다.
 
     소스 표가 시각 항목을 가졌는데 그 필드가 아예 없어 클래스 표의 시각을 쓰면 partial이다.
@@ -621,7 +647,7 @@ def _web_event(raw: RawRow, common: Table, specific: Table | None, name: str | N
     source = _source(raw)
     applied = apply_table(common, raw.original)
     values, missing = applied.values, applied.missing
-    found = apply_entities(common, raw.original)
+    found = apply_entities(load_tables()[COMMON], raw.original)
     time_fallback = False
     if specific is not None:
         overlay = apply_table(specific, raw.original)
@@ -664,18 +690,18 @@ def _web_event(raw: RawRow, common: Table, specific: Table | None, name: str | N
         _nested(values),
         time_ms=time_ms,
         entities=found.entities,
-        source_name=name or "class_4002",
+        source_name=source_name,
         missing=gaps,
         error_code=REQUEST_TIME_CODE if time_fallback else None,
     )
 
 
-def _cloud_event(raw: RawRow, name: str | None) -> Result:
+def _cloud_event(raw: RawRow, source_name: str) -> Result:
     """클라우드 감사 로그 이벤트를 API Activity(6003)로 바꾼다.
 
     Args:
-        raw: CloudTrail, Azure 활동 로그, GCP 감사 로그 인덱스의 이벤트 원본.
-        name: 일치한 소스 표 이름. 인덱스 규칙으로 골랐으면 None.
+        raw: CloudTrail, Azure 활동 로그, GCP 감사 로그의 이벤트 원본.
+        source_name: 결과 품질의 소스 이름.
     """
     source = _source(raw)
     operation = _text(source, "event.action")
@@ -701,14 +727,18 @@ def _cloud_event(raw: RawRow, name: str | None) -> Result:
         )
     if activity_id == OTHER_ID:
         extra["activity_name"] = operation
-    return _event(raw, source, 6003, 6, activity_id, extra, source_name=name or "class_6003")
+    return _event(raw, source, 6003, 6, activity_id, extra, source_name=source_name)
 
 
-def _base_event(raw: RawRow) -> Result:
-    """지원 클래스가 없는 이벤트를 Base Event(0)로 바꾼다.
+def _base_event(
+    raw: RawRow, source_name: str = "unknown", error_code: str = UNSUPPORTED_EVENT_CODE
+) -> Result:
+    """이벤트를 Base Event(0) 폴백으로 바꾼다.
 
     Args:
-        raw: 웹·클라우드 인덱스가 아닌 이벤트 원본.
+        raw: 이벤트 원본.
+        source_name: 결과 품질의 소스 이름.
+        error_code: 폴백 사유.
     """
     source = _source(raw)
     extra: dict[str, Any] = {"unmapped": {"destination": {"ip": _text(source, "destination.ip")}}}
@@ -723,8 +753,8 @@ def _base_event(raw: RawRow) -> Result:
         0,
         activity_id,
         extra,
-        source_name="unknown",
-        error_code="unsupported_event_mapping",
+        source_name=source_name,
+        error_code=error_code,
         fallback=True,
     )
 
@@ -756,18 +786,19 @@ def _event(
         source_name: 결과 품질의 소스 이름(소스 표 이름, class_N, unknown).
         missing: 품질 판정에 필요한데 얻지 못한 OCSF 경로.
         error_code: partial·fallback의 사유 코드.
-        fallback: 지원 매핑이 없어 Base Event로 만들었는지.
+        fallback: Base Event 폴백인지.
     """
     if time_ms is None:
         time_ms = _time_ms(source, "@timestamp")
     if entities is None:
-        entities = _entities(source)
+        entities = apply_entities(load_tables()[COMMON], raw.original).entities
     ocsf = _ocsf(class_uid, category_uid, activity_id, time_ms, 1, extra)
     # 요약: 1순위 클래스별 정의(mapping_tables/events), 2순위 event.dataset, 3순위 "event"
     ocsf["message"] = (
         summary_text(class_uid, ocsf) or _text(source, "event.dataset") or EMPTY_SUMMARY
     )
-    row = event_row(new_id("evt"), raw.id, ocsf, entities)
+    # D-059: 정규화 결과의 민감 헤더는 가린다. 컬럼은 가린 ocsf에서 파생한다
+    row = event_row(new_id("evt"), raw.id, mask_headers(ocsf), entities)
     outcome = "fallback" if fallback else "partial" if missing else "ok"
     return Result("event", row, outcome, error_code, tuple(missing or ()), source_name)
 
@@ -805,20 +836,6 @@ def _ocsf(
             "product": {"name": "Elasticsearch", "vendor_name": "Elastic"},
         },
     }
-
-
-def _entities(source: dict[str, Any]) -> list[dict[str, Any]]:
-    """원본에서 읽을 수 있는 Entity 목록을 만든다.
-
-    Args:
-        source: raw.original["_source"].
-    """
-    entities = []
-    for path, entity_type, role in ENTITY_FIELDS:
-        value = _text(source, path)
-        if value is not None:
-            entities.append({"type": entity_type, "value": value, "role": role})
-    return entities
 
 
 def _source(raw: RawRow) -> dict[str, Any]:

@@ -15,7 +15,7 @@ from soc.contracts import ContractError, validate_contract
 from soc.contracts.alert import contract_data
 from soc.normalize.config import Settings
 from soc.normalize.errors import NormalizeError
-from soc.normalize.mapping import RawRow, Result, fallback_alert, normalize
+from soc.normalize.mapping import RawRow, Result, fallback_alert, fallback_event, normalize
 from soc.normalize.ocsf_schema import validate_ocsf
 from soc.normalize.store import claim_failed_batch, claim_pending_batch, save_failure, save_success
 from soc.normalize.tables import load_tables
@@ -119,20 +119,42 @@ def _normalize_and_save(
     Returns:
         저장했으면 True, 임대를 잃어 저장하지 않았으면 False.
     """
-    mapped = normalize(raw)
+    mapped, row = checked_result(settings, conn, raw, normalize(raw))
+    return save_success(conn, owner, raw.id, mapped.kind, row, mapped)
+
+
+def checked_result(
+    settings: Settings,
+    conn: psycopg.Connection,
+    raw: RawRow,
+    mapped: Result,
+    previous: tuple[list[Any], list[Any]] | None = None,
+) -> tuple[Result, dict[str, Any]]:
+    """저장할 결과와 행. 우리 매핑 결과가 검증에서 떨어지면 종류에 맞는 폴백으로 바꾼다.
+
+    재시도해도 같으므로 Alert는 폴백 Alert로(#326), 이벤트는 Base Event로(#423) 남긴다. 이벤트는
+    Alert가 되지 않는다. 일시 오류와 이미 폴백인 결과의 실패는 그대로 올린다.
+
+    Args:
+        settings: 정규화 설정.
+        conn: DB 연결.
+        raw: 처리할 원본.
+        mapped: normalize(raw)의 결과.
+        previous: 이미 저장된 (entities, assets). _checked_row와 같다.
+    """
     try:
-        row = _checked_row(settings, conn, mapped)
+        return mapped, _checked_row(settings, conn, mapped, previous)
     except (NormalizeError, ContractError) as error:
-        # 우리 매핑 결과가 검증에서 떨어지면 재시도해도 같으므로 Alert는 폴백으로 남긴다(#326)
-        if (
-            mapped.kind != "alert"
-            or mapped.outcome == "fallback"
-            or _failure_code(error) not in ("schema_failed", "validation_failed")
+        if mapped.outcome == "fallback" or _failure_code(error) not in (
+            "schema_failed",
+            "validation_failed",
         ):
             raise
+    if mapped.kind == "alert":
         mapped = fallback_alert(raw, "validation_failed")
-        row = _checked_row(settings, conn, mapped)
-    return save_success(conn, owner, raw.id, mapped.kind, row, mapped)
+    else:
+        mapped = fallback_event(raw, mapped.source)
+    return mapped, _checked_row(settings, conn, mapped, previous)
 
 
 def _checked_row(

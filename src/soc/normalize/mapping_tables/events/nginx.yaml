@@ -1,7 +1,8 @@
-# nginx 접근 로그는 클래스 공통 ECS 매핑을 그대로 쓴다.
+# nginx 접근 로그는 클래스 공통 ECS 매핑을 그대로 쓴다. module로 고르면 에러 로그(nginx.error)도
+# 걸려 dataset으로 고른다(#423)
 class_uid: 4002
 detect:
-  - field: [event.module]
-    equals: nginx
+  - field: [event.dataset]
+    equals: nginx.access
 entries: []
 entities: []

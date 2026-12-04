@@ -159,7 +159,7 @@ def test_contract_requires_the_top_level_keys_and_details_keys() -> None:
 
 
 def test_contract_rejects_a_class_that_is_not_stored() -> None:
-    event = {**assemble_event(ROWS[0][1]), "class_uid": 1007}
+    event = {**assemble_event(ROWS[0][1]), "class_uid": 1999}
     with pytest.raises(ContractError):
         validate_contract("event", event)
 
