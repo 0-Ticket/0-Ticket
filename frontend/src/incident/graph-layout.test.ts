@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { MIN_FIT, fit, layout, tiers, type Point } from "./graph-layout";
+import { MIN_FIT, curve, fit, layout, tiers, type Point } from "./graph-layout";
 
 const nodes = ["a", "b", "c", "d"].map((key) => ({ key }));
 const edges = [
@@ -123,4 +123,50 @@ test("a new node whose place is taken by a pinned node moves along to a free one
   expect(Math.hypot(moved.x - blocked.x, moved.y - blocked.y)).toBeGreaterThan(
     60,
   );
+});
+
+test("fit keeps every node and its labels between the guide line at the top and the legend at the bottom", () => {
+  const band = { top: 60, bottom: 140 };
+  // a graph pushed off to one side, like the force layout can leave it
+  const points = [
+    { x: 100, y: -300 },
+    { x: 300, y: -40 },
+    { x: 200, y: 10 },
+  ];
+  const v = fit(points, 1172, 680, band);
+  const screenY = (y: number) => 680 / 2 + v.y + y * v.k;
+  // the diamond or circle above a point, the two text lines below it
+  expect(screenY(-300 - 50)).toBeGreaterThanOrEqual(band.top - 0.5);
+  expect(screenY(10 + 70)).toBeLessThanOrEqual(680 - band.bottom + 0.5);
+  // too tall for the band: the top of the graph goes just under the guide line
+  const tall = fit(
+    [
+      { x: 0, y: 0 },
+      { x: 0, y: 3000 },
+    ],
+    1172,
+    680,
+    band,
+  );
+  expect(680 / 2 + tall.y + (0 - 50) * tall.k).toBeCloseTo(band.top, 5);
+});
+
+const control = (d: string) => {
+  const [, , , cx, cy] = d.split(/[MQ ]+/).map(Number);
+  return { x: cx, y: cy };
+};
+
+test("a line between far nodes of one row dips under their labels; near or cross-row lines only bow a little", () => {
+  const far = curve({ x: 0, y: 360 }, { x: 510, y: 360 }, true);
+  // a quadratic curve reaches half way to its control point: far below the two text lines (about 62px)
+  expect((control(far.d).y - 360) / 2).toBeGreaterThan(62);
+  const back = curve({ x: 510, y: 360 }, { x: 0, y: 360 }, true);
+  expect(control(back.d).y).toBeGreaterThan(360 + 124);
+  const near = curve({ x: 0, y: 360 }, { x: 170, y: 360 }, true);
+  expect(Math.abs(control(near.d).y - 360)).toBeLessThan(62);
+  const down = curve({ x: 0, y: 0 }, { x: 0, y: 180 }, false);
+  expect(Math.abs(control(down.d).x)).toBeLessThan(40);
+  // an arrow stops short of the circle it points at
+  const end = far.d.split(" ").slice(-2).map(Number);
+  expect(510 - end[0]).toBeGreaterThan(20);
 });

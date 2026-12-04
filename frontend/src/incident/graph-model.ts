@@ -53,6 +53,9 @@ export const ROLE_NAME: [string, string][] = [
   ["target", "대상"],
 ];
 export const typeName = (type: string) => TYPE_NAME.get(type) ?? type;
+// An id with its middle cut out, like the design's "inc_01a1b2c3…0001".
+export const shortId = (id: string) =>
+  id.length > 17 ? `${id.slice(0, 12)}…${id.slice(-4)}` : id;
 
 type Entity = { type: string; value: string; role?: string | null };
 type Roles = Map<string, Set<string>>;
@@ -147,7 +150,7 @@ function ticketGraph(detail: IncidentDetail, o: GraphOptions): Graph {
     kind: "incident",
     id: detail.incident.id,
     label: detail.incident.title || detail.incident.id,
-    sub: detail.incident.id,
+    sub: shortId(detail.incident.id),
   };
   const nodes = new Map<string, GNode>([[incident.key, incident]]);
   const edges = new Map<string, GEdge>();

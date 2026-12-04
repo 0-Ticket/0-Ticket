@@ -6,7 +6,7 @@ import sample from "../../tests/fixtures/frontend/incident_graph.json";
 import type { IncidentDetail } from "./api/generated/IncidentDetail";
 import { IncidentGraph } from "./incident-graph";
 import { ClassificationBasis } from "./incident/basis";
-import { useGraphMemory } from "./incident/graph-memory";
+import { useGraphMemory, type GraphMemory } from "./incident/graph-memory";
 import { graphDetail, rolesDetail } from "./incident/graph-sample";
 import type { GraphView } from "./incident/graph-model";
 
@@ -449,17 +449,25 @@ test("a zoom and a position the user chose stay when new nodes arrive", () => {
   expect(picture(container).view).not.toBe(before.view);
 });
 
-test("the ticket view labels only the incident-to-ticket lines with 'Incident 소속' and draws src to dst arrows", () => {
-  const { container } = render(<Harness />);
-  const labels = [...container.querySelectorAll(".incident-graph-lines text")];
-  expect(labels).toHaveLength(14);
-  expect(new Set(labels.map((l) => l.textContent))).toEqual(
+test("the ticket view labels the incident-to-ticket lines with 'Incident 소속', and only while there are 7 tickets or fewer", () => {
+  const { container, unmount } = render(<Harness detail={rolesDetail()} />);
+  const labels = () => [
+    ...container.querySelectorAll(".incident-graph-lines text"),
+  ];
+  expect(labels()).toHaveLength(2);
+  expect(new Set(labels().map((l) => l.textContent))).toEqual(
     new Set(["Incident 소속"]),
   );
   expect(
     container.querySelectorAll("path[data-arrow='true']").length,
   ).toBeGreaterThan(0);
   expect(screen.queryByText(/위험 경로|HTTP 요청|SQLi|POST 200/)).toBeNull();
+  unmount();
+  // the 104-entity sample has 14 tickets: the labels would pile up
+  const big = render(<Harness />);
+  expect(
+    big.container.querySelectorAll(".incident-graph-lines text"),
+  ).toHaveLength(0);
 });
 
 test("nodes are round icons with two text lines, the incident a diamond, coloured like the legend", () => {
@@ -590,4 +598,56 @@ test("a node the person dragged keeps its place when a ticket unfolds; the other
   expect(parseFloat(node("ip: 203.0.113.10").style.top)).toBeGreaterThan(
     entityTop,
   );
+});
+
+test("the entity view is fitted to its own nodes even when the new view arrives a render after the click", () => {
+  const detail = rolesDetail();
+  const fresh = render(<Harness detail={detail} initial="entity" />);
+  const want = picture(fresh.container).view;
+  fresh.unmount();
+  // the page keeps the view in the address, so the graph hears of it only on a later render
+  const still: GraphMemory = {
+    ticket: new Map(),
+    entity: new Map(),
+    dragged: { ticket: new Set(), entity: new Set() },
+  };
+  const props = { detail, onView: () => {}, memory: still, onMemory: () => {} };
+  const { container, rerender } = render(
+    <IncidentGraph {...props} view="ticket" />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Entity 보기" }));
+  rerender(<IncidentGraph {...props} view="entity" />);
+  expect(picture(container).view).toBe(want);
+});
+
+test("the incident label is wide and its id is cut in the middle, with the whole id kept as a tooltip", () => {
+  const detail = graphDetail();
+  render(<Harness detail={detail} />);
+  const incident = node("Incident 샘플 Incident");
+  expect(incident).toHaveClass("incident");
+  const id = within(incident).getByText("inc_01a19f93…0001");
+  expect(id).toHaveAttribute("title", detail.incident.id);
+});
+
+test("many lines are drawn quiet and the hovered or chosen node's own lines stand out, also over the D-081 fade", () => {
+  const small = render(<Harness detail={rolesDetail()} />);
+  expect(
+    small.container.querySelector(".incident-graph-lines"),
+  ).not.toHaveClass("dense");
+  small.unmount();
+  const { container } = render(<Harness />);
+  const svg = container.querySelector(".incident-graph-lines")!;
+  expect(svg).toHaveClass("dense");
+  expect(svg.querySelectorAll("path.near")).toHaveLength(0);
+  fireEvent.click(node("Ticket 샘플 Ticket 1"));
+  const near = [...svg.querySelectorAll("path.near")];
+  expect(near.length).toBeGreaterThan(0);
+  for (const line of near) expect(line).not.toHaveClass("faded");
+  expect(svg.querySelectorAll("path.faded").length).toBeGreaterThan(0);
+  // hovering another node moves the strong lines to it
+  fireEvent.mouseEnter(node("Ticket 샘플 Ticket 2"));
+  const hovered = svg.querySelectorAll("path.near").length;
+  expect(hovered).toBeGreaterThan(0);
+  fireEvent.mouseLeave(node("Ticket 샘플 Ticket 2"));
+  expect(svg.querySelectorAll("path.near")).toHaveLength(near.length);
 });

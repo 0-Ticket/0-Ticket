@@ -241,3 +241,9 @@ test("counts come from the whole response: tickets, alerts and distinct entities
     domain: 1,
   });
 });
+
+test("the incident's second line is its id with the middle cut out", () => {
+  const incident = buildGraph(detail, "ticket", none).nodes[0];
+  expect(incident.kind).toBe("incident");
+  expect(incident.sub).toBe("inc_01a19f93…0001");
+});

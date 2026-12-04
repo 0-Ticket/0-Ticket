@@ -93,23 +93,56 @@ export function tiers(
   return out;
 }
 
+export const R = 22; // node circle radius
+const DIP = 160; // how far below a far same-row line bends: the curve reaches half of it, under the two text lines
+
+// A line bowed a little to one side. A line between nodes of one row that are not neighbours dips under their labels
+// instead of running through the nodes between. An arrow stops at the edge of the circle it points at.
+export function curve(a: Point, b: Point, arrow: boolean) {
+  const sameRow = Math.abs(a.y - b.y) < 1 && Math.abs(a.x - b.x) > GAP_X * 1.5;
+  const c = sameRow
+    ? { x: (a.x + b.x) / 2, y: a.y + DIP }
+    : {
+        x: (a.x + b.x) / 2 - (b.y - a.y) * 0.15,
+        y: (a.y + b.y) / 2 + (b.x - a.x) * 0.15,
+      };
+  const t = Math.hypot(b.x - c.x, b.y - c.y) || 1;
+  const end = arrow
+    ? {
+        x: b.x - ((b.x - c.x) / t) * (R + 2),
+        y: b.y - ((b.y - c.y) / t) * (R + 2),
+      }
+    : b;
+  return {
+    d: `M${a.x} ${a.y} Q${c.x} ${c.y} ${end.x} ${end.y}`,
+    mid: { x: (a.x + 2 * c.x + b.x) / 4, y: (a.y + 2 * c.y + b.y) / 4 },
+  };
+}
+
 // The smallest scale "화면에 맞추기" goes to: below it the 10px labels are too small to read (#427).
 export const MIN_FIT = 0.8;
 
-// Where to put the view so that the placed nodes are on screen. A graph too big for the canvas at MIN_FIT is
-// shown from its top, centred across; the rest is reached by panning.
-export function fit(points: Point[], width: number, height: number) {
+// Where to put the view so that the placed nodes are on screen, between `band.top` (the guide line) and
+// `band.bottom` (the zoom buttons and legend). A graph too big for that at MIN_FIT is shown from its top, centred
+// across; the rest is reached by panning.
+export function fit(
+  points: Point[],
+  width: number,
+  height: number,
+  band = { top: 0, bottom: 0 },
+) {
   if (!points.length) return { x: 0, y: 0, k: 1 };
   const xs = points.map((p) => p.x);
   const ys = points.map((p) => p.y);
   // margins: half a label across, the diamond above, the two text lines below
   const [x0, x1] = [Math.min(...xs) - 100, Math.max(...xs) + 100];
   const [y0, y1] = [Math.min(...ys) - 50, Math.max(...ys) + 70];
-  const k = Math.max(
-    MIN_FIT,
-    Math.min(1, width / (x1 - x0), height / (y1 - y0)),
-  );
+  const room = height - band.top - band.bottom;
+  const k = Math.max(MIN_FIT, Math.min(1, width / (x1 - x0), room / (y1 - y0)));
+  // the world's origin is the canvas centre, so a screen y is height / 2 + y + point * k
   const y =
-    (y1 - y0) * k > height ? -height / 2 - y0 * k : (-(y0 + y1) / 2) * k;
+    (y1 - y0) * k > room
+      ? band.top - height / 2 - y0 * k
+      : band.top + room / 2 - height / 2 - ((y0 + y1) / 2) * k;
   return { x: (-(x0 + x1) / 2) * k, y, k };
 }

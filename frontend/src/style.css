@@ -1113,6 +1113,24 @@ td {
 .incident-graph-lines .dim.faded {
   opacity: 0.15;
 }
+/* Many lines: all quiet, the hovered or chosen node's own lines strong, even where D-081 fades the rest. */
+.incident-graph-lines.dense path {
+  opacity: 0.25;
+}
+.incident-graph-lines.dense path.faded {
+  opacity: 0.12;
+}
+.incident-graph-lines.dense path.near {
+  opacity: 1;
+  stroke: #52514e;
+  stroke-width: 2;
+}
+.incident-graph-lines.dense path.near[data-arrow="true"] {
+  stroke: #171717;
+}
+.incident-graph-lines.dense path.near.dim {
+  opacity: 0.15;
+}
 .incident-graph-node {
   position: absolute;
   z-index: 1;
@@ -1156,9 +1174,17 @@ td {
 .incident-graph-node.selected .glyph {
   border-color: #171717;
 }
+.incident-graph-node.incident {
+  width: 300px;
+}
+/* The canvas colour under the text, so lines passing behind a label do not cut through its letters. */
 .incident-graph-node strong,
 .incident-graph-node span {
   max-width: 100%;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #faf9f6;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1214,10 +1240,11 @@ td {
   font-size: 11px;
   line-height: 1.5;
 }
+/* 28px up, so the buttons and legend stay on a 1000px-high screen, where the canvas ends just past the bottom. */
 .incident-graph-controls {
   left: 16px;
   right: 280px;
-  bottom: 16px;
+  bottom: 28px;
   display: flex;
   align-items: flex-end;
   gap: 12px;
@@ -1283,7 +1310,7 @@ td {
 .incident-graph-inspector {
   top: 16px;
   right: 16px;
-  bottom: 16px;
+  max-height: calc(100% - 32px);
   display: flex;
   flex-direction: column;
   gap: 10px;

@@ -3,7 +3,14 @@ import type { PointerEvent } from "react";
 import type { IncidentDetail } from "./api/generated/IncidentDetail";
 import { LineIcon, type LineIconName } from "./components/line-icon";
 import { criticalityLabel } from "./criticality";
-import { fit, layout, tiers, type Point } from "./incident/graph-layout";
+import {
+  R,
+  curve,
+  fit,
+  layout,
+  tiers,
+  type Point,
+} from "./incident/graph-layout";
 import type { GraphMemory } from "./incident/graph-memory";
 import {
   ENTITY_CAP,
@@ -18,8 +25,14 @@ import {
   type GraphView,
 } from "./incident/graph-model";
 
-const NODE_W = 160; // the label width; the circle sits in its middle
-const R = 22; // circle radius
+// Half a node's label width; the circle sits in its middle. The incident's title is wider, as in the design.
+const half = (n: GNode) => (n.kind === "incident" ? 150 : 80);
+// "화면에 맞추기" keeps the nodes under the guide line and above the zoom buttons and legend.
+const BAND = { top: 60, bottom: 140 };
+// Above this many lines they are drawn quiet and only the hovered or chosen node's own lines are strong (#427).
+const DENSE_LINES = 40;
+// The "Incident 소속" labels pile up above this many tickets.
+const LABELLED_TICKETS = 7;
 const VIEW_W = 1172; // the design's canvas, used until the real one is measured
 const VIEW_H = 680;
 const MIN_K = 0.2;
@@ -66,25 +79,6 @@ type Drag = {
   vt: Vt;
   moved: boolean;
 };
-
-// A line bowed a little to one side. An arrow stops at the edge of the circle it points at, so its head shows.
-function curve(a: Point, b: Point, arrow: boolean) {
-  const c = {
-    x: (a.x + b.x) / 2 - (b.y - a.y) * 0.15,
-    y: (a.y + b.y) / 2 + (b.x - a.x) * 0.15,
-  };
-  const t = Math.hypot(b.x - c.x, b.y - c.y) || 1;
-  const end = arrow
-    ? {
-        x: b.x - ((b.x - c.x) / t) * (R + 2),
-        y: b.y - ((b.y - c.y) / t) * (R + 2),
-      }
-    : b;
-  return {
-    d: `M${a.x} ${a.y} Q${c.x} ${c.y} ${end.x} ${end.y}`,
-    mid: { x: (a.x + 2 * c.x + b.x) / 4, y: (a.y + 2 * c.y + b.y) / 4 },
-  };
-}
 
 function Glyph({ node, small }: { node: GNode; small?: boolean }) {
   const look = lookOf(node);
@@ -136,6 +130,13 @@ export function IncidentGraph({
   });
   const [hovered, setHovered] = useState<string | null>(null);
   const [vt, setVt] = useState<Vt | null>(null);
+  // The view arrives from the address a render after its button is pressed, so the fit is kept per view: a fit taken
+  // while the old view was still drawn is dropped when the new one comes.
+  const [fitted, setFitted] = useState(view);
+  if (fitted !== view) {
+    setFitted(view);
+    setVt(null);
+  }
   const [size, setSize] = useState({ w: VIEW_W, h: VIEW_H });
   const section = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -166,7 +167,7 @@ export function IncidentGraph({
         : layout(shown.nodes, shown.edges, pinned),
     [view, shown, pinned],
   );
-  const current: Vt = vt ?? fit([...placed.values()], size.w, size.h);
+  const current: Vt = vt ?? fit([...placed.values()], size.w, size.h, BAND);
   // The graph is drawn once and then only grows (D-083, since the page reads the incident again on a timer): the first
   // picture's node places and view are kept, so nodes that arrive later do not push the others around.
   // "화면에 맞추기" empties `vt`, and this puts the fit for what is shown now back.
@@ -316,6 +317,9 @@ export function IncidentGraph({
   const entityView = view === "entity";
   const arrowsOnly = entityView && !chosen && !PLAIN_LINES_BY_DEFAULT;
   const lines = shown.edges.filter((e) => !arrowsOnly || e.arrow);
+  const dense = lines.length > DENSE_LINES;
+  const labelled =
+    shown.nodes.filter((n) => n.kind === "ticket").length <= LABELLED_TICKETS;
   // What the pointer is on wins over the choice; everything outside it stays on screen and is only faded.
   const focus = hovered ?? chosen?.key ?? null;
   const near = focus ? directNeighbours(shown, focus) : null;
@@ -431,7 +435,10 @@ export function IncidentGraph({
             transform: `translate(${current.x}px, ${current.y}px) scale(${current.k})`,
           }}
         >
-          <svg className="incident-graph-lines" aria-hidden="true">
+          <svg
+            className={`incident-graph-lines${dense ? " dense" : ""}`}
+            aria-hidden="true"
+          >
             <defs>
               <marker
                 id="incident-graph-arrowhead"
@@ -452,10 +459,12 @@ export function IncidentGraph({
                 e.arrow,
               );
               const dim = !litKeys.has(e.from) || !litKeys.has(e.to);
-              const fade = focus !== null && e.from !== focus && e.to !== focus;
+              const touches = e.from === focus || e.to === focus;
+              const fade = focus !== null && !touches;
               const cls =
-                [dim ? "dim" : "", fade ? "faded" : ""].join(" ").trim() ||
-                undefined;
+                [dim ? "dim" : "", fade ? "faded" : "", touches ? "near" : ""]
+                  .join(" ")
+                  .trim() || undefined;
               return (
                 <g key={e.key}>
                   <path
@@ -466,7 +475,7 @@ export function IncidentGraph({
                       e.arrow ? "url(#incident-graph-arrowhead)" : undefined
                     }
                   />
-                  {e.from === incidentKey && (
+                  {labelled && e.from === incidentKey && (
                     <text
                       className={["relation", cls].filter(Boolean).join(" ")}
                       x={mid.x}
@@ -501,7 +510,7 @@ export function IncidentGraph({
                 ]
                   .filter(Boolean)
                   .join(" ")}
-                style={{ left: at.x - NODE_W / 2, top: at.y - R }}
+                style={{ left: at.x - half(n), top: at.y - R }}
                 role="group"
                 tabIndex={0}
                 aria-label={nodeText(n)}
@@ -521,7 +530,9 @@ export function IncidentGraph({
               >
                 <Glyph node={n} />
                 <strong title={n.label}>{n.label}</strong>
-                <span title={n.sub}>{n.sub}</span>
+                <span title={n.kind === "incident" ? n.id : n.sub}>
+                  {n.sub}
+                </span>
                 {alerts > 0 && (
                   <button
                     type="button"
