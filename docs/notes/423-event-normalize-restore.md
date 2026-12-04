@@ -23,10 +23,17 @@ nginx·ModSecurity는 4002, 클라우드 감사 로그는 6003이고, 클래스�
 
 | 커밋 | 내용 |
 |---|---|
-| `cc4db3d` | `d2b2c98^`에서 **그대로** 되살린 22개: `event_tables.py`, `mapping_tables/events/` 9개, `tests/fixtures/normalize/events/`·`event_tables/` 7개, `test_event_{assemble,quality,tables,transforms}.py`, `test_web_event_samples.py` |
-| `75b9174` | 남은 파일에 **이벤트 부분만 이식**(아래 목록) |
-| `b69a5ab` | 남은 테스트 파일에서 #382가 지운 이벤트 테스트와 `destination.json`을 되돌림. `test_normalize_db.py`는 #422의 클래스 목록을 두고 3-way로 합침 |
+| `8c13964` | `d2b2c98^`에서 **그대로** 되살린 22개: `event_tables.py`, `mapping_tables/events/` 9개, `tests/fixtures/normalize/events/`·`event_tables/` 7개, `test_event_{assemble,quality,tables,transforms}.py`, `test_web_event_samples.py` |
+| `01bacd9` | 남은 파일에 **이벤트 부분만 이식**(아래 목록) |
+| `8e53b5b` | 남은 테스트 파일에서 #382가 지운 이벤트 테스트와 `destination.json`을 되돌림. `test_normalize_db.py`는 #422의 클래스 목록을 두고 3-way로 합침 |
 | 그 뒤 | 계획에 따른 수정 |
+
+`8e53b5b`처럼 #382의 테스트 변경을 거꾸로 적용하면 #382가 더한 **알럿 테스트도 함께 빠진다.** 마무리 때
+`main`과 수집한 테스트 ID를 대조해 찾았고, 알럿의 저장 원자성(`test_alert_save_and_status_are_written_together`),
+조회 실패 뒤 재시도(`test_retry_succeeds_after_transient_lookup_failure`), 목적지 생략 테스트의 알럿 두
+경우(`alert_same_ip`, `alert_destination_only`)를 되돌렸다. 지금 `main`에만 있는 테스트 ID는 동작이 계획대로
+바뀐 것(이벤트 거부, 발급 Event 검증 실패, 수집 원본을 두고 새로 발급)과 매개변수가 붙은 두 개뿐이다.
+되돌리기 방식으로 파일을 다룰 때는 테스트 ID를 대조한다.
 
 이식한 것:
 
@@ -63,8 +70,11 @@ nginx·ModSecurity는 4002, 클라우드 감사 로그는 6003이고, 클래스�
 
 ## 계획과 달라진 점
 
-- **결정 번호는 D-096이 아니라 D-097이다.** 개발 중(2026-12-04 17:37) `origin/main`에 #427(PR #429)이
-  머지돼 D-096을 썼다. 마이그레이션 `0112`는 겹치지 않는다. 계획 파일의 "후보 D-096"은 고치지 않았다.
+- **결정 번호는 D-096이 아니라 D-097이다.** 개발 중(2026-12-04) `origin/main`에 #427(PR #429)이 머지돼
+  D-096을 썼다. 마이그레이션 `0112`는 겹치지 않는다. 계획 파일의 "후보 D-096"은 고치지 않았다.
+- **남은 파일에 되돌린 테스트에서 알럿 테스트가 빠졌던 것을 마무리 때 고쳤다**(위 "되살린 방식").
+- **브랜치를 `0d5d5f8`로 rebase했다.** 충돌은 `docs/decisions.md` "기록" 절 한 곳이었고 #423과 #427의 줄을
+  모두 남겼다. 커밋 해시는 이 기록에 rebase 뒤 값으로 적었다.
 - **계획이 적은 결정 행 밖에 D-059·D-067·D-095의 서술도 고쳤다.** D-059의 "Event 실패는 `failed`",
   D-095의 "발급 Event는 OCSF 검증에 실패한다"가 이번 변경과 부딪히고, D-067의 폐기 이유가 낡았다. D-067은
   폐기 그대로다.
@@ -74,12 +84,11 @@ nginx·ModSecurity는 4002, 클라우드 감사 로그는 6003이고, 클래스�
   읽을 수 없으면 지금처럼 새로 가져와 발급 프로필에 저장한다.
 - **#302의 "IP가 아닌 목적지 문자열을 엔티티에 보존"이 이벤트에서는 사라졌다**(계획의 엔티티 규칙).
   `test_normalize_destination.py`의 `web_verbatim` 기대값을 바꿨다. OCSF 본문에는 원문 글자가 남는다.
+  L2·L3가 보는 엔티티가 달라지므로 두 담당의 확인 대상이다.
 
 ## 다음 사람이 알아야 할 것
 
 - **중간 커밋은 단독으로 테스트가 통과하지 않는다**(squash 머지 전제).
-- **`origin/main`이 앞서 있다.** #429가 `docs/decisions.md`를 고쳐 rebase·merge 때 충돌할 수 있다. 이
-  브랜치는 `ff25411` 위에 있다.
 - **같은 문서의 중복이 남는 경우:** 수집과 발급이 동시에 넣는 좁은 틈, 그리고 #382 뒤에도 수집하던 DB의
   옛 `failed` 원본을 재시도할 때다. 두 번째는 재시도 전에 건수를 센다(계획 "손 확인").
 - **class 0 발급 Event로 남는 문서:** 발급이 먼저였던 것과, 정규화 전의 수집 원본에 발급한 것이다. 알럿을
@@ -96,30 +105,34 @@ nginx·ModSecurity는 4002, 클라우드 감사 로그는 6003이고, 클래스�
 - **낡은 주석:** `src/soc/tools/__init__.py`의 Web 도구 설명과 몇몇 테스트 주석은 "이벤트를 정규화하지
   않는다"는 #382 때의 사정을 적고 있다. 동작과는 무관해 두었다.
 - **Windows에서 `tests/test_mcp_replay.py::test_script_is_never_executed`가 실패한다.** 임시 경로의
-  백슬래시가 파이썬 문자열의 이스케이프로 읽힌다. `ff25411`에서도 같고 이 이슈가 손대지 않은 파일이다.
+  백슬래시가 파이썬 문자열의 이스케이프로 읽힌다. `ff25411`에서도 같고 이 이슈가 손대지 않은 #414 영역이다.
+  CI(Linux)에서 확인한다.
+- **손 확인에 더할 것:** 실제 랩 ModSecurity 문서에 `transaction.time_stamp`가 없으면 그 Event는
+  `partial`(`missing_request_time_used_at_timestamp`)이고 시각은 `@timestamp`다. 건수를 센다.
+- **L2·L3 담당 확인에 더할 것:** IP가 아닌 목적지 문자열은 이벤트 엔티티에서 빠진다(OCSF 본문에는 남는다).
 - **확인하지 못한 것:** 실제 ELK, 서버·개발 DB에 `0112` 적용, 계획의 "손 확인" 항목, PostgreSQL 17.6(로컬은
   `postgres:16-alpine`), Qdrant 마커 테스트, 실제 모델.
 - **담당 확인(PR 리뷰).** 요청 문장은 계획 파일에 있다. 결정 번호는 D-097로 읽는다.
 
 ## 확인 방법
 
-2026-12-04, Windows, `PYTHONUTF8=1`.
+2026-12-04, Windows, `PYTHONUTF8=1`. 아래는 `0d5d5f8`로 rebase한 뒤의 결과다.
 
-- `uv run ruff format --check .`, `uv run ruff check .`: 통과.
-- `uv run pytest`: 3,554 통과, 1 실패(위 `test_mcp_replay`, 기준 커밋과 같음), 967 제외.
+- `uv run ruff format .`(바뀐 파일 없음), `uv run ruff check .`: 통과.
+- `uv run pytest`: 3,572 통과, 1 실패(위 `test_mcp_replay`, 기준 커밋 `ff25411`에서도 같음), 969 제외.
 - `uv run python scripts/generate_contracts.py --check`, `uv run python scripts/derive_ocsf_schema.py --check`:
   통과. 계약과 프런트 생성 코드가 바뀌지 않아 `pnpm` 검사는 돌리지 않았다.
-- DB: 임시 컨테이너 `soc423-pg`(`postgres:16-alpine`, 끝나고 삭제). `uv run pytest -m "db and not qdrant"`
-  914개 중 912개 통과, 2개 실패였다. 실패한 것은 #382의 기대값을 고정한 `test_lab_cycle_db.py`와
-  `test_pipeline_db.py`의 한 바퀴 테스트이고, 기대값과 랩 픽스처를 계획대로 고친 뒤 두 파일 9개가 모두
-  통과했다. 그 뒤 바뀐 것은 그 두 테스트·랩 픽스처와 주석·문서뿐이라 전체를 다시 돌리지는 않았다.
+- DB: 임시 컨테이너 `soc423-pg`(`postgres:16-alpine`, 끝나고 삭제).
+  - `uv run pytest -m "db and not qdrant"` 전체: 914 통과.
+  - 그 뒤 알럿 테스트 두 개를 되돌리고 `test_alert_skeleton_db.py`·`test_normalize_db.py`·
+    `test_destination_db.py`를 다시 돌려 44개가 통과했다. 전체는 다시 돌리지 않았다.
 
 | 파일 | 통과 |
 |---|---|
 | `tests/normalize/test_event_flow_db.py`(새) | 9 |
-| `tests/normalize/test_normalize_db.py` | 25 |
+| `tests/normalize/test_normalize_db.py` | 26 |
 | `tests/normalize/test_reprocess_db.py` | 28 |
-| `tests/normalize/test_alert_skeleton_db.py` | 15 |
+| `tests/normalize/test_alert_skeleton_db.py` | 16 |
 | `tests/normalize/test_destination_db.py` | 2 |
 | `tests/ingest/db/test_event_restart_db.py`(새, 0112) | 2 |
 | `tests/ingest/db/` 나머지 | 56 |
@@ -130,7 +143,7 @@ nginx·ModSecurity는 4002, 클라우드 감사 로그는 6003이고, 클래스�
 | `tests/test_l2_report_evidence_db.py` | 6 |
 | `tests/test_tools_db.py` | 43 |
 | `tests/test_l3_dev_seed_db.py`, `tests/test_agent_dev_l1_db.py` | 10, 6 |
-| `tests/test_lab_cycle_db.py`, `tests/test_pipeline_db.py`(수정 뒤) | 2, 7 |
+| `tests/test_lab_cycle_db.py`, `tests/test_pipeline_db.py` | 2, 7 |
 
 - 같은 임시 서버의 별도 DB에서 손 샘플로 정규화를 한 번 돌렸다(빈 DB에 마이그레이션 37개). 문서 7건 중 먼저
   발급한 1건은 수집이 저장하지 않았고(저장 6), 수집한 1건은 정규화 전에 발급해 그 원본에 붙였다.
@@ -147,4 +160,5 @@ nginx·ModSecurity는 4002, 클라우드 감사 로그는 6003이고, 클래스�
   `reprocess --kind event --dry-run`은 발급 2건을 뺀 5건을 읽고 바꿀 것이 없었다.
 - 랩 모양 픽스처(`tests/fixtures/lab_cycle/events.json`)는 4002 4건, class 0 1건이다. 그 ModSecurity 문서에는
   `transaction.time_stamp`가 없어 `partial`이다. 실제 랩 문서에 그 필드가 있는지는 손 확인에서 본다.
-- 디스크 여유: 컨테이너를 띄우기 직전 3.3GB, DB 테스트 뒤 3.1GB.
+- 손 샘플 정규화는 rebase 전에 돌렸다. rebase로 들어온 #429는 프런트와 문서만 바꿨다.
+- 디스크 여유: rebase 뒤 컨테이너를 띄우기 직전 3.1GB, DB 테스트 뒤 3.3GB.
