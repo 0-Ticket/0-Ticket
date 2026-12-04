@@ -1,5 +1,54 @@
 {
  "attributes": {
+  "action": {
+   "caption": "Action",
+   "description": "The normalized caption of <code>action_id</code>.",
+   "group": "primary",
+   "profiles": [
+    "security_control"
+   ],
+   "requirement": "optional",
+   "type": "string_t",
+   "type_name": "String"
+  },
+  "action_id": {
+   "caption": "Action ID",
+   "description": "The action taken by a control or other policy-based system leading to an outcome or disposition. An unknown action may still correspond to a known disposition. Refer to <code>disposition_id</code> for the outcome of the action.",
+   "enum": {
+    "0": {
+     "caption": "Unknown",
+     "description": "The action was unknown. The <code>disposition_id</code> attribute may still be set to a non-unknown value, for example 'Custom Action', 'Challenge'."
+    },
+    "1": {
+     "caption": "Allowed",
+     "description": "The activity was allowed. The <code>disposition_id</code> attribute should be set to a value that conforms to this action, for example 'Allowed', 'Approved', 'Delayed', 'No Action', 'Count' etc."
+    },
+    "2": {
+     "caption": "Denied",
+     "description": "The attempted activity was denied. The <code>disposition_id</code> attribute should be set to a value that conforms to this action, for example 'Blocked', 'Rejected', 'Quarantined', 'Isolated', 'Dropped', 'Access Revoked, etc."
+    },
+    "3": {
+     "caption": "Observed",
+     "description": "The activity was observed, but neither explicitly allowed nor denied. This is common with IDS and EDR controls that report additional information on observed behavior such as TTPs. The <code>disposition_id</code> attribute should be set to a value that conforms to this action, for example 'Logged', 'Alert', 'Detected', 'Count', etc."
+    },
+    "4": {
+     "caption": "Modified",
+     "description": "The activity was modified, adjusted, or corrected. The <code>disposition_id</code> attribute should be set appropriately, for example 'Restored', 'Corrected', 'Delayed', 'Captcha', 'Tagged'."
+    },
+    "99": {
+     "caption": "Other",
+     "description": "The action is not mapped. See the <code>action</code> attribute which contains a data source specific value."
+    }
+   },
+   "group": "primary",
+   "profiles": [
+    "security_control"
+   ],
+   "requirement": "recommended",
+   "sibling": "action",
+   "type": "integer_t",
+   "type_name": "Integer"
+  },
   "activity_id": {
    "caption": "Activity ID",
    "description": "The normalized identifier of the finding activity. Use <code>1</code> (Create) when a finding is first generated, <code>2</code> (Update) when an existing finding is modified (e.g., severity change, new evidence), and <code>3</code> (Close) when a finding is resolved or dismissed.",
@@ -41,6 +90,103 @@
    "requirement": "optional",
    "type": "string_t",
    "type_name": "String"
+  },
+  "actor": {
+   "caption": "Actor",
+   "description": "The user, process, or service that initiated the activity on the host. For system-level events this is typically a process; for IAM events it is typically a user or role.",
+   "group": "primary",
+   "object_name": "Actor",
+   "object_type": "actor",
+   "profiles": [
+    "host"
+   ],
+   "requirement": "optional",
+   "type": "object_t"
+  },
+  "api": {
+   "caption": "API Details",
+   "description": "Describes details about a typical API (Application Programming Interface) call.",
+   "group": "context",
+   "object_name": "API",
+   "object_type": "api",
+   "profiles": [
+    "cloud"
+   ],
+   "requirement": "optional",
+   "type": "object_t"
+  },
+  "assignee": {
+   "caption": "Assignee",
+   "description": "The details of the user assigned to an Incident.",
+   "group": "context",
+   "object_name": "User",
+   "object_type": "user",
+   "profiles": [
+    "incident"
+   ],
+   "requirement": "optional",
+   "type": "object_t"
+  },
+  "assignee_group": {
+   "caption": "Assignee Group",
+   "description": "The details of the group assigned to an Incident.",
+   "group": "context",
+   "object_name": "Group",
+   "object_type": "group",
+   "profiles": [
+    "incident"
+   ],
+   "requirement": "optional",
+   "type": "object_t"
+  },
+  "attacks": {
+   "caption": "MITRE ATT&CK® and ATLAS™ Details",
+   "description": "An array of MITRE ATT&CK® objects describing identified tactics, techniques & sub-techniques. The objects are compatible with MITRE ATLAS™ tactics, techniques & sub-techniques.",
+   "group": "primary",
+   "is_array": true,
+   "object_name": "Attack Tactics & Techniques",
+   "object_type": "attack",
+   "profiles": [
+    "security_control"
+   ],
+   "references": [
+    {
+     "description": "MITRE ATT&CK®",
+     "url": "https://attack.mitre.org"
+    },
+    {
+     "description": "MITRE ATLAS",
+     "url": "https://atlas.mitre.org/matrices/ATLAS"
+    }
+   ],
+   "requirement": "optional",
+   "type": "object_t"
+  },
+  "attestation_list": {
+   "caption": "Attestation List",
+   "description": "One or more cryptographic <code>attestation</code> objects over an event, each providing integrity, authenticity, and non-repudiation. Independent attesters over the same event — for example a producer at write time and a downstream processor at ingest — each contribute a separate attestation, distinct from co-signers on a single attestation, which share its <code>signatures</code> array. Carried on the <code>record_integrity</code> profile; the object itself is domain-agnostic.",
+   "group": "context",
+   "is_array": true,
+   "object_name": "Attestation",
+   "object_type": "attestation",
+   "profiles": [
+    "record_integrity"
+   ],
+   "requirement": "optional",
+   "type": "object_t"
+  },
+  "authorizations": {
+   "caption": "Authorization Information",
+   "description": "Provides details about an authorization, such as authorization outcome, and any associated policies related to the activity/event.",
+   "group": "primary",
+   "is_array": true,
+   "object_name": "Authorization Result",
+   "object_type": "authorization",
+   "profiles": [
+    "security_control"
+   ],
+   "requirement": "optional",
+   "type": "object_t"
   },
   "category_name": {
    "caption": "Category",
@@ -88,6 +234,18 @@
    "sibling": "class_name",
    "type": "integer_t",
    "type_name": "Integer"
+  },
+  "cloud": {
+   "caption": "Cloud",
+   "description": "Describes details about the Cloud environment where the event or finding was created.",
+   "group": "primary",
+   "object_name": "Cloud",
+   "object_type": "cloud",
+   "profiles": [
+    "cloud"
+   ],
+   "requirement": "required",
+   "type": "object_t"
   },
   "comment": {
    "@deprecated": {
@@ -178,6 +336,147 @@
    "requirement": "optional",
    "type": "object_t"
   },
+  "disposition": {
+   "caption": "Disposition",
+   "description": "The disposition name, normalized to the caption of the disposition_id value. In the case of 'Other', it is defined by the event source.",
+   "group": "primary",
+   "profiles": [
+    "security_control"
+   ],
+   "requirement": "optional",
+   "type": "string_t",
+   "type_name": "String"
+  },
+  "disposition_id": {
+   "caption": "Disposition ID",
+   "description": "Describes the outcome or action taken by a security control, such as access control checks, malware detections or various types of policy violations.",
+   "enum": {
+    "0": {
+     "caption": "Unknown",
+     "description": "The disposition is unknown."
+    },
+    "1": {
+     "caption": "Allowed",
+     "description": "Granted access or allowed the action to the protected resource."
+    },
+    "10": {
+     "caption": "Exonerated",
+     "description": "A suspicious or risky entity was deemed to no longer be suspicious (re-scored)."
+    },
+    "11": {
+     "caption": "Corrected",
+     "description": "A corrupt file or configuration was corrected."
+    },
+    "12": {
+     "caption": "Partially Corrected",
+     "description": "A corrupt file or configuration was partially corrected."
+    },
+    "13": {
+     "caption": "Uncorrected",
+     "description": "A corrupt file or configuration was not corrected."
+    },
+    "14": {
+     "caption": "Delayed",
+     "description": "An operation was delayed, for example if a restart was required to finish the operation."
+    },
+    "15": {
+     "caption": "Detected",
+     "description": "Suspicious activity or a policy violation was detected without further action."
+    },
+    "16": {
+     "caption": "No Action",
+     "description": "The outcome of an operation had no action taken."
+    },
+    "17": {
+     "caption": "Logged",
+     "description": "The operation or action was logged without further action."
+    },
+    "18": {
+     "caption": "Tagged",
+     "description": "A file or other entity was marked with extended attributes."
+    },
+    "19": {
+     "caption": "Alert",
+     "description": "The request or activity was detected as a threat and resulted in a notification but request was not blocked."
+    },
+    "2": {
+     "caption": "Blocked",
+     "description": "Denied access or blocked the action to the protected resource."
+    },
+    "20": {
+     "caption": "Count",
+     "description": "Counted the request or activity but did not determine whether to allow it or block it."
+    },
+    "21": {
+     "caption": "Reset",
+     "description": "The request was detected as a threat and resulted in the connection being reset."
+    },
+    "22": {
+     "caption": "Captcha",
+     "description": "Required the end user to solve a CAPTCHA puzzle to prove that a human being is sending the request."
+    },
+    "23": {
+     "caption": "Challenge",
+     "description": "Ran a silent challenge that required the client session to verify that it's a browser, and not a bot."
+    },
+    "24": {
+     "caption": "Access Revoked",
+     "description": "The requestor's access has been revoked due to security policy enforcements. Note: use the <code>Host</code> profile if the <code>User</code> or <code>Actor</code> requestor is not present in the event class."
+    },
+    "25": {
+     "caption": "Rejected",
+     "description": "A request or submission was rejected.  For example, when a form was improperly filled out and submitted. This is distinct from <code>2</code> 'Blocked'."
+    },
+    "26": {
+     "caption": "Unauthorized",
+     "description": "An attempt to access a resource was denied due to an authorization check that failed. This is a more specific disposition than <code>2</code> 'Blocked' and can be complemented with the <code>authorizations</code> attribute for more detail."
+    },
+    "27": {
+     "caption": "Error",
+     "description": "An error occurred during the processing of the activity or request. Use the <code>message</code> attribute of the base class for details."
+    },
+    "3": {
+     "caption": "Quarantined",
+     "description": "A suspicious file or other content was moved to a benign location."
+    },
+    "4": {
+     "caption": "Isolated",
+     "description": "A session was isolated on the network or within a browser."
+    },
+    "5": {
+     "caption": "Deleted",
+     "description": "A file or other content was deleted."
+    },
+    "6": {
+     "caption": "Dropped",
+     "description": "The request was detected as a threat and resulted in the connection being dropped."
+    },
+    "7": {
+     "caption": "Custom Action",
+     "description": "A custom action was executed such as running of a command script. Use the <code>message</code> attribute of the base class for details."
+    },
+    "8": {
+     "caption": "Approved",
+     "description": "A request or submission was approved. For example, when a form was properly filled out and submitted. This is distinct from <code>1</code> 'Allowed'."
+    },
+    "9": {
+     "caption": "Restored",
+     "description": "A quarantined file or other content was restored to its original location."
+    },
+    "99": {
+     "caption": "Other",
+     "description": "The disposition is not mapped. See the <code>disposition</code> attribute, which contains a data source specific value."
+    }
+   },
+   "group": "primary",
+   "profiles": [
+    "security_control"
+   ],
+   "requirement": "recommended",
+   "sibling": "disposition",
+   "type": "integer_t",
+   "type_name": "Integer"
+  },
   "duration": {
    "caption": "Duration Milliseconds",
    "description": "The elapsed time of the aggregation window in milliseconds, from <code>start_time</code> to <code>end_time</code>. Only populate for aggregate events (<code>count</code> &gt; 1). The value should equal <code>end_time - start_time</code>.",
@@ -193,6 +492,17 @@
    "requirement": "optional",
    "type": "timestamp_t",
    "type_name": "Timestamp"
+  },
+  "end_time_dt": {
+   "caption": "End Time",
+   "description": "The time of the most recent event or finding that contributed to this finding.",
+   "group": "occurrence",
+   "profiles": [
+    "datetime"
+   ],
+   "requirement": "optional",
+   "type": "datetime_t",
+   "type_name": "Datetime"
   },
   "enrichments": {
    "caption": "Enrichments",
@@ -221,6 +531,136 @@
    "object_name": "Finding Information",
    "object_type": "finding_info",
    "requirement": "required",
+   "type": "object_t"
+  },
+  "firewall_rule": {
+   "caption": "Firewall Rule",
+   "description": "The firewall rule that pertains to the control that triggered the event, if applicable.",
+   "group": "primary",
+   "object_name": "Firewall Rule",
+   "object_type": "firewall_rule",
+   "profiles": [
+    "security_control"
+   ],
+   "requirement": "optional",
+   "type": "object_t"
+  },
+  "impact": {
+   "caption": "Impact",
+   "description": "The impact , normalized to the caption of the impact_id value. In the case of 'Other', it is defined by the event source.",
+   "group": "primary",
+   "profiles": [
+    "incident"
+   ],
+   "requirement": "recommended",
+   "type": "string_t",
+   "type_name": "String"
+  },
+  "impact_id": {
+   "caption": "Impact ID",
+   "description": "The normalized impact of the incident or finding. Per NIST, this is the magnitude of harm that can be expected to result from the consequences of unauthorized disclosure, modification, destruction, or loss of information or information system availability.",
+   "enum": {
+    "0": {
+     "caption": "Unknown",
+     "description": "The normalized impact is unknown."
+    },
+    "1": {
+     "caption": "Low",
+     "description": "The magnitude of harm is low."
+    },
+    "2": {
+     "caption": "Medium",
+     "description": "The magnitude of harm is moderate."
+    },
+    "3": {
+     "caption": "High",
+     "description": "The magnitude of harm is high."
+    },
+    "4": {
+     "caption": "Critical",
+     "description": "The magnitude of harm is high and the scope is widespread."
+    },
+    "99": {
+     "caption": "Other",
+     "description": "The impact is not mapped. See the <code>impact</code> attribute, which contains a data source specific value."
+    }
+   },
+   "group": "primary",
+   "profiles": [
+    "incident"
+   ],
+   "references": [
+    {
+     "description": "NIST SP 800-172 from FIPS 199",
+     "url": "https://doi.org/10.6028/NIST.FIPS.199"
+    },
+    {
+     "description": "NIST Computer Security Resource Center",
+     "url": "https://doi.org/10.6028/NIST.FIPS.199"
+    }
+   ],
+   "requirement": "recommended",
+   "sibling": "impact",
+   "source": "impact value; impact level",
+   "type": "integer_t",
+   "type_name": "Integer"
+  },
+  "impact_score": {
+   "caption": "Impact Score",
+   "description": "The impact as an integer value of the finding, valid range 0-100.",
+   "group": "primary",
+   "profiles": [
+    "incident"
+   ],
+   "requirement": "recommended",
+   "type": "integer_t",
+   "type_name": "Integer"
+  },
+  "is_alert": {
+   "caption": "Alert",
+   "description": "Indicates that the event is considered to be an alertable signal. Should be set to <code>true</code> if <code>disposition_id = Alert</code> among other dispositions, and/or <code>risk_level_id</code> or <code>severity_id</code> of the event is elevated. Not all control events will be alertable, for example if <code>disposition_id = Exonerated</code> or <code>disposition_id = Allowed</code>.",
+   "group": "primary",
+   "profiles": [
+    "security_control"
+   ],
+   "requirement": "recommended",
+   "type": "boolean_t",
+   "type_name": "Boolean"
+  },
+  "is_suspected_breach": {
+   "caption": "Suspected Breach",
+   "description": "A determination based on analytics as to whether a potential breach was found.",
+   "group": "context",
+   "profiles": [
+    "incident"
+   ],
+   "requirement": "optional",
+   "type": "boolean_t",
+   "type_name": "Boolean"
+  },
+  "malware": {
+   "caption": "Malware",
+   "description": "A list of Malware objects, describing details about the identified malware.",
+   "group": "primary",
+   "is_array": true,
+   "object_name": "Malware",
+   "object_type": "malware",
+   "profiles": [
+    "security_control"
+   ],
+   "requirement": "optional",
+   "type": "object_t"
+  },
+  "malware_scan_info": {
+   "caption": "Malware Scan Info",
+   "description": "Describes details about the scan job that identified malware on the target system.",
+   "group": "primary",
+   "object_name": "Malware Scan Info",
+   "object_type": "malware_scan_info",
+   "profiles": [
+    "security_control"
+   ],
+   "requirement": "optional",
    "type": "object_t"
   },
   "message": {
@@ -265,6 +705,80 @@
    ],
    "requirement": "recommended",
    "type": "object_t"
+  },
+  "osint": {
+   "caption": "OSINT",
+   "description": "The OSINT (Open Source Intelligence) object contains details related to an indicator such as the indicator itself, related indicators, geolocation, registrar information, subdomains, analyst commentary, and other contextual information. This information can be used to further enrich a detection or finding by providing decisioning support to other analysts and engineers.",
+   "group": "primary",
+   "is_array": true,
+   "object_name": "OSINT",
+   "object_type": "osint",
+   "profiles": [
+    "osint"
+   ],
+   "requirement": "required",
+   "type": "object_t"
+  },
+  "policy": {
+   "caption": "Policy",
+   "description": "The policy that pertains to the control that triggered the event, if applicable. For example the name of an anti-malware policy or an access control policy.",
+   "group": "primary",
+   "object_name": "Policy",
+   "object_type": "policy",
+   "profiles": [
+    "security_control"
+   ],
+   "requirement": "optional",
+   "type": "object_t"
+  },
+  "priority": {
+   "caption": "Priority",
+   "description": "The priority, normalized to the caption of the priority_id value. In the case of 'Other', it is defined by the event source.",
+   "group": "context",
+   "profiles": [
+    "incident"
+   ],
+   "requirement": "optional",
+   "type": "string_t",
+   "type_name": "String"
+  },
+  "priority_id": {
+   "caption": "Priority ID",
+   "description": "The normalized priority. Priority identifies the relative importance of the incident or finding. It is a measurement of urgency.",
+   "enum": {
+    "0": {
+     "caption": "Unknown",
+     "description": "No priority is assigned."
+    },
+    "1": {
+     "caption": "Low",
+     "description": "Application or personal procedure is unusable, where a workaround is available or a repair is possible."
+    },
+    "2": {
+     "caption": "Medium",
+     "description": "Non-critical function or procedure is unusable or hard to use causing operational disruptions with no direct impact on a service's availability. A workaround is available."
+    },
+    "3": {
+     "caption": "High",
+     "description": "Critical functionality or network access is interrupted, degraded or unusable, having a severe impact on services availability. No acceptable alternative is possible."
+    },
+    "4": {
+     "caption": "Critical",
+     "description": "Interruption making a critical functionality inaccessible or a complete network interruption causing a severe impact on services availability. There is no possible alternative."
+    },
+    "99": {
+     "caption": "Other",
+     "description": "The priority is not normalized."
+    }
+   },
+   "group": "context",
+   "profiles": [
+    "incident"
+   ],
+   "requirement": "recommended",
+   "sibling": "priority",
+   "type": "integer_t",
+   "type_name": "Integer"
   },
   "raw_data": {
    "caption": "Raw Data",
@@ -326,6 +840,75 @@
    "requirement": "recommended",
    "type": "object_t"
   },
+  "risk_details": {
+   "caption": "Risk Details",
+   "description": "Describes the risk associated with the finding.",
+   "group": "context",
+   "profiles": [
+    "security_control"
+   ],
+   "requirement": "optional",
+   "type": "string_t",
+   "type_name": "String"
+  },
+  "risk_level": {
+   "caption": "Risk Level",
+   "description": "The risk level, normalized to the caption of the risk_level_id value.",
+   "group": "context",
+   "profiles": [
+    "security_control"
+   ],
+   "requirement": "optional",
+   "type": "string_t",
+   "type_name": "String"
+  },
+  "risk_level_id": {
+   "caption": "Risk Level ID",
+   "description": "The normalized risk level id.",
+   "enum": {
+    "0": {
+     "caption": "Info"
+    },
+    "1": {
+     "caption": "Low"
+    },
+    "2": {
+     "caption": "Medium"
+    },
+    "3": {
+     "caption": "High"
+    },
+    "4": {
+     "caption": "Critical"
+    },
+    "99": {
+     "caption": "Other",
+     "description": "The risk level is not mapped. See the <code>risk_level</code> attribute, which contains a data source specific value."
+    }
+   },
+   "group": "context",
+   "profiles": [
+    "security_control"
+   ],
+   "requirement": "optional",
+   "sibling": "risk_level",
+   "suppress_checks": [
+    "enum_convention"
+   ],
+   "type": "integer_t",
+   "type_name": "Integer"
+  },
+  "risk_score": {
+   "caption": "Risk Score",
+   "description": "The risk score as reported by the event source.",
+   "group": "context",
+   "profiles": [
+    "security_control"
+   ],
+   "requirement": "optional",
+   "type": "integer_t",
+   "type_name": "Integer"
+  },
   "severity": {
    "caption": "Severity",
    "description": "The event/finding severity label, normalized to the caption of the <code>severity_id</code> value. When <code>severity_id</code> is <code>99</code> (Other), this attribute <b>must</b> contain the source-specific severity label. For all other values, this should match the caption defined for that <code>severity_id</code> enum value (e.g., <code>\"High\"</code> for <code>severity_id: 4</code>).",
@@ -377,6 +960,17 @@
    "type": "integer_t",
    "type_name": "Integer"
   },
+  "src_url": {
+   "caption": "Source URL",
+   "description": "A Url link used to access the original incident.",
+   "group": "primary",
+   "profiles": [
+    "incident"
+   ],
+   "requirement": "recommended",
+   "type": "url_t",
+   "type_name": "URL String"
+  },
   "start_time": {
    "caption": "Start Time",
    "description": "The time of the earliest event or finding that contributed to this finding.",
@@ -384,6 +978,17 @@
    "requirement": "optional",
    "type": "timestamp_t",
    "type_name": "Timestamp"
+  },
+  "start_time_dt": {
+   "caption": "Start Time",
+   "description": "The time of the earliest event or finding that contributed to this finding.",
+   "group": "occurrence",
+   "profiles": [
+    "datetime"
+   ],
+   "requirement": "optional",
+   "type": "datetime_t",
+   "type_name": "Datetime"
   },
   "status": {
    "caption": "Status",
@@ -452,6 +1057,38 @@
    "type": "integer_t",
    "type_name": "Integer"
   },
+  "ticket": {
+   "@deprecated": {
+    "message": "Use <code>tickets</code> instead.",
+    "since": "1.5.0",
+    "superseded_by": [
+     "tickets"
+    ]
+   },
+   "caption": "Ticket",
+   "description": "The linked ticket in the ticketing system.",
+   "group": "context",
+   "object_name": "Ticket",
+   "object_type": "ticket",
+   "profiles": [
+    "incident"
+   ],
+   "requirement": "optional",
+   "type": "object_t"
+  },
+  "tickets": {
+   "caption": "Tickets",
+   "description": "The associated ticket(s) in the ticketing system. Each ticket contains details like ticket ID, status, etc.",
+   "group": "context",
+   "is_array": true,
+   "object_name": "Ticket",
+   "object_type": "ticket",
+   "profiles": [
+    "incident"
+   ],
+   "requirement": "optional",
+   "type": "object_t"
+  },
   "time": {
    "caption": "Event Time",
    "description": "The finding creation time - when the finding was first generated, not when the underlying activity occurred. For the time range of contributing events, use <code>start_time</code> and <code>end_time</code>.",
@@ -459,6 +1096,17 @@
    "requirement": "required",
    "type": "timestamp_t",
    "type_name": "Timestamp"
+  },
+  "time_dt": {
+   "caption": "Event Time",
+   "description": "The finding creation time - when the finding was first generated, not when the underlying activity occurred. For the time range of contributing events, use <code>start_time</code> and <code>end_time</code>.",
+   "group": "occurrence",
+   "profiles": [
+    "datetime"
+   ],
+   "requirement": "optional",
+   "type": "datetime_t",
+   "type_name": "Datetime"
   },
   "timezone_offset": {
    "caption": "Timezone Offset",
@@ -532,6 +1180,79 @@
    "object_type": "vendor_attributes",
    "requirement": "optional",
    "type": "object_t"
+  },
+  "verdict": {
+   "caption": "Verdict",
+   "description": "The verdict assigned to an Incident finding.",
+   "group": "primary",
+   "profiles": [
+    "incident"
+   ],
+   "requirement": "recommended",
+   "type": "string_t",
+   "type_name": "String"
+  },
+  "verdict_id": {
+   "caption": "Verdict ID",
+   "description": "The normalized verdict of an Incident.",
+   "enum": {
+    "0": {
+     "caption": "Unknown",
+     "description": "The type is unknown."
+    },
+    "1": {
+     "caption": "False Positive",
+     "description": "The incident is a false positive."
+    },
+    "10": {
+     "caption": "Duplicate",
+     "description": "The incident is a duplicate."
+    },
+    "2": {
+     "caption": "True Positive",
+     "description": "The incident is a true positive."
+    },
+    "3": {
+     "caption": "Disregard",
+     "description": "The incident can be disregarded as it is unimportant, an error or accident."
+    },
+    "4": {
+     "caption": "Suspicious",
+     "description": "The incident is suspicious."
+    },
+    "5": {
+     "caption": "Benign",
+     "description": "The incident is benign."
+    },
+    "6": {
+     "caption": "Test",
+     "description": "The incident is a test."
+    },
+    "7": {
+     "caption": "Insufficient Data",
+     "description": "The incident has insufficient data to make a verdict."
+    },
+    "8": {
+     "caption": "Security Risk",
+     "description": "The incident is a security risk."
+    },
+    "9": {
+     "caption": "Managed Externally",
+     "description": "The incident remediation or required actions are managed externally."
+    },
+    "99": {
+     "caption": "Other",
+     "description": "The type is not mapped. See the <code>type</code> attribute, which contains a data source specific value."
+    }
+   },
+   "group": "primary",
+   "profiles": [
+    "incident"
+   ],
+   "requirement": "recommended",
+   "sibling": "verdict",
+   "type": "integer_t",
+   "type_name": "Integer"
   }
  },
  "caption": "Compliance Finding",
