@@ -10,7 +10,7 @@ supersedes: [221-threat-intel.md]   # "보관 기간은 아직 없다" 중 필�
 
 ## 한 일
 
-- `uv run python -m soc.l3.intel.purge --before <시각>`이 생겼다. 기본은 출처별 대상 건수만 내고, `--apply`를 붙이면 지운다. 삭제 전체가 트랜잭션 하나다.
+- L3 가설 재료인 뉴스 표 `threat_news`에는 저장 전 필터(#417) 전에 들어온 공격과 무관한 기사가 남아 있다. 이를 지우는 명령 `uv run python -m soc.l3.intel.purge --before <시각>`이 생겼다. 기본은 출처별 대상 건수만 내고, `--apply`를 붙이면 지운다. 삭제 전체가 트랜잭션 하나다.
 - 대상은 `fetched_at`이 기준 시각보다 이른 `rss` 행 중, `include_categories`가 있는 출처(보안뉴스)의 행 전부와 `exclude_title`만 있는 출처(The Hacker News)의 제외 제목에 맞는 행이다.
 - `cisa_kev` 행, `kev_entries`, ATT&CK 표, 규칙이 없는 출처와 설정에 없는 출처의 행, Hunt는 바뀌지 않는다. 설정에 없는 출처는 이름별 건수를 알린다.
 - 정기 보관 기간·자동 삭제는 여전히 없다. 마이그레이션, 새 라이브러리, 환경변수는 없다.
@@ -28,6 +28,18 @@ supersedes: [221-threat-intel.md]   # "보관 기간은 아직 없다" 중 필�
 ## 다음 사람이 알아야 할 것
 
 - **삭제는 되돌릴 수 없다.** 이 명령은 필터 전 행 정리용이다. 나중에 늦은 기준 시각으로 다시 돌리면 필터를 통과해 쌓인 보안뉴스까지 지운다.
+- **정리 대상**(모두 `kind = 'rss'`이고 `fetched_at`이 기준 시각보다 이른 행):
+
+  | 설정의 출처 | 대상 | 출력 |
+  |---|---|---|
+  | `include_categories`가 있음(보안뉴스). `exclude_title`이 함께 있어도 같다 | 전부 | `대상 n` / `삭제 n` |
+  | `exclude_title`만 있음(The Hacker News) | 제외 제목에 맞는 행 | `대상 n` / `삭제 n` |
+  | 규칙 없음 | 없음 | `규칙 없음` |
+  | 설정의 `rss` 출처가 아닌 이름 | 없음(지우지 않음) | 이름별 건수만 |
+
+  `cisa_kev` 행은 어떤 출처 이름이든 대상이 아니다.
+- **기준 시각 T를 정하는 법**: 옛 수집기를 모두 멈춘 뒤, 새 코드를 처음 돌리기 전의 시각(시간대 포함). 이미 새 코드로 띄운 환경은 `걸러냄`이 처음 나온 실행이 시작하기 직전 시각이다. 너무 이르면 무관한 행이 남고(더 늦은 T로 다시 실행하면 된다), 너무 늦으면 필터를 통과해 쌓인 행까지 지운다.
+- **같은 T로 다시 실행해도 안전한 이유**: 대상은 `fetched_at < T`인 행뿐이다. `fetched_at`은 처음 받은 시각이라 다시 받아도 바뀌지 않고, 지운 뒤 다시 수집한 행은 T보다 뒤의 새 시각을 받는다. 그래서 같은 T의 두 번째 실행은 0건이다. T를 더 늦게 바꾸면 이 보장은 없다.
 - **기준 시각을 늦게 잡아도 보안뉴스 피드에 남은 기간(약 하루)의 기사는 다시 수집으로 돌아오고, 피드에서 빠진 것만 잃는다.**
 - **다시 수집한 같은 기사는 새 `id`를 받는다.** Hunt의 뉴스 `id`로 `threat_news`를 찾지 말고 `details`의 복사본을 쓴다.
 - **옛 수집기가 하나라도 같은 DB에 쓰면 무관한 행이 다시 쌓인다**(실행기의 L3 생성 워커, `soc.l3 hunt`, `soc.l3.intel`). `config/local.toml`에서 `sources`를 다시 적고 필터 키를 빠뜨린 환경도 같다. 그런 환경에서 정리 명령은 그 출처를 `규칙 없음`으로 낸다.
@@ -35,6 +47,8 @@ supersedes: [221-threat-intel.md]   # "보관 기간은 아직 없다" 중 필�
 - `fetched_at`은 수집한 컴퓨터의 시계로 적힌 값이다.
 
 ### 공용 DB에서 실행하는 순서(담당 확인·머지 뒤, 이슈 담당자)
+
+공용 DB의 정리는 담당 확인과 머지 뒤에 이슈 담당자가 팀에 알리고 실행한다.
 
 1. 그 DB에 쓰는 옛 수집기를 모두 멈추고 시각 T를 적는다(시간대 포함, 예: `2026-12-04T14:00:00+09:00`). `config/local.toml`에서 `sources`를 다시 적었다면 필터 키를 함께 적는다. 이미 새 코드로 띄운 환경은 `걸러냄`이 처음 나온 실행이 시작하기 직전 시각을 T로 쓴다.
 2. 백업한다. `pg_dump`의 `-t threat_news --data-only -f <파일>`을 쓰고 셸의 `>`는 쓰지 않는다. 파일에는 기사 본문이 있으므로 `data/`(커밋되지 않음)나 레포 밖에 둔다. 개발용 compose라면 아래와 같다.
@@ -51,8 +65,8 @@ supersedes: [221-threat-intel.md]   # "보관 기간은 아직 없다" 중 필�
 3. 새 코드로 `uv run python -m soc.l3.intel`을 한 번 실행해 보안뉴스의 `걸러냄`이 `가져옴`보다 작은지 확인한다.
 4. `uv run python -m soc.l3.intel.purge --before <T>`로 건수를 본다.
 5. 같은 명령에 `--apply`를 붙여 지운다.
-6. `uv run python -m soc.l3.intel`로 다시 수집한다.
-7. 실행기를 시작하고, 정리 전 대상 건수·지운 건수·다시 수집한 건수를 PR 댓글에 적는다.
+6. `uv run python -m soc.l3.intel`로 다시 수집하고, 같은 T로 `--apply`를 다시 실행해 0건인지 본다.
+7. 실행기를 시작하고, 정리 전 대상 건수·지운 건수·다시 수집한 건수를 PR이나 이슈에 댓글로 더한다.
 
 ### 맞물리는 곳
 
@@ -61,7 +75,7 @@ supersedes: [221-threat-intel.md]   # "보관 기간은 아직 없다" 중 필�
 
 ## 확인 방법
 
-- `uv run ruff format --check .`, `uv run ruff check .`: 통과(566개 파일)
+- 마무리 검사(2026-12-04): `uv run ruff format .`(567개 파일, 바뀐 것 없음), `uv run ruff check .`, `PYTHONUTF8=1 uv run pytest`(3088건), `scripts/generate_contracts.py --check`, `uv lock --check` 통과. `db` 테스트는 그 뒤 코드가 바뀌지 않아 아래 결과를 쓴다. `llm`·`embedder` 마커는 돌리지 않았다
 - `PYTHONUTF8=1 uv run pytest`: 3088건 통과(새 기본 테스트 15건 포함). `PYTHONUTF8` 없이 나는 cp949 수집 오류는 #417 기록의 기존 문제다
 - `PYTHONUTF8=1 uv run pytest -m db`: 874건 통과, 2건 실패, 7건 오류(약 23분)
   - 임시 PostgreSQL 16.15 컨테이너(`postgres:16-alpine`, trust 인증, UTF8). CI는 17.6이다
