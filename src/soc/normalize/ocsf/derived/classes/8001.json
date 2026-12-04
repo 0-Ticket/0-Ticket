@@ -1,0 +1,441 @@
+{
+ "attributes": {
+  "action": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "action_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Allowed",
+    "2": "Denied",
+    "3": "Observed",
+    "4": "Modified",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "activity_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Capture",
+    "2": "Record",
+    "99": "Other"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "activity_name": {
+   "type": "string_t"
+  },
+  "actor": {
+   "obj": "actor",
+   "profiles": [
+    "host"
+   ]
+  },
+  "api": {
+   "obj": "api",
+   "profiles": [
+    "cloud"
+   ]
+  },
+  "attacks": {
+   "array": true,
+   "obj": "attack",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "attestation_list": {
+   "array": true,
+   "obj": "attestation",
+   "profiles": [
+    "record_integrity"
+   ]
+  },
+  "auth_protocol": {
+   "type": "string_t"
+  },
+  "auth_protocol_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "None",
+    "10": "RADIUS",
+    "11": "Basic Authentication",
+    "12": "LDAP",
+    "2": "UAS ID Signature",
+    "3": "Operator ID Signature",
+    "4": "Message Set Signature",
+    "5": "Authentication Provided by Network Remote ID",
+    "6": "Specific Authentication Method",
+    "7": "Reserved",
+    "8": "Private User",
+    "9": "EAP",
+    "99": "Other"
+   },
+   "type": "integer_t"
+  },
+  "authorizations": {
+   "array": true,
+   "obj": "authorization",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "category_name": {
+   "type": "string_t"
+  },
+  "category_uid": {
+   "enum": {
+    "8": "Unmanned Systems"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "class_name": {
+   "type": "string_t"
+  },
+  "class_uid": {
+   "enum": {
+    "8001": "Drone Flights Activity"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "classification": {
+   "type": "string_t"
+  },
+  "cloud": {
+   "obj": "cloud",
+   "profiles": [
+    "cloud"
+   ],
+   "req": "required"
+  },
+  "comment": {
+   "type": "string_t"
+  },
+  "confidence": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "confidence_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Low",
+    "2": "Medium",
+    "3": "High",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "confidence_score": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "integer_t"
+  },
+  "connection_info": {
+   "obj": "network_connection_info",
+   "req": "recommended"
+  },
+  "count": {
+   "type": "integer_t"
+  },
+  "device": {
+   "obj": "device",
+   "profiles": [
+    "host"
+   ],
+   "req": "recommended"
+  },
+  "disposition": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "disposition_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Allowed",
+    "10": "Exonerated",
+    "11": "Corrected",
+    "12": "Partially Corrected",
+    "13": "Uncorrected",
+    "14": "Delayed",
+    "15": "Detected",
+    "16": "No Action",
+    "17": "Logged",
+    "18": "Tagged",
+    "19": "Alert",
+    "2": "Blocked",
+    "20": "Count",
+    "21": "Reset",
+    "22": "Captcha",
+    "23": "Challenge",
+    "24": "Access Revoked",
+    "25": "Rejected",
+    "26": "Unauthorized",
+    "27": "Error",
+    "3": "Quarantined",
+    "4": "Isolated",
+    "5": "Deleted",
+    "6": "Dropped",
+    "7": "Custom Action",
+    "8": "Approved",
+    "9": "Restored",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "dst_endpoint": {
+   "obj": "network_endpoint",
+   "req": "required"
+  },
+  "duration": {
+   "type": "long_t"
+  },
+  "end_time": {
+   "type": "timestamp_t"
+  },
+  "end_time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "enrichments": {
+   "array": true,
+   "obj": "enrichment"
+  },
+  "firewall_rule": {
+   "obj": "firewall_rule",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "is_alert": {
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "boolean_t"
+  },
+  "malware": {
+   "array": true,
+   "obj": "malware",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "malware_scan_info": {
+   "obj": "malware_scan_info",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "message": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "metadata": {
+   "obj": "metadata",
+   "req": "required"
+  },
+  "observables": {
+   "array": true,
+   "obj": "observable",
+   "req": "recommended"
+  },
+  "osint": {
+   "array": true,
+   "obj": "osint",
+   "profiles": [
+    "osint"
+   ],
+   "req": "required"
+  },
+  "policy": {
+   "obj": "policy",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "protocol_name": {
+   "type": "string_t"
+  },
+  "proxy_endpoint": {
+   "obj": "network_proxy",
+   "req": "recommended"
+  },
+  "raw_data": {
+   "type": "string_t"
+  },
+  "raw_data_hash": {
+   "obj": "fingerprint"
+  },
+  "raw_data_size": {
+   "type": "long_t"
+  },
+  "risk_details": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "risk_level": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "risk_level_id": {
+   "enum": {
+    "0": "Info",
+    "1": "Low",
+    "2": "Medium",
+    "3": "High",
+    "4": "Critical",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "type": "integer_t"
+  },
+  "risk_score": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "integer_t"
+  },
+  "severity": {
+   "type": "string_t"
+  },
+  "severity_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Informational",
+    "2": "Low",
+    "3": "Medium",
+    "4": "High",
+    "5": "Critical",
+    "6": "Fatal",
+    "99": "Other"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "src_endpoint": {
+   "obj": "network_endpoint"
+  },
+  "start_time": {
+   "type": "timestamp_t"
+  },
+  "start_time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "status": {
+   "type": "string_t"
+  },
+  "status_code": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_detail": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Undeclared",
+    "2": "Ground",
+    "3": "Airborne",
+    "4": "Emergency",
+    "5": "Remote ID System Failure",
+    "6": "Reserved",
+    "99": "Other"
+   },
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "time": {
+   "req": "required",
+   "type": "timestamp_t"
+  },
+  "time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "timezone_offset": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "tls": {
+   "obj": "tls"
+  },
+  "traffic": {
+   "obj": "network_traffic"
+  },
+  "type_name": {
+   "type": "string_t"
+  },
+  "type_uid": {
+   "enum": {
+    "800100": "Drone Flights Activity: Unknown",
+    "800101": "Drone Flights Activity: Capture",
+    "800102": "Drone Flights Activity: Record",
+    "800199": "Drone Flights Activity: Other"
+   },
+   "req": "required",
+   "type": "long_t"
+  },
+  "unmanned_aerial_system": {
+   "obj": "unmanned_aerial_system",
+   "req": "required"
+  },
+  "unmanned_system_operating_area": {
+   "obj": "unmanned_system_operating_area",
+   "req": "recommended"
+  },
+  "unmanned_system_operator": {
+   "obj": "user",
+   "req": "required"
+  },
+  "unmapped": {
+   "obj": "object"
+  }
+ },
+ "constraints": {
+  "at_least_one": [
+   "src_endpoint",
+   "unmanned_aerial_system",
+   "unmanned_system_operator",
+   "unmanned_system_operating_area"
+  ]
+ }
+}

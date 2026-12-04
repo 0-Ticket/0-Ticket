@@ -1,0 +1,95 @@
+{
+  "documents": {
+    "api": {
+      "class_uid": 6003,
+      "category_uid": 6,
+      "activity_id": 1,
+      "type_uid": 600301,
+      "severity_id": 1,
+      "time": 1793678577500,
+      "metadata": {"version": "1.9.0", "product": {"name": "hand sample"}},
+      "actor": {"user": {"name": "alice"}},
+      "api": {"operation": "ListThings"},
+      "src_endpoint": {"ip": "192.0.2.10"}
+    },
+    "process": {
+      "class_uid": 1007,
+      "category_uid": 1,
+      "activity_id": 1,
+      "type_uid": 100701,
+      "severity_id": 1,
+      "time": 1793678577500,
+      "metadata": {"version": "1.9.0", "product": {"name": "hand sample"}},
+      "actor": {"app_name": "hand"},
+      "device": {"type_id": 0, "hostname": "host-1"},
+      "process": {"pid": 42, "euid": 0}
+    },
+    "osint_inventory": {
+      "class_uid": 5021,
+      "category_uid": 5,
+      "activity_id": 1,
+      "type_uid": 502101,
+      "severity_id": 1,
+      "time": 1793678577500,
+      "metadata": {"version": "1.9.0", "product": {"name": "hand sample"}},
+      "osint": [{"type_id": 1, "value": "192.0.2.20"}]
+    },
+    "cloud_inventory": {
+      "class_uid": 5023,
+      "category_uid": 5,
+      "activity_id": 1,
+      "type_uid": 502301,
+      "severity_id": 1,
+      "time": 1793678577500,
+      "metadata": {"version": "1.9.0", "product": {"name": "hand sample"}},
+      "cloud": {"provider": "AWS"}
+    },
+    "registry_key": {
+      "class_uid": 201001,
+      "category_uid": 1,
+      "activity_id": 1,
+      "type_uid": 20100101,
+      "severity_id": 1,
+      "time": 1793678577500,
+      "metadata": {"version": "1.9.0", "product": {"name": "hand sample"}},
+      "actor": {"app_name": "hand"},
+      "device": {"type_id": 0, "hostname": "host-1"},
+      "reg_key": {"path": "HKLM\\SOFTWARE\\Hand"}
+    },
+    "patch_state": {
+      "class_uid": 5004,
+      "category_uid": 5,
+      "activity_id": 1,
+      "type_uid": 500401,
+      "severity_id": 1,
+      "time": 1793678577500,
+      "metadata": {"version": "1.9.0", "product": {"name": "hand sample"}},
+      "device": {"type_id": 0, "hostname": "host-1", "os": {"name": "Linux", "type_id": 200, "version": "6.1"}}
+    }
+  },
+  "cases": [
+    {"case": "native_attributes_only", "document": "api", "valid": true},
+    {"case": "profile_attribute_without_declaration", "document": "api", "set": {"cloud": {"provider": "AWS"}}, "valid": false},
+    {"case": "declared_profile_requires_its_attribute", "document": "api", "profiles": ["cloud"], "valid": false},
+    {"case": "declared_profile_with_its_attribute", "document": "api", "profiles": ["cloud"], "set": {"cloud": {"provider": "AWS"}}, "valid": true},
+    {"case": "profile_the_class_does_not_list", "document": "api", "profiles": ["incident"], "valid": true},
+    {"case": "unknown_profile_name", "document": "api", "profiles": ["linux_users"], "valid": false},
+    {"case": "profiles_is_not_a_list", "document": "api", "profiles": "cloud", "set": {"cloud": {"provider": "AWS"}}, "valid": false},
+    {"case": "profile_name_is_not_a_string", "document": "api", "profiles": [1], "valid": false},
+    {"case": "datetime_declared", "document": "api", "profiles": ["datetime"], "set": {"time_dt": "2026-11-04T01:00:00Z"}, "valid": true},
+    {"case": "datetime_not_declared", "document": "api", "set": {"time_dt": "2026-11-04T01:00:00Z"}, "valid": false},
+    {"case": "nested_object_follows_the_top_level_declaration", "document": "api", "profiles": ["datetime"], "set": {"actor": {"process": {"pid": 1, "created_time_dt": "2026-11-04T01:00:00Z"}}}, "valid": true},
+    {"case": "nested_object_without_declaration", "document": "api", "set": {"actor": {"process": {"pid": 1, "created_time_dt": "2026-11-04T01:00:00Z"}}}, "valid": false},
+    {"case": "linux_profile_attribute_declared", "document": "process", "profiles": ["linux/linux_users"], "valid": true},
+    {"case": "one_of_two_profiles_is_enough", "document": "process", "profiles": ["macos/macos_users"], "valid": true},
+    {"case": "linux_profile_attribute_not_declared", "document": "process", "valid": false},
+    {"case": "native_required_osint", "document": "osint_inventory", "valid": true},
+    {"case": "native_required_osint_missing", "document": "osint_inventory", "remove": ["osint"], "valid": false},
+    {"case": "native_cloud_without_declaration", "document": "cloud_inventory", "valid": true},
+    {"case": "windows_extension_class", "document": "registry_key", "valid": true},
+    {"case": "dotted_constraint_version", "document": "patch_state", "valid": true},
+    {"case": "dotted_constraint_service_pack_name", "document": "patch_state", "set": {"device": {"type_id": 0, "hostname": "host-1", "os": {"name": "Linux", "type_id": 200, "sp_name": "SP1"}}}, "valid": true},
+    {"case": "dotted_constraint_none_present", "document": "patch_state", "set": {"device": {"type_id": 0, "hostname": "host-1", "os": {"name": "Linux", "type_id": 200}}}, "valid": false},
+    {"case": "dotted_constraint_parent_missing", "document": "patch_state", "set": {"device": {"type_id": 0, "hostname": "host-1"}}, "valid": false}
+  ]
+}

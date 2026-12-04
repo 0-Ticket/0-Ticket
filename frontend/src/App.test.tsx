@@ -589,7 +589,14 @@ test("Incident graph shows Ticket names without offering links when ticket.read 
     await screen.findByRole("region", { name: "Incident 관계도" }),
   ).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /Ticket 상세/ })).toBeNull();
-  expect(document.body.textContent).toContain(graphFixture.ticket_ids[0]);
+  expect(screen.getAllByRole("group", { name: "Ticket 제목" }).length).toBe(
+    graphFixture.ticket_ids.length,
+  );
+  // the saved paths name the ticket by its id, now in the basis at the foot of the overview
+  fireEvent.click(screen.getByRole("tab", { name: "개요" }));
+  const basis = screen.getByText("분류 근거(고급)").closest("details")!;
+  expect(basis.textContent).toContain(graphFixture.ticket_ids[0]);
+  expect(within(basis).queryAllByRole("link")).toHaveLength(0);
 });
 
 test("Case detail links to the Incident and status chips filter requests", async () => {

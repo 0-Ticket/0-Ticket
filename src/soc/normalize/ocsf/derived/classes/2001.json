@@ -1,0 +1,426 @@
+{
+ "attributes": {
+  "action": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "action_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Allowed",
+    "2": "Denied",
+    "3": "Observed",
+    "4": "Modified",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "activity_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Create",
+    "2": "Update",
+    "3": "Close",
+    "99": "Other"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "activity_name": {
+   "type": "string_t"
+  },
+  "actor": {
+   "obj": "actor",
+   "profiles": [
+    "host"
+   ]
+  },
+  "analytic": {
+   "obj": "analytic",
+   "req": "recommended"
+  },
+  "api": {
+   "obj": "api",
+   "profiles": [
+    "cloud"
+   ]
+  },
+  "attacks": {
+   "array": true,
+   "obj": "attack"
+  },
+  "attestation_list": {
+   "array": true,
+   "obj": "attestation",
+   "profiles": [
+    "record_integrity"
+   ]
+  },
+  "authorizations": {
+   "array": true,
+   "obj": "authorization",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "category_name": {
+   "type": "string_t"
+  },
+  "category_uid": {
+   "enum": {
+    "2": "Findings"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "cis_csc": {
+   "array": true,
+   "obj": "cis_csc"
+  },
+  "class_name": {
+   "type": "string_t"
+  },
+  "class_uid": {
+   "enum": {
+    "2001": "Security Finding"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "cloud": {
+   "obj": "cloud",
+   "profiles": [
+    "cloud"
+   ],
+   "req": "required"
+  },
+  "compliance": {
+   "obj": "compliance"
+  },
+  "confidence": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "confidence_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Low",
+    "2": "Medium",
+    "3": "High",
+    "99": "Other"
+   },
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "confidence_score": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "count": {
+   "type": "integer_t"
+  },
+  "data_sources": {
+   "array": true,
+   "type": "string_t"
+  },
+  "device": {
+   "obj": "device",
+   "profiles": [
+    "host"
+   ],
+   "req": "recommended"
+  },
+  "disposition": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "disposition_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Allowed",
+    "10": "Exonerated",
+    "11": "Corrected",
+    "12": "Partially Corrected",
+    "13": "Uncorrected",
+    "14": "Delayed",
+    "15": "Detected",
+    "16": "No Action",
+    "17": "Logged",
+    "18": "Tagged",
+    "19": "Alert",
+    "2": "Blocked",
+    "20": "Count",
+    "21": "Reset",
+    "22": "Captcha",
+    "23": "Challenge",
+    "24": "Access Revoked",
+    "25": "Rejected",
+    "26": "Unauthorized",
+    "27": "Error",
+    "3": "Quarantined",
+    "4": "Isolated",
+    "5": "Deleted",
+    "6": "Dropped",
+    "7": "Custom Action",
+    "8": "Approved",
+    "9": "Restored",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "duration": {
+   "type": "long_t"
+  },
+  "end_time": {
+   "type": "timestamp_t"
+  },
+  "end_time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "enrichments": {
+   "array": true,
+   "obj": "enrichment"
+  },
+  "evidence": {
+   "type": "json_t"
+  },
+  "finding": {
+   "obj": "finding",
+   "req": "required"
+  },
+  "firewall_rule": {
+   "obj": "firewall_rule",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "impact": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "impact_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Low",
+    "2": "Medium",
+    "3": "High",
+    "4": "Critical",
+    "99": "Other"
+   },
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "impact_score": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "is_alert": {
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "boolean_t"
+  },
+  "kill_chain": {
+   "array": true,
+   "obj": "kill_chain_phase"
+  },
+  "malware": {
+   "array": true,
+   "obj": "malware"
+  },
+  "malware_scan_info": {
+   "obj": "malware_scan_info",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "message": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "metadata": {
+   "obj": "metadata",
+   "req": "required"
+  },
+  "nist": {
+   "array": true,
+   "type": "string_t"
+  },
+  "observables": {
+   "array": true,
+   "obj": "observable",
+   "req": "recommended"
+  },
+  "osint": {
+   "array": true,
+   "obj": "osint",
+   "profiles": [
+    "osint"
+   ],
+   "req": "required"
+  },
+  "policy": {
+   "obj": "policy",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "process": {
+   "obj": "process"
+  },
+  "raw_data": {
+   "type": "string_t"
+  },
+  "raw_data_hash": {
+   "obj": "fingerprint"
+  },
+  "raw_data_size": {
+   "type": "long_t"
+  },
+  "resources": {
+   "array": true,
+   "obj": "resource_details",
+   "req": "recommended"
+  },
+  "risk_details": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "risk_level": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "risk_level_id": {
+   "enum": {
+    "0": "Info",
+    "1": "Low",
+    "2": "Medium",
+    "3": "High",
+    "4": "Critical",
+    "99": "Other"
+   },
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "risk_score": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "severity": {
+   "type": "string_t"
+  },
+  "severity_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Informational",
+    "2": "Low",
+    "3": "Medium",
+    "4": "High",
+    "5": "Critical",
+    "6": "Fatal",
+    "99": "Other"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "start_time": {
+   "type": "timestamp_t"
+  },
+  "start_time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "state": {
+   "type": "string_t"
+  },
+  "state_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "New",
+    "2": "In Progress",
+    "3": "Suppressed",
+    "4": "Resolved",
+    "99": "Other"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "status": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_code": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_detail": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Success",
+    "2": "Failure",
+    "99": "Other"
+   },
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "time": {
+   "req": "required",
+   "type": "timestamp_t"
+  },
+  "time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "timezone_offset": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "type_name": {
+   "type": "string_t"
+  },
+  "type_uid": {
+   "enum": {
+    "200100": "Security Finding: Unknown",
+    "200101": "Security Finding: Create",
+    "200102": "Security Finding: Update",
+    "200103": "Security Finding: Close",
+    "200199": "Security Finding: Other"
+   },
+   "req": "required",
+   "type": "long_t"
+  },
+  "unmapped": {
+   "obj": "object"
+  },
+  "vulnerabilities": {
+   "array": true,
+   "obj": "vulnerability"
+  }
+ }
+}

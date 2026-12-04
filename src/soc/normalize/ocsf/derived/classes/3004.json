@@ -1,0 +1,444 @@
+{
+ "attributes": {
+  "access_list": {
+   "array": true,
+   "type": "string_t"
+  },
+  "access_mask": {
+   "type": "integer_t"
+  },
+  "action": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "action_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Allowed",
+    "2": "Denied",
+    "3": "Observed",
+    "4": "Modified",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "activity_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Create",
+    "10": "Activate",
+    "11": "Deactivate",
+    "12": "Suspend",
+    "13": "Resume",
+    "2": "Read",
+    "3": "Update",
+    "4": "Delete",
+    "5": "Move",
+    "6": "Enroll",
+    "7": "Unenroll",
+    "8": "Enable",
+    "9": "Disable",
+    "99": "Other"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "activity_name": {
+   "type": "string_t"
+  },
+  "actor": {
+   "obj": "actor",
+   "req": "recommended"
+  },
+  "ai_agent": {
+   "obj": "ai_agent",
+   "profiles": [
+    "ai_operation"
+   ]
+  },
+  "ai_model": {
+   "obj": "ai_model",
+   "profiles": [
+    "ai_operation"
+   ],
+   "req": "recommended"
+  },
+  "api": {
+   "obj": "api",
+   "profiles": [
+    "cloud"
+   ]
+  },
+  "attacks": {
+   "array": true,
+   "obj": "attack",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "attestation_list": {
+   "array": true,
+   "obj": "attestation",
+   "profiles": [
+    "record_integrity"
+   ]
+  },
+  "authorizations": {
+   "array": true,
+   "obj": "authorization",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "category_name": {
+   "type": "string_t"
+  },
+  "category_uid": {
+   "enum": {
+    "3": "Identity & Access Management"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "class_name": {
+   "type": "string_t"
+  },
+  "class_uid": {
+   "enum": {
+    "3004": "Entity Management"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "cloud": {
+   "obj": "cloud",
+   "profiles": [
+    "cloud"
+   ],
+   "req": "required"
+  },
+  "comment": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "confidence": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "confidence_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Low",
+    "2": "Medium",
+    "3": "High",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "confidence_score": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "integer_t"
+  },
+  "count": {
+   "type": "integer_t"
+  },
+  "delegation": {
+   "obj": "delegation",
+   "profiles": [
+    "ai_operation"
+   ]
+  },
+  "device": {
+   "obj": "device",
+   "profiles": [
+    "host"
+   ],
+   "req": "recommended"
+  },
+  "disposition": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "disposition_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Allowed",
+    "10": "Exonerated",
+    "11": "Corrected",
+    "12": "Partially Corrected",
+    "13": "Uncorrected",
+    "14": "Delayed",
+    "15": "Detected",
+    "16": "No Action",
+    "17": "Logged",
+    "18": "Tagged",
+    "19": "Alert",
+    "2": "Blocked",
+    "20": "Count",
+    "21": "Reset",
+    "22": "Captcha",
+    "23": "Challenge",
+    "24": "Access Revoked",
+    "25": "Rejected",
+    "26": "Unauthorized",
+    "27": "Error",
+    "3": "Quarantined",
+    "4": "Isolated",
+    "5": "Deleted",
+    "6": "Dropped",
+    "7": "Custom Action",
+    "8": "Approved",
+    "9": "Restored",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "duration": {
+   "type": "long_t"
+  },
+  "end_time": {
+   "type": "timestamp_t"
+  },
+  "end_time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "enrichments": {
+   "array": true,
+   "obj": "enrichment"
+  },
+  "entity": {
+   "obj": "managed_entity",
+   "req": "required"
+  },
+  "entity_result": {
+   "obj": "managed_entity",
+   "req": "recommended"
+  },
+  "firewall_rule": {
+   "obj": "firewall_rule",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "http_request": {
+   "obj": "http_request"
+  },
+  "http_response": {
+   "obj": "http_response"
+  },
+  "is_alert": {
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "boolean_t"
+  },
+  "malware": {
+   "array": true,
+   "obj": "malware",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "malware_scan_info": {
+   "obj": "malware_scan_info",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "message": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "message_context": {
+   "obj": "message_context",
+   "profiles": [
+    "ai_operation"
+   ]
+  },
+  "metadata": {
+   "obj": "metadata",
+   "req": "required"
+  },
+  "observables": {
+   "array": true,
+   "obj": "observable",
+   "req": "recommended"
+  },
+  "osint": {
+   "array": true,
+   "obj": "osint",
+   "profiles": [
+    "osint"
+   ],
+   "req": "required"
+  },
+  "policy": {
+   "obj": "policy",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "raw_data": {
+   "type": "string_t"
+  },
+  "raw_data_hash": {
+   "obj": "fingerprint"
+  },
+  "raw_data_size": {
+   "type": "long_t"
+  },
+  "risk_details": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "risk_level": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "risk_level_id": {
+   "enum": {
+    "0": "Info",
+    "1": "Low",
+    "2": "Medium",
+    "3": "High",
+    "4": "Critical",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "type": "integer_t"
+  },
+  "risk_score": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "integer_t"
+  },
+  "severity": {
+   "type": "string_t"
+  },
+  "severity_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Informational",
+    "2": "Low",
+    "3": "Medium",
+    "4": "High",
+    "5": "Critical",
+    "6": "Fatal",
+    "99": "Other"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "src_endpoint": {
+   "obj": "network_endpoint",
+   "req": "recommended"
+  },
+  "start_time": {
+   "type": "timestamp_t"
+  },
+  "start_time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "status": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_code": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_detail": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Success",
+    "2": "Failure",
+    "99": "Other"
+   },
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "time": {
+   "req": "required",
+   "type": "timestamp_t"
+  },
+  "time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "timezone_offset": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "type_name": {
+   "type": "string_t"
+  },
+  "type_uid": {
+   "enum": {
+    "300400": "Entity Management: Unknown",
+    "300401": "Entity Management: Create",
+    "300402": "Entity Management: Read",
+    "300403": "Entity Management: Update",
+    "300404": "Entity Management: Delete",
+    "300405": "Entity Management: Move",
+    "300406": "Entity Management: Enroll",
+    "300407": "Entity Management: Unenroll",
+    "300408": "Entity Management: Enable",
+    "300409": "Entity Management: Disable",
+    "300410": "Entity Management: Activate",
+    "300411": "Entity Management: Deactivate",
+    "300412": "Entity Management: Suspend",
+    "300413": "Entity Management: Resume",
+    "300499": "Entity Management: Other"
+   },
+   "req": "required",
+   "type": "long_t"
+  },
+  "unmapped": {
+   "obj": "object"
+  },
+  "updated_entity": {
+   "obj": "managed_entity",
+   "req": "recommended"
+  }
+ }
+}

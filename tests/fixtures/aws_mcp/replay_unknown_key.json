@@ -1,0 +1,6 @@
+{
+  "format": "soc-aws-replay/1",
+  "responses": [
+    {"service": "sts", "operation": "GetCallerIdentity", "response": {}, "note": "extra"}
+  ]
+}

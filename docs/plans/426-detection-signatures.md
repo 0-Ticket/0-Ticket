@@ -26,7 +26,7 @@ supersedes: []
 - `src/soc/normalize/mapping.py`: 두 소스의 공격 유형·관련 시그니처 추출과 OCSF 채움.
 - `src/soc/normalize/mapping_tables/suricata.yaml`, `modsecurity.yaml`: 커버리지·코드 매핑 주석.
 - `tests/fixtures/normalize/alert_skeleton.json`, `tests/normalize/`: 손제작 사례와 회귀 검사.
-- `docs/decisions.md`: 확정된 매핑·범위 결정 D-092.
+- `docs/decisions.md`: 확정된 매핑·범위 결정 D-097.
 - `docs/notes/426-detection-signatures.md`: 개발 후 기록.
 
 ## 역할 분담
@@ -78,3 +78,4 @@ Alert 계약과 UI 화면은 바꾸지 않으므로 해당 담당에게 구현 �
 ## 바뀐 점
 
 - 2026-12-04 · 확정 뒤 이슈 책임자·정규화 구현·L1/L2/L3 영향 검토의 역할과 시점을 명시했다. 구현 범위와 OCSF 매핑 결정은 바꾸지 않았다.
+- 2026-12-04 · `origin/main`(0d5d5f8)에 #414가 D-092를 먼저 써서 이 이슈의 결정 번호를 D-097로 옮겼다. 결정 내용과 구현 범위는 그대로다.

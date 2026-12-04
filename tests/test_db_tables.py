@@ -200,6 +200,7 @@ def test_migrate_creates_all_tables_on_empty_db(temp_database: str) -> None:
         "0310_case_index_jobs.sql",
         "0311_agent_reader_raw_records.sql",
         "0312_agent_reader_case_search.sql",
+        "0313_event_ocsf_class_all.sql",
     ]
     with psycopg.connect(temp_database) as conn:
         other_tables = {
