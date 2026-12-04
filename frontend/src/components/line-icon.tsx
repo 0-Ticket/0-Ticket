@@ -17,7 +17,7 @@ const shapes = {
   "server-off":
     '<path d="M7 2h13a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-5M2 2l20 20M5 5a2 2 0 0 0-1 2v4a2 2 0 0 0 2 2h8M2 14h12a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4"/>',
   spinner: '<path d="M21 12a9 9 0 1 1-6.22-8.56"/>',
-  // Incident graph kinds (D-092) and its controls.
+  // Incident graph kinds (D-096) and its controls.
   shield:
     '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
   ticket:

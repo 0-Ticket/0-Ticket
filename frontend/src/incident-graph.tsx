@@ -42,7 +42,7 @@ const LINKS_SHOWN = 8;
 // and show the other lines when a node is chosen (plan 380, "선 밀집").
 const PLAIN_LINES_BY_DEFAULT = true;
 
-// One colour and one icon a kind (D-092). Keyed by a Map since entity types come from the response (D-079).
+// One colour and one icon a kind (D-096). Keyed by a Map since entity types come from the response (D-079).
 const LOOK = new Map<string, { color: string; icon: LineIconName }>([
   ["incident", { color: "#6C4CD6", icon: "shield" }],
   ["ticket", { color: "#EB6834", icon: "ticket" }],
