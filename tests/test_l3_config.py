@@ -29,6 +29,25 @@ def test_default_config_reads_into_settings(default_config_dir: Path) -> None:
     assert "_env" not in l3_part
 
 
+def test_default_config_has_news_filters(default_config_dir: Path) -> None:
+    sources = read_settings(load_config(default_config_dir)["l3"]).sources
+    assert {s.name: (s.include_categories, s.exclude_title) for s in sources} == {
+        "boannews": (("사건\u00b7사고",), ()),
+        "thehackernews": (
+            (),
+            (
+                "weekly recap",
+                "threatsday",
+                "[webinar]",
+                "expert webinar",
+                "watch this webinar",
+                "join this webinar",
+            ),
+        ),
+        "cisa_kev": ((), ()),
+    }
+
+
 def test_local_overrides_default_and_only_l3_is_returned(tmp_path: Path) -> None:
     (tmp_path / "default.toml").write_text(
         '[llm]\nmodel = "a"\n'
@@ -82,3 +101,55 @@ def test_bad_settings_are_rejected(change, default_config_dir: Path) -> None:
     change(l3)
     with pytest.raises(ConfigError):
         read_settings(l3)
+
+
+# 저장 전 필터 설정(#417). sources[0]은 boannews(rss), sources[2]는 cisa_kev다
+SECRET = "VALUE-MUST-NOT-APPEAR"
+
+
+@pytest.mark.parametrize("key", ["include_categories", "exclude_title"])
+@pytest.mark.parametrize(
+    ("index", "value"),
+    [
+        (2, [SECRET]),  # cisa_kev에는 쓸 수 없다
+        (0, SECRET),  # 목록이 아니다
+        (0, []),
+        (0, [SECRET, 5]),
+        (0, [SECRET, ""]),
+        (0, [SECRET, "   "]),
+    ],
+)
+def test_bad_filter_settings_are_rejected_without_values(
+    key: str, index: int, value: object, default_config_dir: Path
+) -> None:
+    l3 = read_l3(default_config_dir)
+    l3["intel"]["sources"][index][key] = value
+    with pytest.raises(ConfigError) as caught:
+        read_settings(l3)
+    assert key in str(caught.value)
+    assert SECRET not in str(caught.value)
+
+
+def test_unknown_source_key_is_rejected_with_names_only(default_config_dir: Path) -> None:
+    l3 = read_l3(default_config_dir)
+    l3["intel"]["sources"][0]["include_category"] = [SECRET]
+    with pytest.raises(ConfigError) as caught:
+        read_settings(l3)
+    message = str(caught.value)
+    assert "boannews" in message
+    assert "include_category" in message
+    assert SECRET not in message
+
+
+def test_unknown_keys_outside_sources_are_ignored(default_config_dir: Path) -> None:
+    l3 = read_l3(default_config_dir)
+    l3["intel"]["extra"] = 1
+    l3["intel"]["limits"]["rss"]["extra"] = 1
+    l3["intel"]["attack"]["extra"] = 1
+    read_settings(l3)
+
+
+def test_category_setting_is_stripped(default_config_dir: Path) -> None:
+    l3 = read_l3(default_config_dir)
+    l3["intel"]["sources"][0]["include_categories"] = ["  사건\u00b7사고  "]
+    assert read_settings(l3).sources[0].include_categories == ("사건\u00b7사고",)

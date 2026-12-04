@@ -480,15 +480,29 @@ deadline_seconds = 30
 
 # 출처 목록. name은 저장 키의 일부라, 바꾸면 같은 기사가 새로 저장된다.
 # kind: rss | cisa_kev. 주소는 https만 받는다. 리다이렉트는 따라가지 않는다.
+# 저장 전 필터(선택, rss만, #417). 걸린 기사는 저장하지 않고 건수만 "걸러냄"으로 출력한다.
+#   include_categories: <category> 중 하나가 이 값과 정확히 같은 기사만 저장한다
+#   exclude_title: 제목에 이 문구가 들어 있으면(대소문자 무시, 정규식 아님) 저장하지 않는다
+# 위 키와 name·kind·url 밖의 키는 설정 오류다. config/local.toml에서 sources를 다시 적으면
+# 목록을 통째로 덮어쓰므로 필터 키도 함께 적는다. 빠지면 필터 없이 저장한다.
 [[l3.intel.sources]]
 name = "boannews"
 kind = "rss"
 url = "https://cdn.boannews.com/rss/gn_rss_allArticle.xml"
+include_categories = ["사건·사고"] # 가운뎃점은 U+00B7
 
 [[l3.intel.sources]]
 name = "thehackernews"
 kind = "rss"
 url = "https://feeds.feedburner.com/TheHackersNews"
+exclude_title = [
+    "weekly recap",
+    "threatsday",
+    "[webinar]",
+    "expert webinar",
+    "watch this webinar",
+    "join this webinar",
+]
 
 [[l3.intel.sources]]
 name = "cisa_kev"

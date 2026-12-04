@@ -11,6 +11,7 @@
       <description><![CDATA[<p>예시 기업의 <b>VPN</b> 장비에서 원격 코드 실행 취약점이 발견됐다.</p><br/>담당자는 203.0.113.10 접속 기록을 확인한다.]]></description>
       <content:encoded><![CDATA[<p>BODY-MARKER 본문 전체는 저장하지 않는다.</p>]]></content:encoded>
       <dc:creator>김가짜 기자</dc:creator>
+      <category><![CDATA[사건·사고]]></category>
       <pubDate>Wed, 04 Nov 2026 15:35:55 +0900</pubDate>
     </item>
     <item>
@@ -18,7 +19,33 @@
       <link>https://news.example.com/news/articleView.html?idxno=1002</link>
       <guid isPermaLink="true">https://news.example.com/news/articleView.html?idxno=1002</guid>
       <description><![CDATA[<script>alert(1)</script>지시처럼 보이는 문장도 데이터로 저장된다.]]></description>
+      <category><![CDATA[사건·사고]]></category>
       <pubDate>Tue, 03 Nov 2026 09:00:00 +0900</pubDate>
+    </item>
+    <item>
+      <title>예시 보안업체, 랜섬웨어 대응 신제품 출시</title>
+      <guid>boan-business</guid>
+      <description>허용하지 않는 분류의 항목이다.</description>
+      <category><![CDATA[비즈니스]]></category>
+    </item>
+    <item>
+      <title>분류가 없는 예시 기사</title>
+      <guid>boan-no-category</guid>
+      <description>category 요소가 없다.</description>
+    </item>
+    <item>
+      <title>분류가 여러 개인 예시 사고 기사</title>
+      <guid>boan-two-categories</guid>
+      <description>둘째 분류에 앞뒤 공백이 있다.</description>
+      <category><![CDATA[IT·과학]]></category>
+      <category><![CDATA[  사건·사고  ]]></category>
+    </item>
+    <item>
+      <title>가운뎃점을 엔티티로 적은 예시 사고 기사</title>
+      <guid>boan-entity</guid>
+      <description>CDATA 안의 HTML 엔티티다.</description>
+      <category><![CDATA[사건&middot;사고]]></category>
+      <category></category>
     </item>
   </channel>
 </rss>
