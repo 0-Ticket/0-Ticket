@@ -26,6 +26,7 @@ supersedes: []
 - OCSF 1.9.0 로컬 정의 `src/soc/normalize/ocsf/objects.json`의 `analytic.uid_numeric`은 선택 `long_t`다. 새 샘플은 `validate_ocsf`를 통과한다.
 - 룰 `message`는 벤더 문자열이며 요청 값이 확장되어 들어올 수 있다. 마지막 `mask_headers`와 모델 입력 가림 경로를 통과하지만 모든 요청 유래 문자열의 부재를 뜻하지는 않는다.
 - 모든 룰을 보존한다는 확정 계획에 따라 임의 개수·길이 제한이나 운영 집계는 추가하지 않았다. 대량 메시지로 OCSF와 모델 입력이 커질 위험은 소비 단계에서 별도 검토할 수 있다. 기존 Alert 재처리, Ticket·Incident 재분류, 임베딩·Qdrant 변경은 하지 않았다.
+- `db` 마커 테스트 `tests/normalize/test_alert_skeleton_db.py`의 `test_report_counts_outcomes_and_missing_fields_per_source`가 픽스처 건수를 하드코딩해 둬서 CI의 `db` 잡이 깨졌다. 손제작 Suricata 사례 2건이 늘어난 만큼 `total=6 ok=4` → `total=8 ok=6`, 누락 분모 `/6` → `/8`로 고쳤다. 기본 `pytest`는 이 마커를 빼고 돌아 로컬에서 안 보였다 — 이 파일을 바꿀 때는 `-m db`로 같이 돌려야 한다.
 - 마무리 뒤 `origin/main`(0d5d5f8)을 브랜치에 머지했다. 충돌은 `docs/decisions.md` 두 곳(확정 표 끝 줄, 기록 목록 맨 위)뿐이고 양쪽 줄을 모두 남겼다. #414가 D-092를 먼저 써서 이 이슈의 결정은 **D-097**이다(#414·#427과 같은 선례). `src/soc/normalize/mapping.py`는 자동 머지됐다 — main의 #422가 바꾼 곳은 `EVENT_CATEGORIES` 삭제와 `seed_event_ocsf`의 `class_category()` 호출이고, 이 이슈가 더한 `_detection_signatures`와 겹치지 않는다.
 - main의 #422가 OCSF 정의를 프로필까지 전체 고정으로 바꿨지만(D-095) `finding_info.types`·`related_analytics`·`analytic` 정의는 그대로여서 검증 결과가 같다.
 - Claude Code 읽기 전용 검토를 두 번 받았다. 지적된 누락 필드 예외, 요청 조각 검사, 주석 출처, 경계 테스트를 수정했다. 지적 당시 미확인이던 실제 Suricata 키 구조도 위와 같이 확인했다.
