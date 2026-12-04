@@ -1,4 +1,4 @@
-"""L3 수집 계층의 저장을 실제 PostgreSQL로 확인한다(#221, db 마커)."""
+"""L3 수집 계층의 저장(#221)과 필터 전 행 정리(#418)를 실제 PostgreSQL로 확인한다(db 마커)."""
 
 import json
 from collections.abc import Iterator
@@ -9,7 +9,10 @@ import httpx
 import psycopg
 import pytest
 
+from soc.contracts import validate_contract
 from soc.db.migrate import migrate
+from soc.l3.hunt import store as hunt_store
+from soc.l3.intel import purge
 from soc.l3.intel.collect import collect, exit_code, format_results, read_settings
 
 pytestmark = pytest.mark.db
@@ -666,3 +669,194 @@ def test_actor_checks_reject_broken_rows(
     marks = ", ".join(["%s"] * len(row))
     with pytest.raises((psycopg.errors.CheckViolation, psycopg.errors.ForeignKeyViolation)):
         conn.execute(f"INSERT INTO {table} ({columns}) VALUES ({marks})", list(row.values()))
+
+
+# --- 필터 전에 저장한 행 정리(#418) ---
+
+PURGE_SEED = json.loads((FIXTURES / "purge_seed.json").read_text(encoding="utf-8"))
+CUTOFF = NOW.isoformat()  # purge_seed.json의 "기준 시각에 받은" 행과 같다
+SEED_IDS = {row["id"] for row in PURGE_SEED["threat_news"]}
+# 101·102: 보안뉴스의 기준 이전 rss 행, 105·106: 제외 제목에 맞는 The Hacker News의 기준 이전 행
+PURGE_TARGETS = {101, 102, 105, 106}
+PLAIN = {"name": "plainfeed", "kind": "rss", "url": "https://feeds.example.com/plain.xml"}
+
+
+def purge_config(rules: dict = RULES) -> dict:
+    config = l3_config(rules=rules)
+    config["intel"]["sources"].append(PLAIN)  # 규칙이 없는 rss 출처
+    return config
+
+
+def seed_purge(conn: psycopg.Connection) -> None:
+    for row in PURGE_SEED["threat_news"]:
+        conn.execute(
+            "INSERT INTO threat_news (id, source, kind, source_ref, title, summary, fetched_at,"
+            " updated_at) OVERRIDING SYSTEM VALUE VALUES (%(id)s, %(source)s, %(kind)s,"
+            " %(source_ref)s, %(title)s, %(summary)s, %(fetched_at)s, %(fetched_at)s)",
+            row,
+        )
+    # 이후에 수집하는 행의 id가 샘플의 고정 id와 겹치지 않게 일련번호를 옮긴다
+    conn.execute("SELECT setval(pg_get_serial_sequence('threat_news', 'id'), 200)")
+    for row in PURGE_SEED["kev_entries"]:
+        columns = ", ".join(row)
+        marks = ", ".join(["%s"] * len(row))
+        conn.execute(f"INSERT INTO kev_entries ({columns}) VALUES ({marks})", list(row.values()))
+    for hunt in PURGE_SEED["hunts"]:
+        validate_contract("hunt", hunt)
+    hunt_store.insert_hunts(conn, PURGE_SEED["hunts"])
+
+
+def whole_table(conn: psycopg.Connection, table: str) -> list[tuple]:
+    return conn.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
+
+
+def snapshot(conn: psycopg.Connection) -> dict[str, list[tuple]]:
+    return {t: whole_table(conn, t) for t in ("threat_news", "kev_entries", "hunts")}
+
+
+def news_ids(conn: psycopg.Connection) -> set[int]:
+    return {row[0] for row in conn.execute("SELECT id FROM threat_news").fetchall()}
+
+
+def assert_counts_only(text: str, database_url: str) -> None:
+    """기사 제목·본문과 DB 주소는 출력하지 않는다."""
+    for row in PURGE_SEED["threat_news"]:
+        assert row["title"] not in text
+        assert row["summary"] not in text
+    info = psycopg.conninfo.conninfo_to_dict(database_url)
+    assert str(database_url) not in text
+    assert info["dbname"] not in text
+
+
+@pytest.fixture
+def run_purge(temp_database: str, monkeypatch, capsys):
+    """명령을 임시 DB와 테스트 설정으로 부른다. (종료 코드, 표준 출력 줄, 표준 출력+오류)."""
+
+    def call(*args: str, config: dict | None = None, before: str = CUTOFF):
+        monkeypatch.setattr(purge, "load_config", lambda: {"l3": config or purge_config()})
+        monkeypatch.setenv("DATABASE_URL", temp_database)
+        code = purge.main(["--before", before, *args])
+        out, err = capsys.readouterr()
+        return code, out.splitlines(), out + err
+
+    return call
+
+
+def test_purge_without_apply_only_counts(
+    conn: psycopg.Connection, run_purge, temp_database: str
+) -> None:
+    seed_purge(conn)
+    before = snapshot(conn)
+
+    code, lines, text = run_purge()
+
+    assert code == 0
+    assert lines == [
+        "boannews: 대상 2",
+        "thehackernews: 대상 2",
+        "plainfeed: 규칙 없음",
+        "oldfeed: 설정에 없는 출처, 남김 2",
+        "retiredfeed: 설정에 없는 출처, 남김 1",
+    ]
+    assert snapshot(conn) == before
+    assert_counts_only(text, temp_database)
+
+
+def test_purge_apply_deletes_targets_only(
+    conn: psycopg.Connection, run_purge, temp_database: str
+) -> None:
+    seed_purge(conn)
+    before = snapshot(conn)
+
+    code, lines, text = run_purge("--apply")
+
+    assert code == 0
+    assert lines == [
+        "boannews: 삭제 2",
+        "thehackernews: 삭제 2",
+        "plainfeed: 규칙 없음",
+        "oldfeed: 설정에 없는 출처, 남김 2",
+        "retiredfeed: 설정에 없는 출처, 남김 1",
+    ]
+    # 남는 것: 기준 시각과 같거나 뒤의 행(103·104·108·109·114), 패턴에 안 맞는 행(107),
+    # 규칙 없는 출처(110)와 설정에 없는 출처(111~113), 모든 cisa_kev 행(115~118)
+    assert news_ids(conn) == SEED_IDS - PURGE_TARGETS
+    after = snapshot(conn)
+    assert after["threat_news"] == [r for r in before["threat_news"] if r[0] not in PURGE_TARGETS]
+    assert after["kev_entries"] == before["kev_entries"]
+    assert_counts_only(text, temp_database)
+
+
+def test_purge_keeps_hunts_that_quote_deleted_news(conn: psycopg.Connection, run_purge) -> None:
+    seed_purge(conn)
+    before = whole_table(conn, "hunts")
+    quoted = PURGE_SEED["hunts"][0]["details"]["sources"]["news"][0]["id"]
+    assert quoted in PURGE_TARGETS
+
+    assert run_purge("--apply")[0] == 0
+
+    assert quoted not in news_ids(conn)
+    assert whole_table(conn, "hunts") == before  # details를 포함해 행 전체가 같다
+
+
+def test_purge_source_with_both_rules_takes_all_rows(conn: psycopg.Connection, run_purge) -> None:
+    seed_purge(conn)
+    rules = RULES | {
+        "boannews": {"include_categories": ["사건·사고"], "exclude_title": ["no-such-phrase"]}
+    }
+
+    code, lines, _ = run_purge("--apply", config=purge_config(rules))
+
+    assert code == 0
+    assert lines[0] == "boannews: 삭제 2"
+    assert news_ids(conn) == SEED_IDS - PURGE_TARGETS
+
+
+def test_purge_after_recollect_finds_nothing(conn: psycopg.Connection, run_purge) -> None:
+    # 필터가 없던 수집기가 쌓은 행
+    run(conn, FakeWeb(all_sources()), rules={}, now=NOW - timedelta(hours=1))
+    old = news_rows(conn)
+
+    code, lines, _ = run_purge("--apply")
+    assert code == 0
+    assert lines == ["boannews: 삭제 6", "thehackernews: 삭제 6", "plainfeed: 규칙 없음"]
+
+    run(conn, FakeWeb(all_sources()), now=LATER)
+    rows = news_rows(conn)
+    # 보안뉴스는 허용 분류만 다시 들어오고 새 id를 받는다. 옛 id는 어느 행도 가리키지 않는다
+    again = {ref for name, ref in rows if name == "boannews"}
+    assert again == {BOAN_1001, BOAN_1002, "boan-two-categories", "boan-entity"}
+    old_boan_ids = {r["id"] for (name, _), r in old.items() if name == "boannews"}
+    assert not old_boan_ids & news_ids(conn)
+    assert min(rows[("boannews", ref)]["id"] for ref in again) > max(r["id"] for r in old.values())
+
+    stored = whole_table(conn, "threat_news")
+    code, lines, _ = run_purge("--apply")
+    assert code == 0
+    assert lines == ["boannews: 삭제 0", "thehackernews: 삭제 0", "plainfeed: 규칙 없음"]
+    assert whole_table(conn, "threat_news") == stored
+
+
+def test_purge_failure_deletes_nothing(
+    conn: psycopg.Connection, run_purge, temp_database: str
+) -> None:
+    seed_purge(conn)
+    # 보안뉴스를 지운 뒤 The Hacker News를 지울 때 실패하게 한다. 예외 문구에는 제목이 들어간다
+    conn.execute(
+        "CREATE FUNCTION fail_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN"
+        " IF OLD.source = 'thehackernews' THEN RAISE EXCEPTION 'sample failure %', OLD.title;"
+        " END IF; RETURN OLD; END $$"
+    )
+    conn.execute(
+        "CREATE TRIGGER fail_delete BEFORE DELETE ON threat_news"
+        " FOR EACH ROW EXECUTE FUNCTION fail_delete()"
+    )
+    before = snapshot(conn)
+
+    code, lines, text = run_purge("--apply")
+
+    assert code == 1
+    assert lines == []  # 커밋하지 못한 삭제 건수는 내지 않는다
+    assert "DB 오류(RaiseException)" in text
+    assert snapshot(conn) == before
+    assert_counts_only(text, temp_database)
