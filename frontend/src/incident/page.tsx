@@ -10,7 +10,6 @@ import { LastUpdated } from "../last-updated";
 import { failure, useAutoRefresh } from "../live";
 import { IncidentGraph } from "../incident-graph";
 import { ReviewActions } from "../review-actions";
-import { ClassificationBasis } from "./basis";
 import { useGraphMemory } from "./graph-memory";
 import type { GraphView } from "./graph-model";
 import { EntityTable } from "./entity-table";
@@ -249,23 +248,14 @@ export function IncidentPage({ id }: { id: string }) {
           <OverviewTab data={data} showTickets={() => open("tickets")} />
         )}
         {tab === "graph" && (
-          <>
-            <IncidentGraph
-              detail={data}
-              view={view}
-              onView={openView}
-              memory={memory}
-              onMemory={setMemory}
-              start={search.get("node") ?? undefined}
-            />
-            <ClassificationBasis
-              incident={data.incident}
-              ticketGraphs={data.ticket_graphs}
-              titles={Object.fromEntries(
-                data.tickets.map((t) => [t.id, t.title]),
-              )}
-            />
-          </>
+          <IncidentGraph
+            detail={data}
+            view={view}
+            onView={openView}
+            memory={memory}
+            onMemory={setMemory}
+            start={search.get("node") ?? undefined}
+          />
         )}
         {tab === "tickets" &&
           (data.tickets.length ? (

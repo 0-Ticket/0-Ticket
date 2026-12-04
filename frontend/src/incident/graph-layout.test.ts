@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { fit, layout, type Point } from "./graph-layout";
+import { MIN_FIT, fit, layout, tiers, type Point } from "./graph-layout";
 
 const nodes = ["a", "b", "c", "d"].map((key) => ({ key }));
 const edges = [
@@ -37,16 +37,90 @@ test("when every node is pinned nothing is recomputed", () => {
   );
 });
 
-test("fit shrinks the view to hold far nodes and never enlarges it", () => {
+test("fit shrinks the view to hold far nodes, never enlarges it and never goes below 0.8", () => {
   expect(fit([], 900, 560)).toEqual({ x: 0, y: 0, k: 1 });
   expect(fit([{ x: 0, y: 0 }], 900, 560).k).toBe(1);
-  const wide = fit(
+  const near = fit(
     [
-      { x: -2000, y: 0 },
-      { x: 2000, y: 0 },
+      { x: -400, y: 0 },
+      { x: 400, y: 0 },
     ],
     900,
     560,
   );
-  expect(wide.k).toBeLessThan(0.25);
+  expect(near.k).toBeLessThan(1);
+  expect(near.k).toBeGreaterThanOrEqual(MIN_FIT);
+  const far = [
+    { x: 0, y: 0 },
+    { x: -2000, y: 300 },
+    { x: 2000, y: 3000 },
+  ];
+  const wide = fit(far, 1172, 680);
+  expect(wide.k).toBe(MIN_FIT);
+  // too big to fit: the top of the graph sits at the top of the canvas, the middle stays in the middle
+  const top = Math.min(...far.map((p) => p.y));
+  const screenTop = 680 / 2 + wide.y + top * wide.k;
+  expect(screenTop).toBeGreaterThan(0);
+  expect(screenTop).toBeLessThan(120);
+  expect(wide.x).toBeCloseTo(0, 5);
+});
+
+test("fit uses the size it is given", () => {
+  const points = [
+    { x: -600, y: 0 },
+    { x: 600, y: 0 },
+  ];
+  expect(fit(points, 1600, 680).k).toBeGreaterThan(fit(points, 1172, 680).k);
+});
+
+const kinds = (counts: Record<string, number>) =>
+  Object.entries(counts).flatMap(([kind, n]) =>
+    Array.from({ length: n }, (_, i) => ({ key: `${kind}${i}`, kind })),
+  );
+
+test("the ticket view stacks incident, tickets, alerts and entities from top to bottom", () => {
+  const at = tiers(
+    kinds({ incident: 1, ticket: 3, alert: 2, entity: 5 }),
+    new Map(),
+  );
+  const y = (key: string) => at.get(key)!.y;
+  expect(y("incident0")).toBeLessThan(y("ticket0"));
+  expect(y("ticket2")).toBeLessThan(y("alert0"));
+  expect(y("alert1")).toBeLessThan(y("entity0"));
+  expect(at.get("incident0")!.x).toBe(0);
+});
+
+test("every tier wraps at 7 nodes a row, in the given order", () => {
+  const at = tiers(kinds({ incident: 1, ticket: 9, entity: 15 }), new Map());
+  const rows = (kind: string, n: number) =>
+    new Set(Array.from({ length: n }, (_, i) => at.get(`${kind}${i}`)!.y)).size;
+  expect(rows("ticket", 9)).toBe(2);
+  expect(rows("entity", 15)).toBe(3);
+  expect(at.get("entity0")!.y).toBe(at.get("entity6")!.y);
+  expect(at.get("entity7")!.y).toBeGreaterThan(at.get("entity6")!.y);
+  expect(at.get("entity0")!.x).toBeLessThan(at.get("entity6")!.x);
+});
+
+test("pinned nodes stay put and a new node takes a free place, never on top of a pinned one", () => {
+  const first = tiers(kinds({ incident: 1, ticket: 2 }), new Map());
+  const pinned = new Map(first);
+  const next = tiers(kinds({ incident: 1, ticket: 3 }), pinned);
+  for (const [key, p] of first) expect(next.get(key)).toEqual(p);
+  const added = next.get("ticket2")!;
+  for (const p of first.values())
+    expect(Math.hypot(p.x - added.x, p.y - added.y)).toBeGreaterThan(60);
+});
+
+test("a new node whose place is taken by a pinned node moves along to a free one", () => {
+  const all = kinds({ incident: 1, ticket: 3, entity: 1 });
+  const fresh = tiers(all, new Map());
+  const blocked = fresh.get("ticket2")!;
+  // a node the user dragged onto that place earlier
+  const pinned = new Map<string, Point>([["entity0", blocked]]);
+  const next = tiers(all, pinned);
+  expect(next.get("entity0")).toEqual(blocked);
+  const moved = next.get("ticket2")!;
+  expect(Math.hypot(moved.x - blocked.x, moved.y - blocked.y)).toBeGreaterThan(
+    60,
+  );
 });

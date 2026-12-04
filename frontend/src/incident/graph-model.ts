@@ -7,6 +7,10 @@ export type GNode = {
   kind: "incident" | "ticket" | "alert" | "entity";
   id: string;
   label: string;
+  // The second text line under the node.
+  sub: string;
+  // An entity's role names, in the fixed order.
+  roles?: string[];
   type?: string;
   value?: string;
 };
@@ -31,7 +35,27 @@ export type GraphOptions = {
 
 export const ENTITY_CAP = 60;
 
+// A Map, since the type comes from the response and is never used as a plain object key (D-079).
+const TYPE_NAME = new Map([
+  ["ip", "IP"],
+  ["host", "Host"],
+  ["user", "User"],
+  ["domain", "Domain"],
+  ["url", "URL"],
+  ["file_hash", "File hash"],
+  ["process", "Process"],
+]);
+// The fixed order roles are listed in.
+export const ROLE_NAME: [string, string][] = [
+  ["src", "출발지"],
+  ["dst", "목적지"],
+  ["actor", "행위자"],
+  ["target", "대상"],
+];
+export const typeName = (type: string) => TYPE_NAME.get(type) ?? type;
+
 type Entity = { type: string; value: string; role?: string | null };
+type Roles = Map<string, Set<string>>;
 
 // Keys are JSON strings, never object keys, so a hostile entity value like "__proto__" is just text.
 const entityKey = (e: Entity) => JSON.stringify(["entity", e.type, e.value]);
@@ -41,14 +65,69 @@ const edgeOf = (from: string, to: string, arrow: boolean): GEdge => ({
   to,
   arrow,
 });
-const entityNode = (e: Entity): GNode => ({
-  key: entityKey(e),
-  kind: "entity",
-  id: e.value,
-  label: e.value,
-  type: e.type,
-  value: e.value,
-});
+// Every role an entity has anywhere in the response, as display names in the fixed order.
+export function entityRoles(roles: Roles, key: string) {
+  const has = roles.get(key);
+  return ROLE_NAME.filter(([r]) => has?.has(r)).map(([, name]) => name);
+}
+function rolesOf(detail: IncidentDetail): Roles {
+  const roles: Roles = new Map();
+  for (const item of [...detail.tickets, ...detail.alerts])
+    for (const e of item.entities as Entity[]) {
+      const key = entityKey(e);
+      if (!roles.has(key)) roles.set(key, new Set());
+      if (e.role) roles.get(key)!.add(e.role);
+    }
+  return roles;
+}
+const entityNode = (e: Entity, roles: Roles = new Map()): GNode => {
+  const named = entityRoles(roles, entityKey(e));
+  return {
+    key: entityKey(e),
+    kind: "entity",
+    id: e.value,
+    label: e.value,
+    sub: [typeName(e.type), ...(named.length ? [named.join("·")] : [])].join(
+      " · ",
+    ),
+    roles: named,
+    type: e.type,
+    value: e.value,
+  };
+};
+
+// The src → dst arrows of every alert, between entities that are both in `shown`.
+function arrowsAmong(detail: IncidentDetail, shown: Set<string>) {
+  const arrows = new Map<string, GEdge>();
+  for (const alert of detail.alerts) {
+    const role = (r: string) => [
+      ...new Set(
+        alert.entities.filter((e) => e.role === r).map((e) => entityKey(e)),
+      ),
+    ];
+    for (const from of role("src"))
+      for (const to of role("dst"))
+        if (from !== to && shown.has(from) && shown.has(to)) {
+          const edge = edgeOf(from, to, true);
+          arrows.set(edge.key, edge);
+        }
+  }
+  return arrows;
+}
+
+// Toolbar numbers, from the whole response: tickets, alerts and distinct entities of each type.
+export function counts(detail: IncidentDetail) {
+  const types = new Map<string, number>();
+  for (const key of rolesOf(detail).keys()) {
+    const [, type] = JSON.parse(key) as [string, string, string];
+    types.set(type, (types.get(type) ?? 0) + 1);
+  }
+  return {
+    tickets: detail.tickets.length,
+    alerts: detail.alerts.length,
+    types,
+  };
+}
 
 export function matches(node: GNode, query: string) {
   const needle = query.trim().toLowerCase();
@@ -62,11 +141,13 @@ export function matches(node: GNode, query: string) {
 
 function ticketGraph(detail: IncidentDetail, o: GraphOptions): Graph {
   const alertsById = new Map(detail.alerts.map((a) => [a.id, a]));
+  const roles = rolesOf(detail);
   const incident: GNode = {
     key: JSON.stringify(["incident", detail.incident.id]),
     kind: "incident",
     id: detail.incident.id,
     label: detail.incident.title || detail.incident.id,
+    sub: detail.incident.id,
   };
   const nodes = new Map<string, GNode>([[incident.key, incident]]);
   const edges = new Map<string, GEdge>();
@@ -76,11 +157,16 @@ function ticketGraph(detail: IncidentDetail, o: GraphOptions): Graph {
   };
   const types = new Set<string>();
   for (const ticket of detail.tickets) {
+    const count = ticket.alert_ids.length;
+    const folded = count
+      ? `Alert ${count}개 ${o.expanded.has(ticket.id) ? "펼침" : "접힘"}`
+      : "Alert 0개";
     const node: GNode = {
       key: JSON.stringify(["ticket", ticket.id]),
       kind: "ticket",
       id: ticket.id,
       label: ticket.title || ticket.id,
+      sub: `${folded} · ${ticket.decision ?? "판정 전"}`,
     };
     nodes.set(node.key, node);
     link(incident.key, node.key);
@@ -94,7 +180,8 @@ function ticketGraph(detail: IncidentDetail, o: GraphOptions): Graph {
         key: JSON.stringify(["alert", alert.id]),
         kind: "alert",
         id: alert.id,
-        label: `${when(alert.time)} · 엔티티 ${alert.entities.length}개`,
+        label: when(alert.time),
+        sub: `엔티티 ${alert.entities.length}개`,
       };
       nodes.set(alertNode.key, alertNode);
       link(node.key, alertNode.key);
@@ -103,7 +190,7 @@ function ticketGraph(detail: IncidentDetail, o: GraphOptions): Graph {
     const hold = (e: Entity) => {
       types.add(e.type);
       if (o.types.size && !o.types.has(e.type)) return;
-      const en = entityNode(e);
+      const en = entityNode(e, roles);
       nodes.set(en.key, en);
       link(holders.get(en.key) ?? node.key, en.key);
     };
@@ -113,9 +200,10 @@ function ticketGraph(detail: IncidentDetail, o: GraphOptions): Graph {
       for (const e of ticket.entities) if (!holders.has(entityKey(e))) hold(e);
     } else ticket.entities.forEach(hold);
   }
+  const arrows = arrowsAmong(detail, new Set(nodes.keys()));
   return {
     nodes: [...nodes.values()],
-    edges: [...edges.values()],
+    edges: [...arrows.values(), ...edges.values()],
     hidden: 0,
     total: [...nodes.values()].filter((n) => n.kind === "entity").length,
     types: [...types].sort(),
@@ -123,12 +211,12 @@ function ticketGraph(detail: IncidentDetail, o: GraphOptions): Graph {
 }
 
 function entityGraph(detail: IncidentDetail, o: GraphOptions): Graph {
+  const roles = rolesOf(detail);
   const pool = new Map<string, GNode>();
   const near = new Map<string, Set<string>>();
-  const arrows = new Map<string, GEdge>();
   const plain = new Map<string, GEdge>();
   const add = (e: Entity) => {
-    const node = entityNode(e);
+    const node = entityNode(e, roles);
     pool.set(node.key, node);
     if (!near.has(node.key)) near.set(node.key, new Set());
     return node.key;
@@ -144,18 +232,8 @@ function entityGraph(detail: IncidentDetail, o: GraphOptions): Graph {
           const edge = edgeOf(a, b, false);
           plain.set(edge.key, edge);
         }
-    const role = (r: string) => [
-      ...new Set(
-        alert.entities.filter((e) => e.role === r).map((e) => entityKey(e)),
-      ),
-    ];
-    for (const from of role("src"))
-      for (const to of role("dst"))
-        if (from !== to) {
-          const edge = edgeOf(from, to, true);
-          arrows.set(edge.key, edge);
-        }
   }
+  const arrows = arrowsAmong(detail, new Set(pool.keys()));
   // Entities of tickets with no alert are nodes without lines.
   for (const ticket of detail.tickets) ticket.entities.forEach(add);
   const types = [...new Set([...pool.values()].map((n) => n.type!))].sort();
@@ -217,6 +295,7 @@ export function directNeighbours(graph: Graph, key: string): Set<string> {
 
 // The entities joined to this one by a src → dst arrow in any alert, taken from the whole response.
 export function arrowLinks(detail: IncidentDetail, key: string) {
+  const roles = rolesOf(detail);
   const from = new Map<string, GNode>();
   const to = new Map<string, GNode>();
   for (const alert of detail.alerts) {
@@ -225,10 +304,10 @@ export function arrowLinks(detail: IncidentDetail, key: string) {
     const dst = of("dst");
     if (src.some((e) => entityKey(e) === key))
       for (const e of dst)
-        if (entityKey(e) !== key) to.set(entityKey(e), entityNode(e));
+        if (entityKey(e) !== key) to.set(entityKey(e), entityNode(e, roles));
     if (dst.some((e) => entityKey(e) === key))
       for (const e of src)
-        if (entityKey(e) !== key) from.set(entityKey(e), entityNode(e));
+        if (entityKey(e) !== key) from.set(entityKey(e), entityNode(e, roles));
   }
   return { from: [...from.values()], to: [...to.values()] };
 }
@@ -268,6 +347,6 @@ export function facts(detail: IncidentDetail, node: GNode): [string, number][] {
   );
   return [
     ["연결 Ticket", owners.length],
-    ["연결 Alert", detail.alerts.filter((a) => has(a.entities)).length],
+    ["관련 Alert", detail.alerts.filter((a) => has(a.entities)).length],
   ];
 }

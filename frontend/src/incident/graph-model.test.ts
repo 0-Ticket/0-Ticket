@@ -4,10 +4,11 @@ import {
   buildGraph,
   facts,
   arrowLinks,
+  counts,
   directNeighbours,
   type GNode,
 } from "./graph-model";
-import { graphDetail } from "./graph-sample";
+import { graphDetail, rolesDetail } from "./graph-sample";
 
 const detail = graphDetail();
 const none = {
@@ -168,8 +169,75 @@ test("facts count what an entity is connected to from the whole response", () =>
   )!;
   expect(facts(detail, hub)).toEqual([
     ["연결 Ticket", 4],
-    ["연결 Alert", 4],
+    ["관련 Alert", 4],
   ]);
   const incident = buildGraph(detail, "ticket", none).nodes[0];
   expect(facts(detail, incident)[0]).toEqual(["Ticket", 14]);
+});
+
+const roles = rolesDetail();
+const sub = (graph: { nodes: GNode[] }, type: string, value: string) =>
+  graph.nodes.find((n) => n.key === entity(type, value))?.sub;
+
+test("an entity's second line is its type and every role it has in the response, in a fixed order", () => {
+  for (const view of ["ticket", "entity"] as const) {
+    const graph = buildGraph(roles, view, none);
+    // src in one alert and dst in another
+    expect(sub(graph, "ip", "203.0.113.50")).toBe("IP · 출발지·목적지");
+    // actor and target listed as actor first, whatever order the response gives
+    expect(sub(graph, "domain", "example.org")).toBe("Domain · 행위자·대상");
+    expect(sub(graph, "user", "alice")).toBe("User · 대상");
+    // no role at all: the type alone
+    expect(sub(graph, "host", "web-1")).toBe("Host");
+  }
+});
+
+test("a ticket's second line counts its alerts, says whether they are folded, and gives the decision", () => {
+  const folded = buildGraph(roles, "ticket", none);
+  const line = (g: { nodes: GNode[] }, title: string) =>
+    g.nodes.find((n) => n.kind === "ticket" && n.label === title)?.sub;
+  expect(line(folded, "역할 Ticket 1")).toBe("Alert 1개 접힘 · malicious");
+  expect(line(folded, "역할 Ticket 2")).toBe("Alert 2개 접힘 · 판정 전");
+  const open = buildGraph(roles, "ticket", {
+    ...none,
+    expanded: new Set([roles.tickets[1].id]),
+  });
+  expect(line(open, "역할 Ticket 2")).toBe("Alert 2개 펼침 · 판정 전");
+  const alert = open.nodes.find((n) => n.kind === "alert")!;
+  expect(alert.sub).toMatch(/^엔티티 \d+개$/);
+  const lone = graphDetail();
+  const hunt = buildGraph(lone, "ticket", none).nodes.find(
+    (n) => n.kind === "ticket" && n.id === lone.tickets[13].id,
+  )!;
+  expect(hunt.sub).toMatch(/^Alert 0개 · /);
+});
+
+test("the ticket view also draws src to dst arrows between the entities it shows", () => {
+  const graph = buildGraph(roles, "ticket", none);
+  const arrows = graph.edges.filter((e) => e.arrow);
+  expect(arrows.map((e) => [e.from, e.to])).toEqual([
+    [entity("ip", "203.0.113.50"), entity("ip", "198.51.100.60")],
+    [entity("ip", "198.51.100.70"), entity("ip", "203.0.113.50")],
+  ]);
+  // a filtered-out end takes its arrow with it
+  const ipless = buildGraph(roles, "ticket", {
+    ...none,
+    types: new Set(["user"]),
+  });
+  expect(ipless.edges.some((e) => e.arrow)).toBe(false);
+  // the arrow's other end is one of the chosen node's direct neighbours (D-081)
+  const near = directNeighbours(graph, entity("ip", "198.51.100.60"));
+  expect(near.has(entity("ip", "203.0.113.50"))).toBe(true);
+});
+
+test("counts come from the whole response: tickets, alerts and distinct entities per type", () => {
+  const c = counts(roles);
+  expect(c.tickets).toBe(2);
+  expect(c.alerts).toBe(3);
+  expect(Object.fromEntries(c.types)).toEqual({
+    ip: 3,
+    host: 1,
+    user: 1,
+    domain: 1,
+  });
 });
