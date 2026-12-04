@@ -226,7 +226,7 @@ def test_verify_prompt_says_past_case_records_are_not_this_windows_evidence() ->
     assert "agl_도 근거로 들지 않는다" in text
 
 
-# 수집 Event 안내(#423, D-096)
+# 수집 Event 안내(#423, D-097)
 
 # #423 전의 작업 프롬프트 해시
 VERSIONS_BEFORE_EVENTS = {
