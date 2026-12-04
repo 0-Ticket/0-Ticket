@@ -558,3 +558,36 @@ test("the fullscreen button shows only where the browser allows it and asks for 
       .requestFullscreen;
   }
 });
+
+test("unfolding a ticket after the first picture puts its alerts between the tickets and the entities", () => {
+  const { container } = render(<Harness />);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Alert 펼치기: 샘플 Ticket 묶음" }),
+  );
+  const tops = (kind: string) =>
+    [...nodes(container, kind)].map((n) =>
+      parseFloat((n as HTMLElement).style.top),
+    );
+  expect(tops("alert")).toHaveLength(2);
+  expect(Math.max(...tops("ticket"))).toBeLessThan(Math.min(...tops("alert")));
+  expect(Math.max(...tops("alert"))).toBeLessThan(Math.min(...tops("entity")));
+});
+
+test("a node the person dragged keeps its place when a ticket unfolds; the others are placed in tiers again", () => {
+  render(<Harness />);
+  const name = "Ticket 샘플 Ticket 1";
+  fireEvent.pointerDown(node(name), { clientX: 100, clientY: 100, button: 0 });
+  fireEvent.pointerMove(node(name), { clientX: 180, clientY: 160 });
+  fireEvent.pointerUp(node(name), { clientX: 180, clientY: 160 });
+  fireEvent.click(node(name));
+  const dropped = [node(name).style.left, node(name).style.top];
+  const entityTop = parseFloat(node("ip: 203.0.113.10").style.top);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Alert 펼치기: 샘플 Ticket 묶음" }),
+  );
+  expect([node(name).style.left, node(name).style.top]).toEqual(dropped);
+  // the entities moved down to make room for the alert tier
+  expect(parseFloat(node("ip: 203.0.113.10").style.top)).toBeGreaterThan(
+    entityTop,
+  );
+});

@@ -976,6 +976,7 @@ td {
 }
 .incident-graph-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: 54px;

@@ -203,7 +203,14 @@ export function IncidentGraph({
       next.set(...extra);
       changed = true;
     }
-    if (changed) onMemory({ ...memory, [view]: next });
+    if (!changed) return;
+    const dragged = extra
+      ? {
+          ...memory.dragged,
+          [view]: new Set(memory.dragged[view]).add(extra[0]),
+        }
+      : memory.dragged;
+    onMemory({ ...memory, [view]: next, dragged });
   }
   const change = (apply: () => void) => {
     remember();
@@ -282,8 +289,19 @@ export function IncidentGraph({
   }
   // Back to the first picture: the view's remembered places are dropped and the view is fitted again.
   function reset() {
-    onMemory({ ...memory, [view]: new Map() });
+    onMemory({
+      ...memory,
+      [view]: new Map(),
+      dragged: { ...memory.dragged, [view]: new Set() },
+    });
     setVt(null);
+  }
+  // Unfolding or folding a ticket puts the ticket view back in tier order, so its alerts sit between the tickets and
+  // the entities; only the nodes the person dragged keep their place (#427, plan change).
+  function unfold(ticketId: string) {
+    const kept = [...pinned].filter(([key]) => memory.dragged[view].has(key));
+    onMemory({ ...memory, [view]: new Map(kept) });
+    setExpanded(toggle(expanded, ticketId));
   }
   const canFullscreen =
     typeof document !== "undefined" && document.fullscreenEnabled === true;
@@ -511,7 +529,7 @@ export function IncidentGraph({
                     aria-label={`Alert ${open ? "접기" : "펼치기"}: ${n.label}`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      change(() => setExpanded(toggle(expanded, n.id)));
+                      unfold(n.id);
                     }}
                   >
                     {open ? "−" : "+"}
