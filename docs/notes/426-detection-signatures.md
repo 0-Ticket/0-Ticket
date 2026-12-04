@@ -21,12 +21,12 @@ supersedes: []
 
 ## 다음 사람이 알아야 할 것
 
-- 이 작업 트리에는 실제 SIEM hit가 없다. 실제 Suricata hit의 **필드 키 구조**가 `suricata.eve.alert.*`와 맞는지 이슈 책임자가 값·주소 없이 확인해야 한다. 기존 #382 기록은 `suricata.eve.alert.signature` 경로를 가리키며, 손제작 테스트는 평평한 키와 중첩 객체를 확인한다. 실제 구조가 다르면 계획 변경 후 코드를 고쳐야 한다.
-- YAML 주석의 커버리지는 이슈에서 전달받은 수치다: Suricata signature·category 29,019/29,019, metadata 28,732/29,019; ModSecurity messages 186/186, 알럿당 1~19개. 이 작업에서 실측을 다시 하지 않았다.
+- 로컬 PostgreSQL `raw_records`를 읽기 전용으로 검사했다. Suricata 원본 29,019건 모두 `_source.suricata.eve.alert` 중첩 객체에 `signature_id`·`signature`·`category`·`rev`가 있었고, 네 경로 모두 기존 `read_value`가 읽었다. 평평한 점 키는 0건이었다. 실제 원문·값·주소는 출력하거나 저장하지 않았다.
+- Suricata 네 필드의 29,019/29,019 건수는 위 DB에서 재확인했다. metadata 28,732/29,019와 ModSecurity messages 186/186(알럿당 1~19개)는 이슈에서 받은 수치이며 이번에 다시 세지 않았다.
 - OCSF 1.9.0 로컬 정의 `src/soc/normalize/ocsf/objects.json`의 `analytic.uid_numeric`은 선택 `long_t`다. 새 샘플은 `validate_ocsf`를 통과한다.
 - 룰 `message`는 벤더 문자열이며 요청 값이 확장되어 들어올 수 있다. 마지막 `mask_headers`와 모델 입력 가림 경로를 통과하지만 모든 요청 유래 문자열의 부재를 뜻하지는 않는다.
 - 모든 룰을 보존한다는 확정 계획에 따라 임의 개수·길이 제한이나 운영 집계는 추가하지 않았다. 대량 메시지로 OCSF와 모델 입력이 커질 위험은 소비 단계에서 별도 검토할 수 있다. 기존 Alert 재처리, Ticket·Incident 재분류, 임베딩·Qdrant 변경은 하지 않았다.
-- Claude Code 읽기 전용 검토를 두 번 받았다. 지적된 누락 필드 예외, 요청 조각 검사, 주석 출처, 경계 테스트를 수정했다. 실제 키 구조 확인은 사람에게 남은 완료 기준이다.
+- Claude Code 읽기 전용 검토를 두 번 받았다. 지적된 누락 필드 예외, 요청 조각 검사, 주석 출처, 경계 테스트를 수정했다. 지적 당시 미확인이던 실제 Suricata 키 구조도 위와 같이 확인했다.
 
 ## 확인 방법
 
@@ -34,4 +34,4 @@ supersedes: []
 - `uv run ruff format --check .`: 통과.
 - `uv run ruff check .`: 통과.
 - `uv run pytest -q`: 3,133 passed, 927 deselected. 기존 마커 설정에 따라 제외된 테스트다.
-- 실제 SIEM hit 키 구조 확인: 이슈 책임자 답변 대기. 값과 내부 주소는 기록하지 않는다.
+- 실제 Suricata 원본 29,019건의 키 구조 확인: 중첩 객체에서 네 필드 29,019/29,019, 점 키 0/29,019. 무작위 30건을 현 코드로 재정규화해 전 건 `types`·`related_analytics` 생성 및 `validate_ocsf` 통과.
