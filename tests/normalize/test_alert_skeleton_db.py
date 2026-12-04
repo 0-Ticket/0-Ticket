@@ -154,6 +154,23 @@ def test_event_that_fails_validation_is_failed_with_null_outcome(
     assert conn.execute("SELECT count(*) FROM events").fetchone() == (0,)
 
 
+def test_alert_save_and_status_are_written_together(
+    conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ids = add_raw(conn, ALERTS[:1])
+
+    def broken(*args: Any) -> None:
+        raise psycopg.errors.DataError
+
+    monkeypatch.setattr(store_module, "_insert_result", broken)
+
+    result = run(SETTINGS, conn, "owner-1")
+
+    assert result.failures == {"db_error": 1}
+    assert status_of(conn, ids[ALERTS[0]["case"]]) == ("failed", "db_error", None, [], None)
+    assert conn.execute("SELECT count(*) FROM alerts").fetchone() == (0,)
+
+
 def test_event_save_and_status_are_written_together(
     conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
 ) -> None:

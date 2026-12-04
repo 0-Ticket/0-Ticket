@@ -13,6 +13,7 @@ from soc.ids import new_id
 from soc.normalize.errors import NormalizeError
 from soc.normalize.mapping import RawRow, normalize
 from soc.normalize.ocsf_schema import validate_ocsf
+from soc.normalize.paths import read_value
 from soc.normalize.transforms import is_ip
 
 CASES = json.loads(
@@ -22,7 +23,14 @@ CASES = json.loads(
 BY_CASE = {case["case"]: case for case in CASES}
 OMISSION_CASES = [
     BY_CASE[name]
-    for name in ("alert_flat_destination", "web_nested", "cloud_ipv6", "base_destination")
+    for name in (
+        "alert_flat_destination",
+        "alert_same_ip",
+        "alert_destination_only",
+        "web_nested",
+        "cloud_ipv6",
+        "base_destination",
+    )
 ]
 
 
@@ -73,7 +81,10 @@ def test_invalid_flat_destination_does_not_fall_back_or_create_empty_objects(
     assert "dst_endpoint" not in row["ocsf"]
     assert not any("dst_endpoint" in e for e in row["ocsf"].get("evidences", []))
     assert "unmapped" not in row["ocsf"]
-    assert {"type": "ip", "value": "198.51.100.7", "role": "src"} in row["entities"]
+    src = read_value(source, "source.ip")
+    assert [e for e in row["entities"] if e["role"] == "src"] == (
+        [{"type": "ip", "value": src, "role": "src"}] if src else []
+    )
 
 
 @pytest.mark.parametrize("case", OMISSION_CASES, ids=lambda case: case["case"])

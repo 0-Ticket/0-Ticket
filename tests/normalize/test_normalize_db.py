@@ -215,6 +215,41 @@ def test_retry_run_retries_only_failures_and_adds_no_duplicates(conn: psycopg.Co
     assert attempts == [(2,)]
 
 
+def test_retry_succeeds_after_transient_lookup_failure(
+    conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case = next(c for c in CASES if c["case"] == "alert_flat_keys")
+    raw_id = add_raw_records(conn, [case])["alert_flat_keys"]
+    before = originals_hash(conn)
+
+    def fail(*args: Any) -> None:
+        raise AssetLookupError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(run_module, "lookup_assets", fail)
+        first = run(SETTINGS, conn, owner())
+    assert first.failures == {"asset_lookup_failed": 1}
+    result = run_failed(SETTINGS, conn, owner())
+
+    assert (result.claimed, result.succeeded, result.failed) == (1, 1, 0)
+    status = conn.execute(
+        "SELECT status, attempts, result_kind, result_id FROM normalize_status WHERE raw_id = %s",
+        (raw_id,),
+    ).fetchone()
+    assert status[:3] == ("succeeded", 2, "alert")
+    assert status[3] is not None
+    assert conn.execute("SELECT count(*) FROM alerts WHERE raw_id = %s", (raw_id,)).fetchone() == (
+        1,
+    )
+    assert originals_hash(conn) == before
+
+    second = run_failed(SETTINGS, conn, owner())
+    assert second.claimed == 0
+    assert conn.execute("SELECT count(*) FROM alerts WHERE raw_id = %s", (raw_id,)).fetchone() == (
+        1,
+    )
+
+
 def test_retry_succeeds_after_mapping_is_corrected(
     conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
 ) -> None:
