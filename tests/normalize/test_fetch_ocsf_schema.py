@@ -66,8 +66,9 @@ def _server() -> dict:
     }
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def small_counts(monkeypatch):
+    """가짜 서버의 크기에 맞춘 기대 개수."""
     monkeypatch.setattr(fetch, "CLASS_COUNT", 2)
     monkeypatch.setattr(fetch, "OBJECT_COUNT", 1)
 
@@ -99,6 +100,7 @@ def _run(out: Path, server: dict, requests: list | None = None) -> int:
     return fetch.main(transport=httpx.MockTransport(handle), out=out)
 
 
+@pytest.mark.usefixtures("small_counts")
 def test_fetches_every_listed_definition_and_writes_utf8_lf(tmp_path: Path) -> None:
     out = _out(tmp_path)
     requests: list[httpx.Request] = []
@@ -161,7 +163,7 @@ def test_fetches_every_listed_definition_and_writes_utf8_lf(tmp_path: Path) -> N
         "dangling_object_reference",
     ],
 )
-def test_any_failure_writes_nothing(tmp_path: Path, break_server) -> None:
+def test_any_failure_writes_nothing(small_counts, tmp_path: Path, break_server) -> None:
     out = _out(tmp_path)
     before = _snapshot(out)
     server = _server()
