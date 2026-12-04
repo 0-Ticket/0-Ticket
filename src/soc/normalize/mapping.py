@@ -14,6 +14,7 @@ from soc.contracts.event import event_class, event_summary, event_time
 from soc.ids import new_id
 from soc.normalize.errors import NormalizeError
 from soc.normalize.mask import mask_headers
+from soc.normalize.ocsf_schema import class_category
 from soc.normalize.paths import read_value as _value
 from soc.normalize.tables import (
     COMMON,
@@ -39,8 +40,6 @@ OBSERVABLE_TYPE_IDS = {
     "process": 9,
 }
 ANALYTIC_RULE = 1
-# 개발용 시드가 사용하는 이벤트 클래스의 OCSF 카테고리 번호
-EVENT_CATEGORIES = {0: 0, 2003: 2, 3002: 3, 4001: 4, 4002: 4, 4003: 4, 6003: 6}
 # common 표에서 값을 얻지 못하면 해석할 수 없는 알럿으로 보고 폴백하는 target과 사유(D-059).
 # 순서대로 본다
 _FALLBACK_TARGETS = (
@@ -392,7 +391,7 @@ def seed_event_ocsf(record: dict[str, Any], time_ms: int, message: str) -> dict[
     extra = {key: value for key, value in record.items() if key not in ("class_uid", "activity_id")}
     document = _ocsf(
         class_uid,
-        EVENT_CATEGORIES[class_uid],
+        class_category(class_uid),
         record.get("activity_id", UNKNOWN_ID),
         time_ms,
         1,
