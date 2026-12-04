@@ -1,4 +1,6 @@
-# ModSecurity 알럿. source.ip만 있는 common 엔티티에 transaction.*의 목적지를 더한다(실제 알럿 54건 모두에 있다).
+# ModSecurity 알럿. common의 source.ip 엔티티에 transaction.* 목적지를 더한다(이전 표본 54건).
+# #426 이슈에서 확인한 transaction.messages: 186/186, 원소 1~19개.
+# ruleId·message·ver·attack-* 태그는 mapping.py의 _detection_signatures가 OCSF로 옮긴다.
 # headers.Host는 45건에만 있어 쓰지 않는다. host_port는 계약에 포트 칸이 없어 읽지 않는다.
 detect:
   - field: [event.module, kibana.alert.original_event.module]

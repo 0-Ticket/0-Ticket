@@ -1,4 +1,6 @@
-# Suricata 알럿. 엔티티는 common의 ECS 표준 항목이 만든다. suricata.eve.* 값은 샘플로 확인한 것이 없어 넣지 않는다.
+# Suricata 알럿. 엔티티는 common의 ECS 표준 항목이 만든다.
+# #426 이슈에서 확인한 건수: signature_id·signature·category 29,019/29,019, metadata 28,732/29,019. 실제 hit 키 구조는 확인 대기.
+# category·signature_id·signature·rev는 mapping.py의 _detection_signatures가 OCSF로 옮긴다.
 # event.module을 먼저 보고 없을 때만 kibana.alert.original_event.module을 본다.
 detect:
   - field: [event.module, kibana.alert.original_event.module]

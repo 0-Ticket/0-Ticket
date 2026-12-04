@@ -111,12 +111,111 @@ def test_samples_become_a_detection_finding(case: dict[str, Any]) -> None:
         assert ocsf["finding_info"]["desc"] == expect["desc"]
     assert ocsf.get("risk_score") == expect.get("risk_score")
     assert attack_ids(ocsf) == expect["attacks"]
+    assert ocsf["finding_info"].get("types") == expect.get("types")
+    assert ocsf["finding_info"].get("related_analytics") == expect.get("related_analytics")
+    assert all(
+        marker not in json.dumps(ocsf)
+        for marker in (
+            "DO-NOT-COPY-REQUEST",
+            "DO-NOT-COPY-DATA",
+            "DO-NOT-COPY-MATCH",
+            "DO-NOT-COPY-HEADER",
+        )
+    )
     assert triples(row) == expect["entities"]
     assert row["triage"] is None
     assert row["details"] == {}
     assert "unmapped" not in ocsf
     assert ocsf["metadata"]["version"] == "1.9.0"
     assert SENSOR_ID not in json.dumps([row["entities"], ocsf, row["details"]])
+
+
+@pytest.mark.parametrize(
+    ("module", "vendor", "expected"),
+    [
+        (
+            "suricata",
+            {"suricata.eve.alert.category": [], "suricata.eve.alert.signature_id": {}},
+            None,
+        ),
+        (
+            "modsecurity",
+            {
+                "transaction.messages": [
+                    {"details": {"ruleId": "942100", "tags": None}, "message": "Rule"}
+                ]
+            },
+            [{"type_id": 1, "uid": "942100", "uid_numeric": 942100, "name": "Rule"}],
+        ),
+        ("modsecurity", {"transaction.messages": [None, {"details": {"ruleId": []}}]}, None),
+        ("modsecurity", {"transaction.messages": {}}, None),
+        ("modsecurity", {"transaction": "text"}, None),
+        (
+            "modsecurity",
+            {"transaction.messages": [{"details": "text", "message": "Named rule"}]},
+            [{"type_id": 1, "name": "Named rule"}],
+        ),
+    ],
+)
+def test_unreadable_vendor_fields_do_not_lower_quality(
+    module: str, vendor: dict[str, Any], expected: list[dict[str, Any]] | None
+) -> None:
+    raw = alert_with(
+        {
+            "event": {"module": module},
+            "kibana.alert.original_time": "2026-11-13T00:00:00.000Z",
+            "kibana.alert.severity": "low",
+            "kibana.alert.rule.rule_id": "kibana-rule-1",
+            **vendor,
+        }
+    )
+
+    result = check(normalize(raw))
+
+    assert result.outcome == "ok"
+    assert result.row["ocsf"]["finding_info"].get("types") is None
+    assert result.row["ocsf"]["finding_info"].get("related_analytics") == expected
+
+
+def test_category_survives_when_signature_fields_are_unreadable() -> None:
+    raw = alert_with(
+        {
+            "event": {"module": "suricata"},
+            "suricata.eve.alert.category": "Misc Attack",
+            "suricata.eve.alert.signature_id": {},
+            "suricata.eve.alert.signature": [],
+        }
+    )
+
+    finding = check(normalize(raw)).row["ocsf"]["finding_info"]
+
+    assert finding["types"] == ["Misc Attack"]
+    assert "related_analytics" not in finding
+
+
+@pytest.mark.parametrize(
+    ("rule_id", "expected_uid", "expected_numeric"),
+    [(True, None, None), ("9223372036854775808", "9223372036854775808", None)],
+)
+def test_invalid_or_oversized_rule_ids_keep_the_name(
+    rule_id: Any, expected_uid: str | None, expected_numeric: int | None
+) -> None:
+    raw = alert_with(
+        {
+            "event": {"module": "modsecurity"},
+            "transaction.messages": [
+                {"details": {"ruleId": rule_id, "tags": ["attack- "]}, "message": "Named rule"}
+            ],
+        }
+    )
+
+    finding = check(normalize(raw)).row["ocsf"]["finding_info"]
+    analytic = finding["related_analytics"][0]
+
+    assert analytic["name"] == "Named rule"
+    assert analytic.get("uid") == expected_uid
+    assert analytic.get("uid_numeric") == expected_numeric
+    assert "types" not in finding
 
 
 @pytest.mark.parametrize("case", FOUND, ids=lambda case: case["case"])
