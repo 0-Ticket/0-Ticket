@@ -1,4 +1,7 @@
-# Suricata 알럿. 엔티티는 common의 ECS 표준 항목이 만든다. suricata.eve.* 값은 샘플로 확인한 것이 없어 넣지 않는다.
+# Suricata 알럿. 엔티티는 common의 ECS 표준 항목이 만든다.
+# 로컬 DB 원본 29,019건 모두에서 alert의 signature_id·signature·category·rev가 중첩 키로 확인됐다.
+# alert.metadata는 이슈에서 전달받은 수치 28,732/29,019이며 이번 매핑 범위 밖이다.
+# category·signature_id·signature·rev는 mapping.py의 _detection_signatures가 OCSF로 옮긴다.
 # event.module을 먼저 보고 없을 때만 kibana.alert.original_event.module을 본다.
 detect:
   - field: [event.module, kibana.alert.original_event.module]

@@ -633,5 +633,333 @@
       "time": "2026-11-13T01:00:00.000Z",
       "time_from": "fetched_at"
     }
+  },
+  {
+    "case": "suricata_signature_nested",
+    "original": {
+      "_id": "suricata_signature_nested",
+      "_source": {
+        "@timestamp": "2026-11-13T00:00:00.000Z",
+        "kibana.alert.uuid": "sig-suricata_signature_nested",
+        "kibana.alert.original_time": "2026-11-13T00:00:00.000Z",
+        "kibana.alert.rule.name": "Synthetic detection",
+        "kibana.alert.severity": "low",
+        "kibana.alert.rule.rule_id": "kibana-rule-1",
+        "event": {
+          "module": "suricata"
+        },
+        "suricata": {
+          "eve": {
+            "alert": {
+              "category": "Web Application Attack",
+              "signature_id": 9000001,
+              "signature": "Synthetic web rule",
+              "rev": 3
+            }
+          }
+        }
+      }
+    },
+    "expect": {
+      "source": "suricata",
+      "outcome": "ok",
+      "error_code": null,
+      "missing_fields": [],
+      "class_uid": 2004,
+      "time": "2026-11-13T00:00:00.000Z",
+      "start_time": "2026-11-13T00:00:00.000Z",
+      "severity": 2,
+      "rule_id": "kibana-rule-1",
+      "title": "Synthetic detection",
+      "message": "Synthetic detection",
+      "attacks": [],
+      "entities": [],
+      "types": [
+        "Web Application Attack"
+      ],
+      "related_analytics": [
+        {
+          "type_id": 1,
+          "uid": "9000001",
+          "uid_numeric": 9000001,
+          "name": "Synthetic web rule",
+          "version": "3",
+          "category": "Web Application Attack"
+        }
+      ]
+    }
+  },
+  {
+    "case": "suricata_signature_flat",
+    "original": {
+      "_id": "suricata_signature_flat",
+      "_source": {
+        "@timestamp": "2026-11-13T00:00:00.000Z",
+        "kibana.alert.uuid": "sig-suricata_signature_flat",
+        "kibana.alert.original_time": "2026-11-13T00:00:00.000Z",
+        "kibana.alert.rule.name": "Synthetic detection",
+        "kibana.alert.severity": "low",
+        "kibana.alert.rule.rule_id": "kibana-rule-1",
+        "event": {
+          "module": "suricata"
+        },
+        "suricata.eve.alert.category": "Misc Attack",
+        "suricata.eve.alert.signature_id": "9000002",
+        "suricata.eve.alert.signature": "Synthetic reputation rule",
+        "suricata.eve.alert.rev": "2"
+      }
+    },
+    "expect": {
+      "source": "suricata",
+      "outcome": "ok",
+      "error_code": null,
+      "missing_fields": [],
+      "class_uid": 2004,
+      "time": "2026-11-13T00:00:00.000Z",
+      "start_time": "2026-11-13T00:00:00.000Z",
+      "severity": 2,
+      "rule_id": "kibana-rule-1",
+      "title": "Synthetic detection",
+      "message": "Synthetic detection",
+      "attacks": [],
+      "entities": [],
+      "types": [
+        "Misc Attack"
+      ],
+      "related_analytics": [
+        {
+          "type_id": 1,
+          "uid": "9000002",
+          "uid_numeric": 9000002,
+          "name": "Synthetic reputation rule",
+          "version": "2",
+          "category": "Misc Attack"
+        }
+      ]
+    }
+  },
+  {
+    "case": "modsecurity_multiple_rules",
+    "original": {
+      "_id": "modsecurity_multiple_rules",
+      "_source": {
+        "@timestamp": "2026-11-13T00:00:00.000Z",
+        "kibana.alert.uuid": "sig-modsecurity_multiple_rules",
+        "kibana.alert.original_time": "2026-11-13T00:00:00.000Z",
+        "kibana.alert.rule.name": "Synthetic detection",
+        "kibana.alert.severity": "low",
+        "kibana.alert.rule.rule_id": "kibana-rule-1",
+        "event": {
+          "module": "modsecurity"
+        },
+        "transaction": {
+          "messages": [
+            {
+              "details": {
+                "ruleId": "942100",
+                "ver": "OWASP_CRS/4.0",
+                "tags": [
+                  "attack-sqli",
+                  "paranoia-level/1"
+                ],
+                "data": "DO-NOT-COPY-DATA",
+                "match": "DO-NOT-COPY-MATCH"
+              },
+              "message": "Synthetic SQLi rule"
+            },
+            {
+              "details": {
+                "ruleId": "934200",
+                "ver": "OWASP_CRS/4.0",
+                "tags": [
+                  "attack-ssti",
+                  "attack-injection-generic"
+                ]
+              },
+              "message": "Synthetic template rule"
+            },
+            {
+              "details": {
+                "ruleId": "921200",
+                "ver": "OWASP_CRS/4.0",
+                "tags": [
+                  "paranoia-level/1"
+                ]
+              },
+              "message": "Synthetic LDAP rule"
+            },
+            {
+              "details": {
+                "ruleId": "942100",
+                "ver": "OWASP_CRS/4.0",
+                "tags": [
+                  "attack-sqli",
+                  "paranoia-level/1"
+                ]
+              },
+              "message": "Synthetic SQLi rule"
+            },
+            {
+              "details": {
+                "ruleId": "942100",
+                "ver": "OWASP_CRS/4.0",
+                "tags": [
+                  "attack-sqli"
+                ]
+              },
+              "message": "Different SQLi message"
+            },
+            {
+              "details": {
+                "ruleId": "942100",
+                "ver": "OWASP_CRS/4.0",
+                "tags": [
+                  "attack-sqli",
+                  "attack-injection-generic"
+                ]
+              },
+              "message": "Synthetic SQLi rule"
+            }
+          ],
+          "request": {
+            "body": "DO-NOT-COPY-REQUEST",
+            "headers": {
+              "X-Synthetic": "DO-NOT-COPY-HEADER"
+            }
+          }
+        }
+      }
+    },
+    "expect": {
+      "source": "modsecurity",
+      "outcome": "ok",
+      "error_code": null,
+      "missing_fields": [],
+      "class_uid": 2004,
+      "time": "2026-11-13T00:00:00.000Z",
+      "start_time": "2026-11-13T00:00:00.000Z",
+      "severity": 2,
+      "rule_id": "kibana-rule-1",
+      "title": "Synthetic detection",
+      "message": "Synthetic detection",
+      "attacks": [],
+      "entities": [],
+      "types": [
+        "attack-sqli",
+        "attack-ssti",
+        "attack-injection-generic"
+      ],
+      "related_analytics": [
+        {
+          "type_id": 1,
+          "uid": "942100",
+          "uid_numeric": 942100,
+          "name": "Synthetic SQLi rule",
+          "version": "OWASP_CRS/4.0",
+          "category": "attack-sqli"
+        },
+        {
+          "type_id": 1,
+          "uid": "934200",
+          "uid_numeric": 934200,
+          "name": "Synthetic template rule",
+          "version": "OWASP_CRS/4.0"
+        },
+        {
+          "type_id": 1,
+          "uid": "921200",
+          "uid_numeric": 921200,
+          "name": "Synthetic LDAP rule",
+          "version": "OWASP_CRS/4.0"
+        },
+        {
+          "type_id": 1,
+          "uid": "942100",
+          "uid_numeric": 942100,
+          "name": "Different SQLi message",
+          "version": "OWASP_CRS/4.0",
+          "category": "attack-sqli"
+        },
+        {
+          "type_id": 1,
+          "uid": "942100",
+          "uid_numeric": 942100,
+          "name": "Synthetic SQLi rule",
+          "version": "OWASP_CRS/4.0"
+        }
+      ]
+    }
+  },
+  {
+    "case": "modsecurity_noise_rules_preserved",
+    "original": {
+      "_id": "modsecurity_noise_rules_preserved",
+      "_source": {
+        "@timestamp": "2026-11-13T00:00:00.000Z",
+        "kibana.alert.uuid": "sig-modsecurity_noise_rules_preserved",
+        "kibana.alert.original_time": "2026-11-13T00:00:00.000Z",
+        "kibana.alert.rule.name": "Synthetic detection",
+        "kibana.alert.severity": "low",
+        "kibana.alert.rule.rule_id": "kibana-rule-1",
+        "event": {
+          "module": "modsecurity"
+        },
+        "transaction.messages": [
+          {
+            "details": {
+              "ruleId": 920350,
+              "ver": 4,
+              "tags": [
+                "attack-protocol"
+              ]
+            },
+            "message": "Synthetic IP host rule"
+          },
+          {
+            "details": {
+              "ruleId": "949110",
+              "tags": [
+                "anomaly-evaluation"
+              ]
+            },
+            "message": "Synthetic score rule"
+          }
+        ]
+      }
+    },
+    "expect": {
+      "source": "modsecurity",
+      "outcome": "ok",
+      "error_code": null,
+      "missing_fields": [],
+      "class_uid": 2004,
+      "time": "2026-11-13T00:00:00.000Z",
+      "start_time": "2026-11-13T00:00:00.000Z",
+      "severity": 2,
+      "rule_id": "kibana-rule-1",
+      "title": "Synthetic detection",
+      "message": "Synthetic detection",
+      "attacks": [],
+      "entities": [],
+      "types": [
+        "attack-protocol"
+      ],
+      "related_analytics": [
+        {
+          "type_id": 1,
+          "uid": "920350",
+          "uid_numeric": 920350,
+          "name": "Synthetic IP host rule",
+          "version": "4",
+          "category": "attack-protocol"
+        },
+        {
+          "type_id": 1,
+          "uid": "949110",
+          "uid_numeric": 949110,
+          "name": "Synthetic score rule"
+        }
+      ]
+    }
   }
 ]

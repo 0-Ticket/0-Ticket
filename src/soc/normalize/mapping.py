@@ -183,6 +183,11 @@ def _finding(raw: RawRow) -> Result:
     finding_info = extra["finding_info"]
     finding_info["analytic"]["type_id"] = ANALYTIC_RULE
     finding_info["attacks"] = _attacks(source) or None
+    types, related_analytics = _detection_signatures(source, alert_source)
+    if types:
+        finding_info["types"] = types
+    if related_analytics:
+        finding_info["related_analytics"] = related_analytics
     ocsf = finding_ocsf(extra, time_ms, entities, start_ms)
     # 소스별 매퍼가 값을 더해도 마지막에 한 번 가려 빠뜨리지 못하게 한다(컬럼은 가린 ocsf에서 파생)
     row = alert_row(new_id("alt"), raw.id, mask_headers(ocsf), entities)
@@ -221,6 +226,91 @@ def _detect_source(hit: dict[str, Any]) -> str:
         hit: raw.original.
     """
     return matching_source(load_tables(), hit) or "unknown"
+
+
+def _signature_text(value: Any) -> str | None:
+    """Keep readable signature fields and stringify numeric IDs and versions."""
+    if isinstance(value, str):
+        return value if value.strip() else None
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    return None
+
+
+def _rule_analytic(
+    rule_id: Any, name: Any, version: Any, category: str | None = None
+) -> dict[str, Any] | None:
+    """Build an OCSF analytic from the readable rule fields."""
+    uid = _signature_text(rule_id)
+    rule_name = name if isinstance(name, str) and name.strip() else None
+    if uid is None and rule_name is None:
+        return None
+    analytic: dict[str, Any] = {"type_id": ANALYTIC_RULE}
+    if uid is not None:
+        analytic["uid"] = uid
+        if uid.isascii() and uid.isdecimal():
+            try:
+                numeric = int(uid)
+                if numeric <= 2**63 - 1:
+                    analytic["uid_numeric"] = numeric
+            except ValueError:
+                # Python rejects decimal strings beyond its configured digit limit.
+                pass
+    if rule_name is not None:
+        analytic["name"] = rule_name
+    if (rule_version := _signature_text(version)) is not None:
+        analytic["version"] = rule_version
+    if category is not None:
+        analytic["category"] = category
+    return analytic
+
+
+def _detection_signatures(
+    source: dict[str, Any], alert_source: str
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """Extract detection types and rules for finding_info."""
+    if alert_source == "suricata":
+        prefix = "suricata.eve.alert."
+        category = _value(source, prefix + "category")
+        category = category if isinstance(category, str) and category.strip() else None
+        analytic = _rule_analytic(
+            _value(source, prefix + "signature_id"),
+            _value(source, prefix + "signature"),
+            _value(source, prefix + "rev"),
+            category,
+        )
+        return ([category] if category else [], [analytic] if analytic else [])
+    if alert_source != "modsecurity":
+        return [], []
+
+    messages = _value(source, "transaction.messages")
+    types: list[str] = []
+    analytics: list[dict[str, Any]] = []
+    for message in messages if isinstance(messages, list) else []:
+        if not isinstance(message, dict):
+            continue
+        tags = _value(message, "details.tags")
+        attack_tags = list(
+            dict.fromkeys(
+                tag
+                for tag in (tags if isinstance(tags, list) else [])
+                if isinstance(tag, str)
+                and tag.startswith("attack-")
+                and tag.removeprefix("attack-").strip()
+            )
+        )
+        for tag in attack_tags:
+            if tag not in types:
+                types.append(tag)
+        analytic = _rule_analytic(
+            _value(message, "details.ruleId"),
+            _value(message, "message"),
+            _value(message, "details.ver"),
+            attack_tags[0] if len(attack_tags) == 1 else None,
+        )
+        if analytic is not None and analytic not in analytics:
+            analytics.append(analytic)
+    return types, analytics
 
 
 def _attacks(source: dict[str, Any]) -> list[dict[str, Any]]:
