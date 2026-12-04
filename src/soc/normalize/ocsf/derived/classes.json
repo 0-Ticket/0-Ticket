@@ -1,0 +1,636 @@
+[
+ {
+  "caption": "Base Event",
+  "category_uid": 0,
+  "description": "The base event is a generic and concrete event. It also defines a set of attributes available in most event classes. As a generic event that does not belong to any event category, it could be used to log events that are not otherwise defined by the schema.",
+  "name": "base_event",
+  "uid": 0
+ },
+ {
+  "caption": "File System Activity",
+  "category_uid": 1,
+  "description": "File System Activity events report when a process performs an action on a file or folder.",
+  "name": "file_activity",
+  "uid": 1001
+ },
+ {
+  "caption": "Kernel Extension Activity",
+  "category_uid": 1,
+  "description": "Kernel Extension events report when a driver/extension is loaded or unloaded into the kernel",
+  "name": "kernel_extension_activity",
+  "uid": 1002
+ },
+ {
+  "caption": "Kernel Activity",
+  "category_uid": 1,
+  "description": "Kernel Activity events report when an process creates, reads, or deletes a kernel resource.",
+  "name": "kernel_activity",
+  "uid": 1003
+ },
+ {
+  "caption": "Memory Activity",
+  "category_uid": 1,
+  "description": "Memory Activity events report when a process has memory allocated, read/modified, or other manipulation activities - such as a buffer overflow or turning off data execution protection (DEP).",
+  "name": "memory_activity",
+  "uid": 1004
+ },
+ {
+  "caption": "Module Activity",
+  "category_uid": 1,
+  "description": "Module Activity events report when an endpoint process acts on a <code>module</code>.",
+  "name": "module_activity",
+  "uid": 1005
+ },
+ {
+  "caption": "Scheduled Job Activity",
+  "category_uid": 1,
+  "description": "Scheduled Job Activity events report activities related to scheduled jobs or tasks.",
+  "name": "scheduled_job_activity",
+  "uid": 1006
+ },
+ {
+  "caption": "Process Activity",
+  "category_uid": 1,
+  "description": "Process Activity events report when a process launches, injects, opens or terminates another process, successful or otherwise.",
+  "name": "process_activity",
+  "uid": 1007
+ },
+ {
+  "caption": "Event Log Activity",
+  "category_uid": 1,
+  "description": "Event Log Activity events report actions pertaining to the system's event logging service(s), such as disabling logging or clearing the log data.",
+  "name": "event_log_actvity",
+  "uid": 1008
+ },
+ {
+  "caption": "Script Activity",
+  "category_uid": 1,
+  "description": "Script Activity events report when a process executes a script.",
+  "name": "script_activity",
+  "uid": 1009
+ },
+ {
+  "caption": "Peripheral Activity",
+  "category_uid": 1,
+  "description": "Peripheral Activity events log a system's interactions with external, connectable, and detachable hardware. These events provide visibility into the external devices connected to and used by a system.",
+  "name": "peripheral_activity",
+  "uid": 1010
+ },
+ {
+  "caption": "Device Power State Activity",
+  "category_uid": 1,
+  "description": "Device Power State Activity events report activities related to power state changes of a system.",
+  "name": "device_power_state_activity",
+  "uid": 1011
+ },
+ {
+  "caption": "Clipboard Activity",
+  "category_uid": 1,
+  "description": "Clipboard Activity events report when a process performs an action on a clipboard.",
+  "name": "clipboard_activity",
+  "uid": 1012
+ },
+ {
+  "caption": "Security Finding",
+  "category_uid": 2,
+  "deprecated": true,
+  "description": "Security Finding events describe findings, detections, anomalies, alerts and/or actions performed by security products",
+  "name": "security_finding",
+  "uid": 2001
+ },
+ {
+  "caption": "Vulnerability Finding",
+  "category_uid": 2,
+  "description": "The Vulnerability Finding event is a notification about weakness in an information system, system security procedures, internal controls, or implementation that could be exploited or triggered by a threat source. Note: if the event producer is a security control, the <code>security_control</code> profile should be applied and its <code>attacks</code> information, if present, should be duplicated into the <code>finding_info</code> object. <br><strong>Note: </strong>If the Finding is an incident, i.e. requires incident workflow, also apply the <code>incident</code> profile  or aggregate this finding into an <code>Incident Finding</code>.",
+  "name": "vulnerability_finding",
+  "uid": 2002
+ },
+ {
+  "caption": "Compliance Finding",
+  "category_uid": 2,
+  "description": "Compliance Finding events describe results of evaluations performed against resources, to check compliance with various Industry Frameworks or Security Standards such as <code>NIST SP 800-53, CIS AWS Foundations Benchmark v1.4.0, ISO/IEC 27001</code> etc. Note: if the event producer is a security control, the <code>security_control</code> profile should be applied and its <code>attacks</code> information, if present, should be duplicated into the <code>finding_info</code> object. <br><strong>Note: </strong>If the Finding is an incident, i.e. requires incident workflow, also apply the <code>incident</code> profile or aggregate this finding into an <code>Incident Finding</code>.",
+  "name": "compliance_finding",
+  "uid": 2003
+ },
+ {
+  "caption": "Detection Finding",
+  "category_uid": 2,
+  "description": "A Detection Finding describes detections or alerts generated by security products using correlation engines, detection engines or other methodologies.<br><strong>Note: </strong>If the event producer is a security control, the <code>Security Control</code> profile should be applied and its <code>attacks</code> information, if present, should be duplicated into the <code>finding_info</code> object. <br><strong>Note: </strong>If the Finding is an incident, i.e. requires incident workflow, also apply the <code>Incident</code> profile or aggregate the finding into an <code>Incident Finding</code>.<p><strong>Note: </strong>Findings are mutable and as such have a lifecycle, via <code>Update</code> activities. When modeling atomic alerts, you are encouraged to consider using the <code>Security Control</code> profile with the activity event associated with the alert. See the referenced article below.",
+  "name": "detection_finding",
+  "uid": 2004
+ },
+ {
+  "caption": "Incident Finding",
+  "category_uid": 2,
+  "description": "An Incident Finding reports the creation, update, or closure of security incidents as a result of detections and/or analytics. <br><strong>Note: </strong><code>Incident Finding</code> implicitly includes the <code>incident</code> profile and it should be added to the <code>metadata.profiles[]</code> array.",
+  "name": "incident_finding",
+  "uid": 2005
+ },
+ {
+  "caption": "Data Security Finding",
+  "category_uid": 2,
+  "description": "A Data Security Finding describes detections or alerts generated by various data security products such as Data Loss Prevention (DLP), Data Classification, Secrets Management, Digital Rights Management (DRM), Data Security Posture Management (DSPM), and similar tools. These detections or alerts can be created using fingerprinting, statistical analysis, machine learning or other methodologies. The finding describes the actors and endpoints who accessed or own the sensitive data, as well as the resources which store the sensitive data. Note: if the event producer is a security control, the <code>security_control</code> profile should be applied and its <code>attacks</code> information, if present, should be duplicated into the <code>finding_info</code> object. <br><strong>Note: </strong>If the Finding is an incident, i.e. requires incident workflow, also apply the <code>incident</code> profile  or aggregate this finding into an <code>Incident Finding</code>.",
+  "name": "data_security_finding",
+  "uid": 2006
+ },
+ {
+  "caption": "Application Security Posture Finding",
+  "category_uid": 2,
+  "description": "The Application Security Posture Finding event is a notification about any bug, defect, deficiency, exploit, vulnerability, weakness or any other issue with software and related systems. Application Security Posture Findings typically involve reporting on the greater context including compliance, impacted resources, remediation guidance, specific code defects, and/or vulnerability metadata. Application Security Posture Findings can be reported by Threat & Vulnerability Management (TVM) tools, Application Security Posture Management (ASPM) tools, or other similar tools. Note: if the event producer is a security control, the <code>security_control</code> profile should be applied and its <code>attacks</code> information, if present, should be duplicated into the <code>finding_info</code> object. <br><strong>Note: </strong>If the Finding is an incident, i.e. requires incident workflow, also apply the <code>incident</code> profile or aggregate this finding into an <code>Incident Finding</code>.",
+  "name": "application_security_posture_finding",
+  "uid": 2007
+ },
+ {
+  "caption": "IAM Analysis Finding",
+  "category_uid": 2,
+  "description": "This finding represents an IAM analysis result, which evaluates IAM policies, access patterns, and IAM configurations for potential security risks. The analysis can focus on either an identity (user, role, service account) or a resource to assess permissions, access patterns, and security posture within the IAM domain. <br><strong>Note:</strong> Use <code>permission_analysis_results</code> for identity-centric analysis (evaluating what an identity can do) and <code>access_analysis_result</code> for resource-centric analysis (evaluating who can access a resource). These complement each other for comprehensive IAM security assessment.<br><strong>Note:</strong> If the Finding is an incident, i.e. requires incident workflow, also apply the <code>incident</code> profile or aggregate this finding into an <code>Incident Finding</code>.",
+  "name": "iam_analysis_finding",
+  "uid": 2008
+ },
+ {
+  "caption": "Account Change",
+  "category_uid": 3,
+  "deprecated": true,
+  "description": "Account Change events report when specific user account management tasks are performed, such as a user/role being created or role assigned, changed, deleted, renamed, disabled, enabled, locked out or unlocked.",
+  "name": "account_change",
+  "uid": 3001
+ },
+ {
+  "caption": "Authentication",
+  "category_uid": 3,
+  "description": "Authentication events report authentication session activities, including user attempts to log on or log off, regardless of success, as well as other key stages within the authentication process. These events are typically generated by authentication services, such as Kerberos, OIDC, or SAML, and may include information about the user, the authentication method used, and the status of the authentication attempt.",
+  "name": "authentication",
+  "uid": 3002
+ },
+ {
+  "caption": "Authorize Session",
+  "category_uid": 3,
+  "description": "Authorize Session events report privileges, groups or roles assigned to a new user session, usually at login time.",
+  "name": "authorize_session",
+  "uid": 3003
+ },
+ {
+  "caption": "Entity Management",
+  "category_uid": 3,
+  "description": "Entity Management events report activity by a managed client, a micro service, or a user at a management console. The activity can be a create, read, update, and delete operation on a managed entity.",
+  "name": "entity_management",
+  "uid": 3004
+ },
+ {
+  "caption": "User Access Management",
+  "category_uid": 3,
+  "deprecated": true,
+  "description": "User Access Management events report management updates to a user's privileges.",
+  "name": "user_access",
+  "uid": 3005
+ },
+ {
+  "caption": "Group Management",
+  "category_uid": 3,
+  "description": "Group Management events report lifecycle management of a group, as well as privileges, roles, and resources associated with the group. There are two ways updates to the state of a group may be expressed: Using the <code>Update</code> activity, for example when updating multiple items at one time, the <code>updated_group</code> reflects the changes made to <code>group</code>. Using discrete activities, such as <code>Assign Privileges</code> the state change is expressed by the <code>privileges</code> attribute. Optionally, on success, the <code>updated_group</code> reflects the new state of the group.",
+  "name": "group_management",
+  "uid": 3006
+ },
+ {
+  "caption": "User Management",
+  "category_uid": 3,
+  "description": "User Management events report lifecycle management of a user and account management tasks that are performed, such as a password change or reset, a user being created, updated, deleted, disabled, enabled, locked out or unlocked. There are two ways updates to the state of a user may be expressed: Using the <code>Update</code> activity, for example when updating multiple items at one time, the <code>updated_user</code> reflects the changes made to <code>user</code>. Using discrete activities, such as <code>Assign Privileges</code> the state change is expressed by the <code>privileges</code> attribute. Optionally, on successful changes, the <code>updated_user</code> reflects the new state of the user.",
+  "name": "user_management",
+  "uid": 3007
+ },
+ {
+  "caption": "Role Management",
+  "category_uid": 3,
+  "description": "Role Management events report lifecycle management of a role, as well as privileges, policies, credentials, and resources associated with the role. There are two ways updates to the state of a role may be expressed: Using the <code>Update</code> activity, for example when updating multiple items at one time, the <code>updated_role</code> reflects the changes made to <code>iam_role</code>. Using discrete activities, such as <code>Assign Privileges</code> the state change is expressed by the <code>privileges</code> attribute. Optionally, on success, the <code>updated_role</code> reflects the new state of the role. Roles assigned or removed from users and groups are expressed by the <code>User Management</code> and <code>Group Management</code> classes.",
+  "name": "role_management",
+  "uid": 3008
+ },
+ {
+  "caption": "Network Activity",
+  "category_uid": 4,
+  "description": "Network Activity events report network connection and traffic activity.",
+  "name": "network_activity",
+  "uid": 4001
+ },
+ {
+  "caption": "HTTP Activity",
+  "category_uid": 4,
+  "description": "HTTP Activity events report HTTP connection and traffic information.",
+  "name": "http_activity",
+  "uid": 4002
+ },
+ {
+  "caption": "DNS Activity",
+  "category_uid": 4,
+  "description": "DNS Activity events report DNS queries and answers as seen on the network.",
+  "name": "dns_activity",
+  "uid": 4003
+ },
+ {
+  "caption": "DHCP Activity",
+  "category_uid": 4,
+  "description": "DHCP Activity events report MAC to IP assignment via DHCP from a client or server.",
+  "name": "dhcp_activity",
+  "uid": 4004
+ },
+ {
+  "caption": "RDP Activity",
+  "category_uid": 4,
+  "description": "Remote Desktop Protocol (RDP) Activity events report post-authentication remote client connections between clients and servers over the network.",
+  "name": "rdp_activity",
+  "uid": 4005
+ },
+ {
+  "caption": "SMB Activity",
+  "category_uid": 4,
+  "description": "Server Message Block (SMB) Protocol Activity events report client/server connections sharing resources within the network.",
+  "name": "smb_activity",
+  "uid": 4006
+ },
+ {
+  "caption": "SSH Activity",
+  "category_uid": 4,
+  "description": "SSH Activity events report remote client connections to a server using the Secure Shell (SSH) Protocol.",
+  "name": "ssh_activity",
+  "uid": 4007
+ },
+ {
+  "caption": "FTP Activity",
+  "category_uid": 4,
+  "description": "File Transfer Protocol (FTP) Activity events report file transfers between a server and a client as seen on the network.",
+  "name": "ftp_activity",
+  "uid": 4008
+ },
+ {
+  "caption": "Email Activity",
+  "category_uid": 4,
+  "description": "Email Activity events report SMTP protocol and email activities including those with embedded URLs and files. See the <code>Email</code> object for details.",
+  "name": "email_activity",
+  "uid": 4009
+ },
+ {
+  "caption": "Network File Activity",
+  "category_uid": 4,
+  "deprecated": true,
+  "description": "Network File Activity events report file activities traversing the network, including file storage services such as Box, MS OneDrive, or Google Drive.",
+  "name": "network_file_activity",
+  "uid": 4010
+ },
+ {
+  "caption": "Email File Activity",
+  "category_uid": 4,
+  "deprecated": true,
+  "description": "Email File Activity events report files within emails.",
+  "name": "email_file_activity",
+  "uid": 4011
+ },
+ {
+  "caption": "Email URL Activity",
+  "category_uid": 4,
+  "deprecated": true,
+  "description": "Email URL Activity events report URLs within an email.",
+  "name": "email_url_activity",
+  "uid": 4012
+ },
+ {
+  "caption": "NTP Activity",
+  "category_uid": 4,
+  "description": "The Network Time Protocol (NTP) Activity events report instances of remote clients synchronizing their clocks with an NTP server, as observed on the network.",
+  "name": "ntp_activity",
+  "uid": 4013
+ },
+ {
+  "caption": "Tunnel Activity",
+  "category_uid": 4,
+  "description": "Tunnel Activity events report secure tunnel establishment (such as VPN), teardowns, renewals, and other network tunnel specific actions.",
+  "name": "tunnel_activity",
+  "uid": 4014
+ },
+ {
+  "caption": "Device Inventory Info",
+  "category_uid": 5,
+  "description": "Device Inventory Info events report device inventory data that is either logged or proactively collected. For example, when collecting device information from a CMDB or running a network sweep of connected devices.",
+  "name": "inventory_info",
+  "uid": 5001
+ },
+ {
+  "caption": "Device Config State",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "Device Config State events report device configuration data, device assessments, and/or CIS Benchmark results.",
+  "name": "config_state",
+  "uid": 5002
+ },
+ {
+  "caption": "User Inventory Info",
+  "category_uid": 5,
+  "description": "User Inventory Info events report user inventory data that is either logged or proactively collected. For example, when collecting user information from Active Directory entries.",
+  "name": "user_inventory",
+  "uid": 5003
+ },
+ {
+  "caption": "Operating System Patch State",
+  "category_uid": 5,
+  "description": "Operating System Patch State reports the installation of an OS patch to a device and any associated knowledgebase articles.",
+  "name": "patch_state",
+  "uid": 5004
+ },
+ {
+  "caption": "Kernel Object Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "Kernel Object Query events report information about discovered kernel resources.",
+  "name": "kernel_object_query",
+  "uid": 5006
+ },
+ {
+  "caption": "File Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "File Query events report information about files that are present on the system.",
+  "name": "file_query",
+  "uid": 5007
+ },
+ {
+  "caption": "Folder Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "Folder Query events report information about folders that are present on the system.",
+  "name": "folder_query",
+  "uid": 5008
+ },
+ {
+  "caption": "Admin Group Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "Admin Group Query events report information about administrative groups.",
+  "name": "admin_group_query",
+  "uid": 5009
+ },
+ {
+  "caption": "Job Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "Job Query events report information about scheduled jobs.",
+  "name": "job_query",
+  "uid": 5010
+ },
+ {
+  "caption": "Module Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "Module Query events report information about loaded modules.",
+  "name": "module_query",
+  "uid": 5011
+ },
+ {
+  "caption": "Network Connection Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "Network Connection Query events report information about active network connections.",
+  "name": "network_connection_query",
+  "uid": 5012
+ },
+ {
+  "caption": "Networks Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "Networks Query events report information about network adapters.",
+  "name": "networks_query",
+  "uid": 5013
+ },
+ {
+  "caption": "Peripheral Device Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "Peripheral Device Query events report information about peripheral devices.",
+  "name": "peripheral_device_query",
+  "uid": 5014
+ },
+ {
+  "caption": "Process Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "Process Query events report information about running processes.",
+  "name": "process_query",
+  "uid": 5015
+ },
+ {
+  "caption": "Service Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "Service Query events report information about running services.",
+  "name": "service_query",
+  "uid": 5016
+ },
+ {
+  "caption": "User Session Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "User Session Query events report information about existing user sessions.",
+  "name": "session_query",
+  "uid": 5017
+ },
+ {
+  "caption": "User Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "User Query events report user data that have been discovered, queried, polled or searched. This event differs from User Inventory as it describes the result of a targeted search by filtering a subset of user attributes.",
+  "name": "user_query",
+  "uid": 5018
+ },
+ {
+  "caption": "Device Config State Change",
+  "category_uid": 5,
+  "description": "Device Config State Change events report state changes that impact the security of the device.",
+  "name": "device_config_state_change",
+  "uid": 5019
+ },
+ {
+  "caption": "Software Inventory Info",
+  "category_uid": 5,
+  "description": "Software Inventory Info events report device software inventory data that is either logged or proactively collected. For example, when collecting device information from a CMDB or running a network sweep of connected devices.",
+  "name": "software_info",
+  "uid": 5020
+ },
+ {
+  "caption": "OSINT Inventory Info",
+  "category_uid": 5,
+  "description": "OSINT Inventory Info events report open source intelligence or threat intelligence inventory data that is either logged or proactively collected. For example, when collecting OSINT information from Threat Intelligence Platforms (TIPs) or Extended Detection and Response (XDR) platforms, or collecting data from OSINT or other generic threat intelligence and enrichment feeds such as APIs and datastores.",
+  "name": "osint_inventory_info",
+  "uid": 5021
+ },
+ {
+  "caption": "Startup Item Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "Startup Item Query events report information about discovered items, e.g., application components that are generally configured to run automatically.",
+  "name": "startup_item_query",
+  "uid": 5022
+ },
+ {
+  "caption": "Cloud Resources Inventory Info",
+  "category_uid": 5,
+  "description": "Cloud Resources Inventory Info events report cloud asset inventory data. This data can be either logged or proactively collected. For example, use this event class when creating an inventory of cloud resource information from a Configuration Management Database (CMDB), Cyber Asset Attack Surface Management (CAASM), direct public cloud service provider APIs, Software-as-a-Service (SaaS) APIs, or otherwise.",
+  "name": "cloud_resources_inventory_info",
+  "uid": 5023
+ },
+ {
+  "caption": "Live Evidence Info",
+  "category_uid": 5,
+  "description": "Data collected directly from devices that represents forensic information pulled, queried, or discovered from devices that may indicate malicious activity. It contains a number of child objects, each representing a distinct evidence domain (network connections, file artifacts, registry entries, etc.). When mapping raw telemetry data users should select Query Evidence and then the appropriate child object that best matches the evidence type.",
+  "name": "evidence_info",
+  "uid": 5040
+ },
+ {
+  "caption": "Web Resources Activity",
+  "category_uid": 6,
+  "description": "Web Resources Activity events describe actions executed on a set of Web Resources.",
+  "name": "web_resources_activity",
+  "uid": 6001
+ },
+ {
+  "caption": "Application Lifecycle",
+  "category_uid": 6,
+  "description": "Application Lifecycle events report installation, removal, start, stop of an application or service.",
+  "name": "application_lifecycle",
+  "uid": 6002
+ },
+ {
+  "caption": "API Activity",
+  "category_uid": 6,
+  "description": "API events describe general CRUD (Create, Read, Update, Delete) API activities, e.g. (AWS Cloudtrail)",
+  "name": "api_activity",
+  "uid": 6003
+ },
+ {
+  "caption": "Web Resource Access Activity",
+  "category_uid": 6,
+  "deprecated": true,
+  "description": "Web Resource Access Activity events describe successful/failed attempts to access a web resource over HTTP.",
+  "name": "web_resource_access_activity",
+  "uid": 6004
+ },
+ {
+  "caption": "Datastore Activity",
+  "category_uid": 6,
+  "description": "Datastore events describe general activities (Read, Update, Query, Delete, etc.) which affect datastores or data within those datastores, e.g. (AWS RDS, AWS S3).",
+  "name": "datastore_activity",
+  "uid": 6005
+ },
+ {
+  "caption": "File Hosting Activity",
+  "category_uid": 6,
+  "description": "File Hosting Activity events report the actions taken by file management applications, including file sharing servers like Sharepoint and services such as Box, MS OneDrive, Google Drive, or network file share services.",
+  "name": "file_hosting",
+  "uid": 6006
+ },
+ {
+  "caption": "Scan Activity",
+  "category_uid": 6,
+  "description": "Scan events report the start, completion, and results of a scan job. The scan event includes the number of items that were scanned and the number of detections that were resolved.",
+  "name": "scan_activity",
+  "uid": 6007
+ },
+ {
+  "caption": "Application Error",
+  "category_uid": 6,
+  "description": "Application Error events describe issues with an applications. The error message should be put in the event's <code>message</code> attribute. The <code>metadata.product</code> attribute can be used to capture the originating application information. The <code>host</code> profile can used to include the generating device information. This class is helpful for applications that generate or handle OCSF events and can also be used for errors in upstream products and services.",
+  "name": "application_error",
+  "uid": 6008
+ },
+ {
+  "caption": "Remediation Activity",
+  "category_uid": 7,
+  "description": "Remediation Activity events report on attempts at remediating a compromised device or computer network.",
+  "name": "remediation_activity",
+  "uid": 7001
+ },
+ {
+  "caption": "File Remediation Activity",
+  "category_uid": 7,
+  "description": "File Remediation Activity events report on attempts at remediating files. Sub-techniques of countermeasures will include File, such as File Removal or Restore File.",
+  "name": "file_remediation_activity",
+  "uid": 7002
+ },
+ {
+  "caption": "Process Remediation Activity",
+  "category_uid": 7,
+  "description": "Process Remediation Activity events report on attempts at remediating processes. Sub-techniques of countermeasures will include Process Eviction, such as Process Termination or Kernel-based Process Isolation.",
+  "name": "process_remediation_activity",
+  "uid": 7003
+ },
+ {
+  "caption": "Network Remediation Activity",
+  "category_uid": 7,
+  "description": "Network Remediation Activity events report on attempts at remediating computer networks. Techniques and Sub-techniques of countermeasures will include Network, such as Network Isolation or Network Traffic Filtering.",
+  "name": "network_remediation_activity",
+  "uid": 7004
+ },
+ {
+  "caption": "Drone Flights Activity",
+  "category_uid": 8,
+  "description": "Drone Flights Activity events report the activity of Unmanned Aerial Systems (UAS), their Operators, and mission-planning and authorization metadata as reported by the UAS platforms themselves, by Counter-UAS (CUAS) systems, or other remote monitoring or sensing infrastructure. Based on the Remote ID defined in Standard Specification for Remote ID and Tracking (ASTM Designation: F3411-22a).",
+  "name": "drone_flights_activity",
+  "uid": 8001
+ },
+ {
+  "caption": "Airborne Broadcast Activity",
+  "category_uid": 8,
+  "description": "Airborne Broadcast Activity events report the activity of any aircraft or unmanned system as reported and tracked by Automatic Dependent Surveillance - Broadcast (ADS-B) receivers. Based on the ADS-B standards described in Code of Federal Regulations (CFR) Title 14 Chapter I Subchapter F Part 91 and in other general Federal Aviation Administration (FAA) supplemental orders and guidance.",
+  "name": "airborne_broadcast_activity",
+  "uid": 8002
+ },
+ {
+  "caption": "Registry Key Activity",
+  "category_uid": 1,
+  "description": "Registry Key Activity events report when a process performs an action on a Windows registry key.",
+  "name": "win/registry_key_activity",
+  "uid": 201001
+ },
+ {
+  "caption": "Registry Value Activity",
+  "category_uid": 1,
+  "description": "Registry Value Activity events reports when a process performs an action on a Windows registry value.",
+  "name": "win/registry_value_activity",
+  "uid": 201002
+ },
+ {
+  "caption": "Windows Resource Activity",
+  "category_uid": 1,
+  "description": "Windows Resource Activity events report when a process accesses a Windows managed resource object, successful or otherwise.",
+  "name": "win/windows_resource_activity",
+  "uid": 201003
+ },
+ {
+  "caption": "Windows Service Activity",
+  "category_uid": 1,
+  "description": "Windows Service Activity events report when a process interacts with the Service Control Manager.",
+  "name": "win/windows_service_activity",
+  "uid": 201004
+ },
+ {
+  "caption": "Registry Key Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "Registry Key Query events report information about discovered Windows registry keys.",
+  "name": "win/registry_key_query",
+  "uid": 205004
+ },
+ {
+  "caption": "Registry Value Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "Registry Value Query events report information about discovered Windows registry values.",
+  "name": "win/registry_value_query",
+  "uid": 205005
+ },
+ {
+  "caption": "Prefetch Query",
+  "category_uid": 5,
+  "deprecated": true,
+  "description": "Prefetch Query events report information about Windows prefetch files.",
+  "name": "win/prefetch_query",
+  "uid": 205019
+ }
+]

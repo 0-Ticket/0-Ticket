@@ -1,0 +1,531 @@
+{
+ "attributes": {
+  "action": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "action_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Allowed",
+    "2": "Denied",
+    "3": "Observed",
+    "4": "Modified",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "activity_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Open",
+    "2": "Close",
+    "3": "Reset",
+    "4": "Fail",
+    "5": "Refuse",
+    "6": "Traffic",
+    "7": "Listen",
+    "99": "Other"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "activity_name": {
+   "type": "string_t"
+  },
+  "actor": {
+   "obj": "actor",
+   "profiles": [
+    "host"
+   ]
+  },
+  "ai_agent": {
+   "obj": "ai_agent",
+   "profiles": [
+    "ai_operation"
+   ]
+  },
+  "ai_model": {
+   "obj": "ai_model",
+   "profiles": [
+    "ai_operation"
+   ],
+   "req": "recommended"
+  },
+  "api": {
+   "obj": "api",
+   "profiles": [
+    "cloud"
+   ]
+  },
+  "app_name": {
+   "type": "string_t"
+  },
+  "app_protocol_name": {
+   "type": "string_t"
+  },
+  "attacks": {
+   "array": true,
+   "obj": "attack",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "attestation_list": {
+   "array": true,
+   "obj": "attestation",
+   "profiles": [
+    "record_integrity"
+   ]
+  },
+  "authorizations": {
+   "array": true,
+   "obj": "authorization",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "category_name": {
+   "type": "string_t"
+  },
+  "category_uid": {
+   "enum": {
+    "4": "Network Activity"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "class_name": {
+   "type": "string_t"
+  },
+  "class_uid": {
+   "enum": {
+    "4001": "Network Activity"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "cloud": {
+   "obj": "cloud",
+   "profiles": [
+    "cloud"
+   ],
+   "req": "required"
+  },
+  "confidence": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "confidence_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Low",
+    "2": "Medium",
+    "3": "High",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "confidence_score": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "integer_t"
+  },
+  "connection_info": {
+   "obj": "network_connection_info",
+   "req": "recommended"
+  },
+  "count": {
+   "type": "integer_t"
+  },
+  "cumulative_traffic": {
+   "obj": "network_traffic"
+  },
+  "delegation": {
+   "obj": "delegation",
+   "profiles": [
+    "ai_operation"
+   ]
+  },
+  "device": {
+   "obj": "device",
+   "profiles": [
+    "host"
+   ],
+   "req": "recommended"
+  },
+  "disposition": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "disposition_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Allowed",
+    "10": "Exonerated",
+    "11": "Corrected",
+    "12": "Partially Corrected",
+    "13": "Uncorrected",
+    "14": "Delayed",
+    "15": "Detected",
+    "16": "No Action",
+    "17": "Logged",
+    "18": "Tagged",
+    "19": "Alert",
+    "2": "Blocked",
+    "20": "Count",
+    "21": "Reset",
+    "22": "Captcha",
+    "23": "Challenge",
+    "24": "Access Revoked",
+    "25": "Rejected",
+    "26": "Unauthorized",
+    "27": "Error",
+    "3": "Quarantined",
+    "4": "Isolated",
+    "5": "Deleted",
+    "6": "Dropped",
+    "7": "Custom Action",
+    "8": "Approved",
+    "9": "Restored",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "dst_endpoint": {
+   "obj": "network_endpoint",
+   "req": "recommended"
+  },
+  "duration": {
+   "type": "long_t"
+  },
+  "end_time": {
+   "type": "timestamp_t"
+  },
+  "end_time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "enrichments": {
+   "array": true,
+   "obj": "enrichment"
+  },
+  "firewall_rule": {
+   "obj": "firewall_rule",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "initiator": {
+   "type": "string_t"
+  },
+  "initiator_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Source Endpoint",
+    "2": "Destination Endpoint",
+    "99": "Other"
+   },
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "is_alert": {
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "boolean_t"
+  },
+  "is_src_dst_assignment_known": {
+   "req": "recommended",
+   "type": "boolean_t"
+  },
+  "ja4_fingerprint_list": {
+   "array": true,
+   "obj": "ja4_fingerprint"
+  },
+  "load_balancer": {
+   "obj": "load_balancer",
+   "profiles": [
+    "load_balancer"
+   ],
+   "req": "recommended"
+  },
+  "malware": {
+   "array": true,
+   "obj": "malware",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "malware_scan_info": {
+   "obj": "malware_scan_info",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "message": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "message_context": {
+   "obj": "message_context",
+   "profiles": [
+    "ai_operation"
+   ]
+  },
+  "metadata": {
+   "obj": "metadata",
+   "req": "required"
+  },
+  "network_observation_point": {
+   "obj": "network_endpoint"
+  },
+  "observables": {
+   "array": true,
+   "obj": "observable",
+   "req": "recommended"
+  },
+  "observation_point": {
+   "type": "string_t"
+  },
+  "observation_point_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Source",
+    "2": "Destination",
+    "3": "Neither",
+    "4": "Both",
+    "99": "Other"
+   },
+   "type": "integer_t"
+  },
+  "osint": {
+   "array": true,
+   "obj": "osint",
+   "profiles": [
+    "osint"
+   ],
+   "req": "required"
+  },
+  "packet_list": {
+   "array": true,
+   "obj": "packet"
+  },
+  "policy": {
+   "obj": "policy",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "proxy": {
+   "obj": "network_proxy",
+   "req": "recommended"
+  },
+  "proxy_connection_info": {
+   "obj": "network_connection_info",
+   "profiles": [
+    "network_proxy"
+   ],
+   "req": "recommended"
+  },
+  "proxy_endpoint": {
+   "obj": "network_proxy",
+   "profiles": [
+    "network_proxy"
+   ]
+  },
+  "proxy_http_request": {
+   "obj": "http_request",
+   "profiles": [
+    "network_proxy"
+   ]
+  },
+  "proxy_http_response": {
+   "obj": "http_response",
+   "profiles": [
+    "network_proxy"
+   ]
+  },
+  "proxy_tls": {
+   "obj": "tls",
+   "profiles": [
+    "network_proxy"
+   ],
+   "req": "recommended"
+  },
+  "proxy_traffic": {
+   "obj": "network_traffic",
+   "profiles": [
+    "network_proxy"
+   ],
+   "req": "recommended"
+  },
+  "raw_data": {
+   "type": "string_t"
+  },
+  "raw_data_hash": {
+   "obj": "fingerprint"
+  },
+  "raw_data_size": {
+   "type": "long_t"
+  },
+  "risk_details": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "risk_level": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "risk_level_id": {
+   "enum": {
+    "0": "Info",
+    "1": "Low",
+    "2": "Medium",
+    "3": "High",
+    "4": "Critical",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "type": "integer_t"
+  },
+  "risk_score": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "integer_t"
+  },
+  "severity": {
+   "type": "string_t"
+  },
+  "severity_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Informational",
+    "2": "Low",
+    "3": "Medium",
+    "4": "High",
+    "5": "Critical",
+    "6": "Fatal",
+    "99": "Other"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "src_endpoint": {
+   "obj": "network_endpoint",
+   "req": "recommended"
+  },
+  "start_time": {
+   "type": "timestamp_t"
+  },
+  "start_time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "status": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_code": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_detail": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Success",
+    "2": "Failure",
+    "99": "Other"
+   },
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "time": {
+   "req": "required",
+   "type": "timestamp_t"
+  },
+  "time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "timezone_offset": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "tls": {
+   "obj": "tls"
+  },
+  "traffic": {
+   "obj": "network_traffic",
+   "req": "recommended"
+  },
+  "type_name": {
+   "type": "string_t"
+  },
+  "type_uid": {
+   "enum": {
+    "400100": "Network Activity: Unknown",
+    "400101": "Network Activity: Open",
+    "400102": "Network Activity: Close",
+    "400103": "Network Activity: Reset",
+    "400104": "Network Activity: Fail",
+    "400105": "Network Activity: Refuse",
+    "400106": "Network Activity: Traffic",
+    "400107": "Network Activity: Listen",
+    "400199": "Network Activity: Other"
+   },
+   "req": "required",
+   "type": "long_t"
+  },
+  "unmapped": {
+   "obj": "object"
+  },
+  "url": {
+   "obj": "url",
+   "req": "recommended"
+  }
+ },
+ "constraints": {
+  "at_least_one": [
+   "dst_endpoint",
+   "src_endpoint"
+  ]
+ }
+}
