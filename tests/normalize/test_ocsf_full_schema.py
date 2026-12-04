@@ -1,4 +1,4 @@
-"""고정한 OCSF 1.9.0 정의(클래스 8개와 참조 객체 138개)와 스키마 로더를 검사한다(#328, #340)."""
+"""고정한 OCSF 1.9.0 정의(클래스 87개와 객체 194개)와 스키마 로더를 검사한다(#328, #340, #422)."""
 
 import json
 from pathlib import Path
@@ -22,19 +22,32 @@ def _objects() -> dict:
 
 def test_pinned_schema_is_the_full_closure_of_the_pinned_classes():
     objects = _objects()
-    assert len(objects) == 138
-    for uid in (0, 2003, 2004, 3002, 4001, 4002, 4003, 6003):
-        definition = json.loads((OCSF_DIR / "classes" / f"{uid}.json").read_text(encoding="utf-8"))
+    assert len(objects) == 194
+    classes = {
+        int(path.stem): json.loads(path.read_text(encoding="utf-8"))
+        for path in (OCSF_DIR / "classes").glob("*.json")
+    }
+    assert len(classes) == 87
+    assert sorted(uid for uid in classes if uid >= 100_000) == [
+        201001,
+        201002,
+        201003,
+        201004,
+        205004,
+        205005,
+        205019,
+    ]
+    for uid, definition in classes.items():
         assert definition["uid"] == uid
         assert "caption" in definition and "description" in definition
     # 모든 object_type이 같은 파일 안에서 풀린다
-    for definition in objects.values():
+    for definition in [*classes.values(), *objects.values()]:
         for attribute in definition["attributes"].values():
             if attribute["type"] == "object_t":
                 assert attribute["object_type"] in objects
 
 
-@pytest.mark.parametrize("uid", [0, 2003, 2004, 3002, 4001, 4002, 4003, 6003])
+@pytest.mark.parametrize("uid", [0, 1007, 2003, 2004, 3002, 4001, 4002, 4003, 6003, 201001])
 def test_has_class_definition_is_true_for_every_pinned_class(uid):
     assert has_class_definition(uid) is True
 

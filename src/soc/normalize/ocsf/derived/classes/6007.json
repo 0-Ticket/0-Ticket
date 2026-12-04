@@ -1,0 +1,460 @@
+{
+ "attributes": {
+  "action": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "action_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Allowed",
+    "2": "Denied",
+    "3": "Observed",
+    "4": "Modified",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "activity_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Started",
+    "10": "Delayed",
+    "2": "Completed",
+    "3": "Cancelled",
+    "4": "Duration Violation",
+    "5": "Pause Violation",
+    "6": "Error",
+    "7": "Paused",
+    "8": "Resumed",
+    "9": "Restarted",
+    "99": "Other"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "activity_name": {
+   "type": "string_t"
+  },
+  "actor": {
+   "obj": "actor",
+   "profiles": [
+    "host"
+   ]
+  },
+  "ai_agent": {
+   "obj": "ai_agent",
+   "profiles": [
+    "ai_operation"
+   ]
+  },
+  "ai_model": {
+   "obj": "ai_model",
+   "profiles": [
+    "ai_operation"
+   ],
+   "req": "recommended"
+  },
+  "api": {
+   "obj": "api",
+   "profiles": [
+    "cloud"
+   ]
+  },
+  "attacks": {
+   "array": true,
+   "obj": "attack",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "attestation_list": {
+   "array": true,
+   "obj": "attestation",
+   "profiles": [
+    "record_integrity"
+   ]
+  },
+  "authorizations": {
+   "array": true,
+   "obj": "authorization",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "category_name": {
+   "type": "string_t"
+  },
+  "category_uid": {
+   "enum": {
+    "6": "Application Activity"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "class_name": {
+   "type": "string_t"
+  },
+  "class_uid": {
+   "enum": {
+    "6007": "Scan Activity"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "cloud": {
+   "obj": "cloud",
+   "profiles": [
+    "cloud"
+   ],
+   "req": "required"
+  },
+  "command_uid": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "confidence": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "confidence_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Low",
+    "2": "Medium",
+    "3": "High",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "confidence_score": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "integer_t"
+  },
+  "count": {
+   "type": "integer_t"
+  },
+  "delegation": {
+   "obj": "delegation",
+   "profiles": [
+    "ai_operation"
+   ]
+  },
+  "device": {
+   "obj": "device",
+   "profiles": [
+    "host"
+   ],
+   "req": "recommended"
+  },
+  "disposition": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "disposition_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Allowed",
+    "10": "Exonerated",
+    "11": "Corrected",
+    "12": "Partially Corrected",
+    "13": "Uncorrected",
+    "14": "Delayed",
+    "15": "Detected",
+    "16": "No Action",
+    "17": "Logged",
+    "18": "Tagged",
+    "19": "Alert",
+    "2": "Blocked",
+    "20": "Count",
+    "21": "Reset",
+    "22": "Captcha",
+    "23": "Challenge",
+    "24": "Access Revoked",
+    "25": "Rejected",
+    "26": "Unauthorized",
+    "27": "Error",
+    "3": "Quarantined",
+    "4": "Isolated",
+    "5": "Deleted",
+    "6": "Dropped",
+    "7": "Custom Action",
+    "8": "Approved",
+    "9": "Restored",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "duration": {
+   "req": "recommended",
+   "type": "long_t"
+  },
+  "end_time": {
+   "req": "recommended",
+   "type": "timestamp_t"
+  },
+  "end_time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "enrichments": {
+   "array": true,
+   "obj": "enrichment"
+  },
+  "firewall_rule": {
+   "obj": "firewall_rule",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "is_alert": {
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "boolean_t"
+  },
+  "malware": {
+   "array": true,
+   "obj": "malware",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "malware_scan_info": {
+   "obj": "malware_scan_info",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "message": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "message_context": {
+   "obj": "message_context",
+   "profiles": [
+    "ai_operation"
+   ]
+  },
+  "metadata": {
+   "obj": "metadata",
+   "req": "required"
+  },
+  "num_detections": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "num_files": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "num_folders": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "num_network_items": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "num_processes": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "num_registry_items": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "num_resolutions": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "num_skipped_items": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "num_trusted_items": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "observables": {
+   "array": true,
+   "obj": "observable",
+   "req": "recommended"
+  },
+  "osint": {
+   "array": true,
+   "obj": "osint",
+   "profiles": [
+    "osint"
+   ],
+   "req": "required"
+  },
+  "policy": {
+   "obj": "policy",
+   "req": "recommended"
+  },
+  "raw_data": {
+   "type": "string_t"
+  },
+  "raw_data_hash": {
+   "obj": "fingerprint"
+  },
+  "raw_data_size": {
+   "type": "long_t"
+  },
+  "risk_details": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "risk_level": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "risk_level_id": {
+   "enum": {
+    "0": "Info",
+    "1": "Low",
+    "2": "Medium",
+    "3": "High",
+    "4": "Critical",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "type": "integer_t"
+  },
+  "risk_score": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "integer_t"
+  },
+  "scan": {
+   "obj": "scan",
+   "req": "required"
+  },
+  "schedule_uid": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "severity": {
+   "type": "string_t"
+  },
+  "severity_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Informational",
+    "2": "Low",
+    "3": "Medium",
+    "4": "High",
+    "5": "Critical",
+    "6": "Fatal",
+    "99": "Other"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "start_time": {
+   "req": "recommended",
+   "type": "timestamp_t"
+  },
+  "start_time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "status": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_code": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_detail": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Success",
+    "2": "Failure",
+    "99": "Other"
+   },
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "time": {
+   "req": "required",
+   "type": "timestamp_t"
+  },
+  "time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "timezone_offset": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "total": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "type_name": {
+   "type": "string_t"
+  },
+  "type_uid": {
+   "enum": {
+    "600700": "Scan Activity: Unknown",
+    "600701": "Scan Activity: Started",
+    "600702": "Scan Activity: Completed",
+    "600703": "Scan Activity: Cancelled",
+    "600704": "Scan Activity: Duration Violation",
+    "600705": "Scan Activity: Pause Violation",
+    "600706": "Scan Activity: Error",
+    "600707": "Scan Activity: Paused",
+    "600708": "Scan Activity: Resumed",
+    "600709": "Scan Activity: Restarted",
+    "600710": "Scan Activity: Delayed",
+    "600799": "Scan Activity: Other"
+   },
+   "req": "required",
+   "type": "long_t"
+  },
+  "unmapped": {
+   "obj": "object"
+  }
+ }
+}

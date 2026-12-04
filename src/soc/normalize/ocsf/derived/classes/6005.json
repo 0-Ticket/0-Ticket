@@ -1,0 +1,458 @@
+{
+ "attributes": {
+  "action": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "action_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Allowed",
+    "2": "Denied",
+    "3": "Observed",
+    "4": "Modified",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "activity_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Read",
+    "10": "Decrypt",
+    "2": "Update",
+    "3": "Connect",
+    "4": "Query",
+    "5": "Write",
+    "6": "Create",
+    "7": "Delete",
+    "8": "List",
+    "9": "Encrypt",
+    "99": "Other"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "activity_name": {
+   "type": "string_t"
+  },
+  "actor": {
+   "obj": "actor",
+   "req": "required"
+  },
+  "ai_agent": {
+   "obj": "ai_agent",
+   "profiles": [
+    "ai_operation"
+   ]
+  },
+  "ai_model": {
+   "obj": "ai_model",
+   "profiles": [
+    "ai_operation"
+   ],
+   "req": "recommended"
+  },
+  "api": {
+   "obj": "api",
+   "profiles": [
+    "cloud"
+   ]
+  },
+  "attacks": {
+   "array": true,
+   "obj": "attack",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "attestation_list": {
+   "array": true,
+   "obj": "attestation",
+   "profiles": [
+    "record_integrity"
+   ]
+  },
+  "authorizations": {
+   "array": true,
+   "obj": "authorization",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "category_name": {
+   "type": "string_t"
+  },
+  "category_uid": {
+   "enum": {
+    "6": "Application Activity"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "class_name": {
+   "type": "string_t"
+  },
+  "class_uid": {
+   "enum": {
+    "6005": "Datastore Activity"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "cloud": {
+   "obj": "cloud",
+   "profiles": [
+    "cloud"
+   ],
+   "req": "required"
+  },
+  "confidence": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "confidence_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Low",
+    "2": "Medium",
+    "3": "High",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "confidence_score": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "integer_t"
+  },
+  "count": {
+   "type": "integer_t"
+  },
+  "database": {
+   "obj": "database",
+   "req": "recommended"
+  },
+  "databucket": {
+   "obj": "databucket",
+   "req": "recommended"
+  },
+  "delegation": {
+   "obj": "delegation",
+   "profiles": [
+    "ai_operation"
+   ]
+  },
+  "device": {
+   "obj": "device",
+   "profiles": [
+    "host"
+   ],
+   "req": "recommended"
+  },
+  "disposition": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "disposition_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Allowed",
+    "10": "Exonerated",
+    "11": "Corrected",
+    "12": "Partially Corrected",
+    "13": "Uncorrected",
+    "14": "Delayed",
+    "15": "Detected",
+    "16": "No Action",
+    "17": "Logged",
+    "18": "Tagged",
+    "19": "Alert",
+    "2": "Blocked",
+    "20": "Count",
+    "21": "Reset",
+    "22": "Captcha",
+    "23": "Challenge",
+    "24": "Access Revoked",
+    "25": "Rejected",
+    "26": "Unauthorized",
+    "27": "Error",
+    "3": "Quarantined",
+    "4": "Isolated",
+    "5": "Deleted",
+    "6": "Dropped",
+    "7": "Custom Action",
+    "8": "Approved",
+    "9": "Restored",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "dst_endpoint": {
+   "obj": "network_endpoint",
+   "req": "recommended"
+  },
+  "duration": {
+   "type": "long_t"
+  },
+  "end_time": {
+   "type": "timestamp_t"
+  },
+  "end_time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "enrichments": {
+   "array": true,
+   "obj": "enrichment"
+  },
+  "firewall_rule": {
+   "obj": "firewall_rule",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "http_request": {
+   "obj": "http_request",
+   "req": "recommended"
+  },
+  "http_response": {
+   "obj": "http_response",
+   "req": "recommended"
+  },
+  "is_alert": {
+   "profiles": [
+    "security_control"
+   ],
+   "req": "recommended",
+   "type": "boolean_t"
+  },
+  "malware": {
+   "array": true,
+   "obj": "malware",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "malware_scan_info": {
+   "obj": "malware_scan_info",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "message": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "message_context": {
+   "obj": "message_context",
+   "profiles": [
+    "ai_operation"
+   ]
+  },
+  "metadata": {
+   "obj": "metadata",
+   "req": "required"
+  },
+  "observables": {
+   "array": true,
+   "obj": "observable",
+   "req": "recommended"
+  },
+  "osint": {
+   "array": true,
+   "obj": "osint",
+   "profiles": [
+    "osint"
+   ],
+   "req": "required"
+  },
+  "policy": {
+   "obj": "policy",
+   "profiles": [
+    "security_control"
+   ]
+  },
+  "query_info": {
+   "obj": "query_info",
+   "req": "recommended"
+  },
+  "raw_data": {
+   "type": "string_t"
+  },
+  "raw_data_hash": {
+   "obj": "fingerprint"
+  },
+  "raw_data_size": {
+   "type": "long_t"
+  },
+  "risk_details": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "risk_level": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "string_t"
+  },
+  "risk_level_id": {
+   "enum": {
+    "0": "Info",
+    "1": "Low",
+    "2": "Medium",
+    "3": "High",
+    "4": "Critical",
+    "99": "Other"
+   },
+   "profiles": [
+    "security_control"
+   ],
+   "type": "integer_t"
+  },
+  "risk_score": {
+   "profiles": [
+    "security_control"
+   ],
+   "type": "integer_t"
+  },
+  "severity": {
+   "type": "string_t"
+  },
+  "severity_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Informational",
+    "2": "Low",
+    "3": "Medium",
+    "4": "High",
+    "5": "Critical",
+    "6": "Fatal",
+    "99": "Other"
+   },
+   "req": "required",
+   "type": "integer_t"
+  },
+  "src_endpoint": {
+   "obj": "network_endpoint",
+   "req": "required"
+  },
+  "start_time": {
+   "type": "timestamp_t"
+  },
+  "start_time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "status": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_code": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_detail": {
+   "req": "recommended",
+   "type": "string_t"
+  },
+  "status_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Success",
+    "2": "Failure",
+    "99": "Other"
+   },
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "table": {
+   "obj": "table",
+   "req": "recommended"
+  },
+  "time": {
+   "req": "required",
+   "type": "timestamp_t"
+  },
+  "time_dt": {
+   "profiles": [
+    "datetime"
+   ],
+   "type": "datetime_t"
+  },
+  "timezone_offset": {
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "type": {
+   "type": "string_t"
+  },
+  "type_id": {
+   "enum": {
+    "0": "Unknown",
+    "1": "Database",
+    "2": "Databucket",
+    "3": "Table",
+    "99": "Other"
+   },
+   "req": "recommended",
+   "type": "integer_t"
+  },
+  "type_name": {
+   "type": "string_t"
+  },
+  "type_uid": {
+   "enum": {
+    "600500": "Datastore Activity: Unknown",
+    "600501": "Datastore Activity: Read",
+    "600502": "Datastore Activity: Update",
+    "600503": "Datastore Activity: Connect",
+    "600504": "Datastore Activity: Query",
+    "600505": "Datastore Activity: Write",
+    "600506": "Datastore Activity: Create",
+    "600507": "Datastore Activity: Delete",
+    "600508": "Datastore Activity: List",
+    "600509": "Datastore Activity: Encrypt",
+    "600510": "Datastore Activity: Decrypt",
+    "600599": "Datastore Activity: Other"
+   },
+   "req": "required",
+   "type": "long_t"
+  },
+  "unmapped": {
+   "obj": "object"
+  }
+ },
+ "constraints": {
+  "at_least_one": [
+   "database",
+   "databucket",
+   "table"
+  ]
+ }
+}

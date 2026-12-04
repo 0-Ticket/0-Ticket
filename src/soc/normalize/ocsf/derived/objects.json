@@ -1,0 +1,10680 @@
+{
+ "access_analysis_result": {
+  "attributes": {
+   "access_level": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "access_type": {
+    "type": "string_t"
+   },
+   "accessors": {
+    "array": true,
+    "obj": "user",
+    "req": "required"
+   },
+   "additional_restrictions": {
+    "array": true,
+    "obj": "additional_restriction"
+   },
+   "condition_keys": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "granted_privileges": {
+    "array": true,
+    "type": "string_t"
+   }
+  }
+ },
+ "account": {
+  "attributes": {
+   "is_disabled": {
+    "type": "boolean_t"
+   },
+   "is_locked": {
+    "type": "boolean_t"
+   },
+   "is_on_premises_sync_enabled": {
+    "type": "boolean_t"
+   },
+   "labels": {
+    "array": true,
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "tags": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "LDAP Account",
+     "10": "AWS Account",
+     "11": "GCP Project",
+     "12": "OCI Compartment",
+     "13": "Azure Subscription",
+     "14": "Salesforce Account",
+     "15": "Google Workspace",
+     "16": "Servicenow Instance",
+     "17": "M365 Tenant",
+     "18": "Email Account",
+     "19": "ActiveDirectory Account",
+     "2": "Windows Account",
+     "3": "AWS IAM User",
+     "4": "AWS IAM Role",
+     "5": "GCP Account",
+     "6": "Azure AD Account",
+     "7": "Mac OS Account",
+     "8": "Apple Account",
+     "9": "Linux Account",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "actor": {
+  "attributes": {
+   "app_name": {
+    "type": "string_t"
+   },
+   "app_uid": {
+    "type": "string_t"
+   },
+   "application": {
+    "obj": "application",
+    "req": "recommended"
+   },
+   "authorizations": {
+    "array": true,
+    "obj": "authorization"
+   },
+   "iam_role": {
+    "obj": "iam_role"
+   },
+   "idp": {
+    "obj": "idp"
+   },
+   "invoked_by": {
+    "type": "string_t"
+   },
+   "process": {
+    "obj": "process",
+    "req": "recommended"
+   },
+   "session": {
+    "obj": "session"
+   },
+   "user": {
+    "obj": "user",
+    "req": "recommended"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "process",
+    "user",
+    "iam_role",
+    "invoked_by",
+    "session",
+    "application",
+    "app_name",
+    "app_uid"
+   ]
+  }
+ },
+ "additional_restriction": {
+  "attributes": {
+   "policy": {
+    "obj": "policy",
+    "req": "required"
+   },
+   "status": {
+    "type": "string_t"
+   },
+   "status_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Applicable",
+     "2": "Inapplicable",
+     "3": "Evaluation Error",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   }
+  }
+ },
+ "advisory": {
+  "attributes": {
+   "avg_timespan": {
+    "obj": "timespan"
+   },
+   "bulletin": {
+    "type": "string_t"
+   },
+   "classification": {
+    "type": "string_t"
+   },
+   "created_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "install_state": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "install_state_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Installed",
+     "2": "Not Installed",
+     "3": "Installed Pending Reboot",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "is_superseded": {
+    "type": "boolean_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "os": {
+    "obj": "os",
+    "req": "recommended"
+   },
+   "product": {
+    "obj": "product"
+   },
+   "references": {
+    "array": true,
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "related_cves": {
+    "array": true,
+    "obj": "cve"
+   },
+   "related_cwes": {
+    "array": true,
+    "obj": "cwe"
+   },
+   "size": {
+    "type": "long_t"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "title": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "affected_code": {
+  "attributes": {
+   "end_column": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "end_line": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "file": {
+    "obj": "file",
+    "req": "required"
+   },
+   "owner": {
+    "obj": "user"
+   },
+   "remediation": {
+    "obj": "remediation"
+   },
+   "rule": {
+    "obj": "rule",
+    "req": "recommended"
+   },
+   "start_column": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "start_line": {
+    "req": "recommended",
+    "type": "integer_t"
+   }
+  }
+ },
+ "affected_package": {
+  "attributes": {
+   "architecture": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "cpe_name": {
+    "type": "string_t"
+   },
+   "epoch": {
+    "type": "integer_t"
+   },
+   "fixed_in_version": {
+    "type": "string_t"
+   },
+   "hash": {
+    "obj": "fingerprint"
+   },
+   "license": {
+    "type": "string_t"
+   },
+   "license_url": {
+    "type": "url_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "package_manager": {
+    "type": "string_t"
+   },
+   "package_manager_url": {
+    "type": "url_t"
+   },
+   "path": {
+    "type": "file_path_t"
+   },
+   "purl": {
+    "type": "string_t"
+   },
+   "release": {
+    "type": "string_t"
+   },
+   "remediation": {
+    "obj": "remediation"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Application",
+     "2": "Operating System",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "type": "string_t"
+   },
+   "vendor_name": {
+    "type": "string_t"
+   },
+   "version": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "agent": {
+  "attributes": {
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "policies": {
+    "array": true,
+    "obj": "policy"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Endpoint Detection and Response",
+     "2": "Data Loss Prevention",
+     "3": "Backup & Recovery",
+     "4": "Performance Monitoring & Observability",
+     "5": "Vulnerability Management",
+     "6": "Log Forwarding",
+     "7": "Mobile Device Management",
+     "8": "Configuration Management",
+     "9": "Remote Access",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_alt": {
+    "type": "string_t"
+   },
+   "vendor_name": {
+    "type": "string_t"
+   },
+   "version": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "uid",
+    "name"
+   ]
+  }
+ },
+ "ai_agent": {
+  "attributes": {
+   "ai_model": {
+    "obj": "ai_model",
+    "req": "recommended"
+   },
+   "charter": {
+    "obj": "file"
+   },
+   "instance_uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Native",
+     "2": "LangChain",
+     "3": "AutoGen",
+     "4": "CrewAI",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "ai_model": {
+  "attributes": {
+   "ai_provider": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "aircraft": {
+  "attributes": {
+   "location": {
+    "obj": "location",
+    "req": "recommended"
+   },
+   "model": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "serial_number": {
+    "type": "string_t"
+   },
+   "speed": {
+    "type": "string_t"
+   },
+   "speed_accuracy": {
+    "type": "string_t"
+   },
+   "track_direction": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_alt": {
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "vertical_speed": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "serial_number",
+    "uid",
+    "uid_alt"
+   ]
+  }
+ },
+ "analysis_target": {
+  "attributes": {
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   }
+  }
+ },
+ "analytic": {
+  "attributes": {
+   "algorithm": {
+    "type": "string_t"
+   },
+   "category": {
+    "type": "string_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "related_analytics": {
+    "array": true,
+    "obj": "analytic"
+   },
+   "sensor_info_list": {
+    "array": true,
+    "obj": "sensor_info"
+   },
+   "state": {
+    "type": "string_t"
+   },
+   "state_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Active",
+     "2": "Suppressed",
+     "3": "Experimental",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Rule",
+     "10": "Partial Data Match",
+     "11": "Indexed Data Match",
+     "2": "Behavioral",
+     "3": "Statistical",
+     "4": "Learning (ML/DL)",
+     "5": "Fingerprinting",
+     "6": "Tagging",
+     "7": "Keyword Match",
+     "8": "Regular Expressions",
+     "9": "Exact Data Match",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "version": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "anomaly": {
+  "attributes": {
+   "observation_parameter": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "observation_type": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "observations": {
+    "array": true,
+    "obj": "observation",
+    "req": "required"
+   },
+   "observed_pattern": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "anomaly_analysis": {
+  "attributes": {
+   "analysis_targets": {
+    "array": true,
+    "obj": "analysis_target",
+    "req": "required"
+   },
+   "anomalies": {
+    "array": true,
+    "obj": "anomaly",
+    "req": "required"
+   },
+   "baselines": {
+    "array": true,
+    "obj": "baseline",
+    "req": "recommended"
+   }
+  }
+ },
+ "api": {
+  "attributes": {
+   "group": {
+    "obj": "group"
+   },
+   "operation": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "request": {
+    "obj": "request",
+    "req": "recommended"
+   },
+   "response": {
+    "obj": "response",
+    "req": "recommended"
+   },
+   "service": {
+    "obj": "service"
+   },
+   "token": {
+    "obj": "token"
+   },
+   "version": {
+    "type": "string_t"
+   }
+  }
+ },
+ "application": {
+  "attributes": {
+   "criticality": {
+    "type": "string_t"
+   },
+   "data": {
+    "type": "json_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "group": {
+    "obj": "group"
+   },
+   "hostname": {
+    "type": "hostname_t"
+   },
+   "labels": {
+    "array": true,
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "owner": {
+    "obj": "user",
+    "req": "recommended"
+   },
+   "product": {
+    "obj": "product"
+   },
+   "region": {
+    "profiles": [
+     "cloud"
+    ],
+    "type": "string_t"
+   },
+   "resource_relationship": {
+    "obj": "graph"
+   },
+   "risk_level": {
+    "type": "string_t"
+   },
+   "risk_level_id": {
+    "enum": {
+     "0": "Info",
+     "1": "Low",
+     "2": "Medium",
+     "3": "High",
+     "4": "Critical",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "risk_score": {
+    "type": "integer_t"
+   },
+   "sbom": {
+    "obj": "sbom"
+   },
+   "tags": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_alt": {
+    "type": "string_t"
+   },
+   "url": {
+    "obj": "url"
+   },
+   "version": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "uid",
+    "name"
+   ]
+  }
+ },
+ "assessment": {
+  "attributes": {
+   "category": {
+    "type": "string_t"
+   },
+   "desc": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "meets_criteria": {
+    "req": "required",
+    "type": "boolean_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "policy": {
+    "obj": "policy"
+   },
+   "uid": {
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "attack": {
+  "attributes": {
+   "mitigation": {
+    "obj": "mitigation"
+   },
+   "sub_technique": {
+    "obj": "sub_technique",
+    "req": "recommended"
+   },
+   "tactic": {
+    "obj": "tactic",
+    "req": "recommended"
+   },
+   "tactics": {
+    "array": true,
+    "obj": "tactic"
+   },
+   "technique": {
+    "obj": "technique",
+    "req": "recommended"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "tactic",
+    "technique",
+    "sub_technique"
+   ]
+  }
+ },
+ "attestation": {
+  "attributes": {
+   "authority_uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "chain_uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "fingerprint": {
+    "obj": "fingerprint",
+    "req": "recommended"
+   },
+   "prev_event": {
+    "obj": "prev_event",
+    "req": "recommended"
+   },
+   "signatures": {
+    "array": true,
+    "obj": "digital_signature",
+    "req": "recommended"
+   },
+   "uid": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "fingerprint",
+    "signatures"
+   ]
+  }
+ },
+ "auth_factor": {
+  "attributes": {
+   "device": {
+    "obj": "device",
+    "req": "recommended"
+   },
+   "email_addr": {
+    "type": "email_t"
+   },
+   "factor_type": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "factor_type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "SMS",
+     "10": "WebAuthn",
+     "11": "Password",
+     "2": "Security Question",
+     "3": "Phone Call",
+     "4": "Biometric",
+     "5": "Push Notification",
+     "6": "Hardware Token",
+     "7": "OTP",
+     "8": "Email",
+     "9": "U2F",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "is_hotp": {
+    "req": "recommended",
+    "type": "boolean_t"
+   },
+   "is_totp": {
+    "req": "recommended",
+    "type": "boolean_t"
+   },
+   "phone_number": {
+    "type": "string_t"
+   },
+   "provider": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "security_questions": {
+    "array": true,
+    "type": "string_t"
+   }
+  }
+ },
+ "authentication_token": {
+  "attributes": {
+   "created_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "encryption_details": {
+    "obj": "encryption_details",
+    "req": "recommended"
+   },
+   "expiration_time": {
+    "type": "timestamp_t"
+   },
+   "expiration_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "is_renewable": {
+    "type": "boolean_t"
+   },
+   "kerberos_flags": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "type": "string_t"
+   },
+   "tenant_uid": {
+    "type": "string_t"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Ticket Granting Ticket",
+     "2": "Service Ticket",
+     "3": "Identity Token",
+     "4": "Refresh Token",
+     "5": "SAML Assertion",
+     "6": "Client Token",
+     "7": "API Token",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "type": "string_t"
+   },
+   "zone": {
+    "type": "string_t"
+   }
+  }
+ },
+ "authorization": {
+  "attributes": {
+   "decision": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "policy": {
+    "obj": "policy"
+   }
+  }
+ },
+ "autonomous_system": {
+  "attributes": {
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "number": {
+    "req": "recommended",
+    "type": "integer_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "number",
+    "name"
+   ]
+  }
+ },
+ "baseline": {
+  "attributes": {
+   "observation_parameter": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "observation_type": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "observations": {
+    "array": true,
+    "obj": "observation",
+    "req": "required"
+   },
+   "observed_pattern": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "campaign": {
+  "attributes": {
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "certificate": {
+  "attributes": {
+   "created_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "expiration_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "expiration_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "fingerprints": {
+    "array": true,
+    "obj": "fingerprint",
+    "req": "recommended"
+   },
+   "is_self_signed": {
+    "req": "recommended",
+    "type": "boolean_t"
+   },
+   "issuer": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "sans": {
+    "array": true,
+    "obj": "san"
+   },
+   "serial_number": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "subject": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid": {
+    "type": "string_t"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "check": {
+  "attributes": {
+   "desc": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "resource": {
+    "obj": "resource_details"
+   },
+   "severity": {
+    "type": "string_t"
+   },
+   "severity_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Informational",
+     "2": "Low",
+     "3": "Medium",
+     "4": "High",
+     "5": "Critical",
+     "6": "Fatal",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "standards": {
+    "array": true,
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "status": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "status_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Pass",
+     "2": "Warning",
+     "3": "Fail",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "version": {
+    "type": "string_t"
+   }
+  }
+ },
+ "cis_benchmark": {
+  "attributes": {
+   "cis_controls": {
+    "array": true,
+    "obj": "cis_control",
+    "req": "recommended"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "cis_benchmark_result": {
+  "attributes": {
+   "desc": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "remediation": {
+    "obj": "remediation"
+   },
+   "rule": {
+    "obj": "rule"
+   }
+  }
+ },
+ "cis_control": {
+  "attributes": {
+   "desc": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "cis_csc": {
+  "attributes": {
+   "control": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "classifier_details": {
+  "attributes": {
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "clipboard": {
+  "attributes": {
+   "contents": {
+    "array": true,
+    "obj": "clipboard_item",
+    "req": "recommended"
+   },
+   "name": {
+    "type": "string_t"
+   }
+  }
+ },
+ "clipboard_item": {
+  "attributes": {
+   "binary_data": {
+    "type": "bytestring_t"
+   },
+   "clipboard_native_type": {
+    "type": "string_t"
+   },
+   "mime_type": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "string_data": {
+    "type": "string_t"
+   }
+  }
+ },
+ "cloud": {
+  "attributes": {
+   "account": {
+    "obj": "account"
+   },
+   "cloud_partition": {
+    "type": "string_t"
+   },
+   "org": {
+    "obj": "organization"
+   },
+   "project_uid": {
+    "type": "string_t"
+   },
+   "provider": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "region": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "zone": {
+    "type": "string_t"
+   }
+  }
+ },
+ "compliance": {
+  "attributes": {
+   "assessments": {
+    "array": true,
+    "obj": "assessment"
+   },
+   "category": {
+    "type": "string_t"
+   },
+   "checks": {
+    "array": true,
+    "obj": "check"
+   },
+   "compliance_references": {
+    "array": true,
+    "obj": "kb_article"
+   },
+   "compliance_standards": {
+    "array": true,
+    "obj": "kb_article"
+   },
+   "control": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "control_parameters": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "requirements": {
+    "array": true,
+    "type": "string_t"
+   },
+   "standards": {
+    "array": true,
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "status": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "status_code": {
+    "type": "string_t"
+   },
+   "status_detail": {
+    "type": "string_t"
+   },
+   "status_details": {
+    "array": true,
+    "type": "string_t"
+   },
+   "status_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Pass",
+     "2": "Warning",
+     "3": "Fail",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   }
+  }
+ },
+ "container": {
+  "attributes": {
+   "hash": {
+    "obj": "fingerprint",
+    "req": "recommended"
+   },
+   "image": {
+    "obj": "image",
+    "req": "recommended"
+   },
+   "labels": {
+    "array": true,
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "network_driver": {
+    "type": "string_t"
+   },
+   "orchestrator": {
+    "type": "string_t"
+   },
+   "pod_uuid": {
+    "type": "uuid_t"
+   },
+   "runtime": {
+    "type": "string_t"
+   },
+   "size": {
+    "req": "recommended",
+    "type": "long_t"
+   },
+   "tag": {
+    "type": "string_t"
+   },
+   "tags": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "uid",
+    "name"
+   ]
+  }
+ },
+ "cpu_info": {
+  "attributes": {
+   "cores": {
+    "type": "integer_t"
+   },
+   "cpu_architecture": {
+    "type": "string_t"
+   },
+   "cpu_architecture_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "x86",
+     "2": "ARM",
+     "3": "RISC-V",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "cpu_bits": {
+    "type": "integer_t"
+   },
+   "model": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "speed_mhz": {
+    "type": "integer_t"
+   },
+   "vendor_name": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "cve": {
+  "attributes": {
+   "created_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "cvss": {
+    "array": true,
+    "obj": "cvss",
+    "req": "recommended"
+   },
+   "cwe": {
+    "obj": "cwe"
+   },
+   "cwe_uid": {
+    "type": "string_t"
+   },
+   "cwe_url": {
+    "type": "url_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "epss": {
+    "obj": "epss"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "product": {
+    "obj": "product"
+   },
+   "references": {
+    "array": true,
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "related_cwes": {
+    "array": true,
+    "obj": "cwe"
+   },
+   "title": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "cvss": {
+  "attributes": {
+   "base_score": {
+    "req": "required",
+    "type": "float_t"
+   },
+   "depth": {
+    "enum": {
+     "Base": "Base",
+     "Environmental": "Environmental",
+     "Temporal": "Temporal"
+    },
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "metrics": {
+    "array": true,
+    "obj": "metric"
+   },
+   "overall_score": {
+    "req": "recommended",
+    "type": "float_t"
+   },
+   "severity": {
+    "type": "string_t"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "vector_string": {
+    "type": "string_t"
+   },
+   "vendor_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "version": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "cwe": {
+  "attributes": {
+   "caption": {
+    "type": "string_t"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "uid": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "d3f_tactic": {
+  "attributes": {
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "d3f_technique": {
+  "attributes": {
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "d3fend": {
+  "attributes": {
+   "d3f_tactic": {
+    "obj": "d3f_tactic",
+    "req": "recommended"
+   },
+   "d3f_technique": {
+    "obj": "d3f_technique",
+    "req": "recommended"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "d3f_tactic",
+    "d3f_technique"
+   ]
+  }
+ },
+ "data_classification": {
+  "attributes": {
+   "category": {
+    "type": "string_t"
+   },
+   "category_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Personal",
+     "2": "Governmental",
+     "3": "Financial",
+     "4": "Business",
+     "5": "Military and Law Enforcement",
+     "6": "Security",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "classifier_details": {
+    "obj": "classifier_details",
+    "req": "recommended"
+   },
+   "confidentiality": {
+    "type": "string_t"
+   },
+   "confidentiality_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Not Confidential",
+     "2": "Confidential",
+     "3": "Secret",
+     "4": "Top Secret",
+     "5": "Private",
+     "6": "Restricted",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "discovery_details": {
+    "array": true,
+    "obj": "discovery_details"
+   },
+   "policy": {
+    "obj": "policy"
+   },
+   "size": {
+    "type": "long_t"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "status": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "status_details": {
+    "array": true,
+    "type": "string_t"
+   },
+   "status_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Complete",
+     "2": "Partial",
+     "3": "Fail",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "total": {
+    "type": "integer_t"
+   },
+   "uid": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "category_id",
+    "confidentiality_id"
+   ]
+  }
+ },
+ "data_security": {
+  "attributes": {
+   "category": {
+    "type": "string_t"
+   },
+   "category_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Personal",
+     "2": "Governmental",
+     "3": "Financial",
+     "4": "Business",
+     "5": "Military and Law Enforcement",
+     "6": "Security",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "classifier_details": {
+    "obj": "classifier_details",
+    "req": "recommended"
+   },
+   "confidentiality": {
+    "type": "string_t"
+   },
+   "confidentiality_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Not Confidential",
+     "2": "Confidential",
+     "3": "Secret",
+     "4": "Top Secret",
+     "5": "Private",
+     "6": "Restricted",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "data_lifecycle_state": {
+    "type": "string_t"
+   },
+   "data_lifecycle_state_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Data at-Rest",
+     "2": "Data in-Transit",
+     "3": "Data in-Use",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "detection_pattern": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "detection_system": {
+    "type": "string_t"
+   },
+   "detection_system_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Endpoint",
+     "10": "Application-Level DLP",
+     "11": "Developer Security",
+     "12": "Data Security Posture Management",
+     "2": "DLP Gateway",
+     "3": "Mobile Device Management",
+     "4": "Data Discovery & Classification",
+     "5": "Secure Web Gateway",
+     "6": "Secure Email Gateway",
+     "7": "Digital Rights Management",
+     "8": "Cloud Access Security Broker",
+     "9": "Database Activity Monitoring",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "discovery_details": {
+    "array": true,
+    "obj": "discovery_details"
+   },
+   "pattern_match": {
+    "type": "string_t"
+   },
+   "policy": {
+    "obj": "policy",
+    "req": "recommended"
+   },
+   "size": {
+    "type": "long_t"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "status": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "status_details": {
+    "array": true,
+    "type": "string_t"
+   },
+   "status_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Complete",
+     "2": "Partial",
+     "3": "Fail",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "total": {
+    "type": "integer_t"
+   },
+   "uid": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "data_lifecycle_state_id",
+    "detection_pattern",
+    "detection_system_id",
+    "policy"
+   ]
+  }
+ },
+ "database": {
+  "attributes": {
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "data_classification": {
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "data_classifications": {
+    "array": true,
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "embedding_model": {
+    "type": "string_t"
+   },
+   "groups": {
+    "array": true,
+    "obj": "group"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "size": {
+    "type": "long_t"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Relational",
+     "2": "Network",
+     "3": "Object Oriented",
+     "4": "Centralized",
+     "5": "Operational",
+     "6": "NoSQL",
+     "7": "Vector",
+     "8": "Knowledge Graph",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "databucket": {
+  "attributes": {
+   "agent_list": {
+    "array": true,
+    "obj": "agent"
+   },
+   "cloud_partition": {
+    "profiles": [
+     "cloud"
+    ],
+    "type": "string_t"
+   },
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "criticality": {
+    "type": "string_t"
+   },
+   "data": {
+    "type": "json_t"
+   },
+   "data_classification": {
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "data_classifications": {
+    "array": true,
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "encryption_details": {
+    "obj": "encryption_details"
+   },
+   "file": {
+    "obj": "file"
+   },
+   "group": {
+    "obj": "group"
+   },
+   "groups": {
+    "array": true,
+    "obj": "group"
+   },
+   "hostname": {
+    "req": "recommended",
+    "type": "hostname_t"
+   },
+   "ip": {
+    "req": "recommended",
+    "type": "ip_t"
+   },
+   "is_backed_up": {
+    "type": "boolean_t"
+   },
+   "is_encrypted": {
+    "type": "boolean_t"
+   },
+   "is_public": {
+    "req": "recommended",
+    "type": "boolean_t"
+   },
+   "labels": {
+    "array": true,
+    "type": "string_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "namespace": {
+    "type": "string_t"
+   },
+   "owner": {
+    "obj": "user",
+    "req": "recommended"
+   },
+   "region": {
+    "profiles": [
+     "cloud"
+    ],
+    "type": "string_t"
+   },
+   "resource_relationship": {
+    "obj": "graph"
+   },
+   "size": {
+    "type": "long_t"
+   },
+   "tags": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "S3",
+     "2": "Azure Blob",
+     "3": "GCP Bucket",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "resource_uid_t"
+   },
+   "uid_alt": {
+    "type": "resource_uid_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "version": {
+    "type": "string_t"
+   },
+   "zone": {
+    "profiles": [
+     "cloud"
+    ],
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "dce_rpc": {
+  "attributes": {
+   "command": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "command_response": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "flags": {
+    "array": true,
+    "req": "required",
+    "type": "string_t"
+   },
+   "opnum": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "rpc_interface": {
+    "obj": "rpc_interface",
+    "req": "required"
+   }
+  }
+ },
+ "delegation": {
+  "attributes": {
+   "created_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "issuer_uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "parent_uid": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "device": {
+  "attributes": {
+   "agent_list": {
+    "array": true,
+    "obj": "agent"
+   },
+   "autoscale_uid": {
+    "type": "string_t"
+   },
+   "boot_time": {
+    "type": "timestamp_t"
+   },
+   "boot_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "boot_uid": {
+    "type": "string_t"
+   },
+   "container": {
+    "obj": "container",
+    "profiles": [
+     "container"
+    ],
+    "req": "recommended"
+   },
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "domain": {
+    "type": "string_t"
+   },
+   "eid": {
+    "type": "string_t"
+   },
+   "first_seen_time": {
+    "type": "timestamp_t"
+   },
+   "first_seen_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "groups": {
+    "array": true,
+    "obj": "group"
+   },
+   "hostname": {
+    "req": "recommended",
+    "type": "hostname_t"
+   },
+   "hw_info": {
+    "obj": "device_hw_info"
+   },
+   "hypervisor": {
+    "type": "string_t"
+   },
+   "iccid": {
+    "type": "string_t"
+   },
+   "image": {
+    "obj": "image"
+   },
+   "imei": {
+    "type": "string_t"
+   },
+   "imei_list": {
+    "array": true,
+    "type": "string_t"
+   },
+   "instance_uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "interface_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "interface_uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "ip": {
+    "type": "ip_t"
+   },
+   "is_backed_up": {
+    "type": "boolean_t"
+   },
+   "is_compliant": {
+    "type": "boolean_t"
+   },
+   "is_managed": {
+    "type": "boolean_t"
+   },
+   "is_mobile_account_active": {
+    "type": "boolean_t"
+   },
+   "is_personal": {
+    "type": "boolean_t"
+   },
+   "is_shared": {
+    "type": "boolean_t"
+   },
+   "is_supervised": {
+    "type": "boolean_t"
+   },
+   "is_trusted": {
+    "type": "boolean_t"
+   },
+   "last_seen_time": {
+    "type": "timestamp_t"
+   },
+   "last_seen_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "location": {
+    "obj": "location"
+   },
+   "mac": {
+    "type": "mac_t"
+   },
+   "mac_vendor": {
+    "type": "string_t"
+   },
+   "meid": {
+    "type": "string_t"
+   },
+   "model": {
+    "type": "string_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "type": "string_t"
+   },
+   "namespace_pid": {
+    "profiles": [
+     "container"
+    ],
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "network_interfaces": {
+    "array": true,
+    "obj": "network_interface"
+   },
+   "org": {
+    "obj": "organization"
+   },
+   "os": {
+    "obj": "os"
+   },
+   "os_machine_uuid": {
+    "type": "uuid_t"
+   },
+   "owner": {
+    "obj": "user",
+    "req": "recommended"
+   },
+   "peripheral_devices": {
+    "array": true,
+    "obj": "peripheral_device"
+   },
+   "pool": {
+    "obj": "group"
+   },
+   "region": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "risk_level": {
+    "type": "string_t"
+   },
+   "risk_level_id": {
+    "enum": {
+     "0": "Info",
+     "1": "Low",
+     "2": "Medium",
+     "3": "High",
+     "4": "Critical",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "risk_score": {
+    "type": "integer_t"
+   },
+   "subnet": {
+    "type": "subnet_t"
+   },
+   "subnet_uid": {
+    "type": "string_t"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Server",
+     "10": "Switch",
+     "11": "Hub",
+     "12": "Router",
+     "13": "IDS",
+     "14": "IPS",
+     "15": "Load Balancer",
+     "2": "Desktop",
+     "3": "Laptop",
+     "4": "Tablet",
+     "5": "Mobile",
+     "6": "Virtual",
+     "7": "IOT",
+     "8": "Browser",
+     "9": "Firewall",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "udid": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_alt": {
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "vendor_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "vlan_uid": {
+    "type": "string_t"
+   },
+   "vpc_uid": {
+    "type": "string_t"
+   },
+   "zone": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "ip",
+    "uid",
+    "name",
+    "hostname",
+    "instance_uid",
+    "interface_uid",
+    "interface_name"
+   ]
+  }
+ },
+ "device_hw_info": {
+  "attributes": {
+   "bios_date": {
+    "type": "string_t"
+   },
+   "bios_manufacturer": {
+    "type": "string_t"
+   },
+   "bios_ver": {
+    "type": "string_t"
+   },
+   "chassis": {
+    "type": "string_t"
+   },
+   "cores": {
+    "type": "integer_t"
+   },
+   "cpu_architecture": {
+    "type": "string_t"
+   },
+   "cpu_architecture_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "x86",
+     "2": "ARM",
+     "3": "RISC-V",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "cpu_bits": {
+    "type": "integer_t"
+   },
+   "cpu_cores": {
+    "type": "integer_t"
+   },
+   "cpu_count": {
+    "type": "integer_t"
+   },
+   "cpu_info_list": {
+    "array": true,
+    "obj": "cpu_info"
+   },
+   "cpu_speed": {
+    "type": "integer_t"
+   },
+   "cpu_type": {
+    "type": "string_t"
+   },
+   "desktop_display": {
+    "obj": "display"
+   },
+   "gpu_count": {
+    "type": "integer_t"
+   },
+   "gpu_info_list": {
+    "array": true,
+    "obj": "gpu_info"
+   },
+   "keyboard_info": {
+    "obj": "keyboard_info"
+   },
+   "ram_size": {
+    "type": "integer_t"
+   },
+   "serial_number": {
+    "type": "string_t"
+   },
+   "uuid": {
+    "type": "uuid_t"
+   },
+   "vendor_name": {
+    "type": "string_t"
+   }
+  }
+ },
+ "digital_signature": {
+  "attributes": {
+   "algorithm": {
+    "type": "string_t"
+   },
+   "algorithm_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "DSA",
+     "2": "RSA",
+     "3": "ECDSA",
+     "4": "Authenticode",
+     "5": "Code Signing",
+     "6": "App Package",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "certificate": {
+    "obj": "certificate",
+    "req": "recommended"
+   },
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "developer_uid": {
+    "type": "string_t"
+   },
+   "digest": {
+    "obj": "fingerprint"
+   },
+   "serialization": {
+    "type": "string_t"
+   },
+   "serialization_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Flat",
+     "2": "JCS",
+     "3": "JWS",
+     "4": "COSE",
+     "5": "DSSE",
+     "6": "Authenticode",
+     "7": "Code Signing",
+     "8": "App Package",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "state": {
+    "type": "string_t"
+   },
+   "state_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Valid",
+     "10": "Broken",
+     "2": "Expired",
+     "3": "Revoked",
+     "4": "Suspended",
+     "5": "Pending",
+     "6": "Untrusted",
+     "7": "Distrusted",
+     "8": "WrongUsage",
+     "9": "Bad",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   }
+  }
+ },
+ "discovery_details": {
+  "attributes": {
+   "count": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "occurrence_details": {
+    "obj": "occurrence_details"
+   },
+   "occurrences": {
+    "array": true,
+    "obj": "occurrence_details"
+   },
+   "rule": {
+    "obj": "rule",
+    "req": "recommended"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "value": {
+    "type": "string_t"
+   }
+  }
+ },
+ "display": {
+  "attributes": {
+   "color_depth": {
+    "type": "integer_t"
+   },
+   "physical_height": {
+    "type": "integer_t"
+   },
+   "physical_orientation": {
+    "type": "integer_t"
+   },
+   "physical_width": {
+    "type": "integer_t"
+   },
+   "scale_factor": {
+    "type": "integer_t"
+   }
+  }
+ },
+ "dns_answer": {
+  "attributes": {
+   "class": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "flag_ids": {
+    "array": true,
+    "enum": {
+     "0": "Unknown",
+     "1": "Authoritative Answer",
+     "2": "Truncated Response",
+     "3": "Recursion Desired",
+     "4": "Recursion Available",
+     "5": "Authentic Data",
+     "6": "Checking Disabled",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "flags": {
+    "array": true,
+    "type": "string_t"
+   },
+   "hostname": {
+    "req": "recommended",
+    "type": "hostname_t"
+   },
+   "packet_uid": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "rdata": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "ttl": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "dns_query": {
+  "attributes": {
+   "class": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "hostname": {
+    "req": "required",
+    "type": "hostname_t"
+   },
+   "opcode": {
+    "type": "string_t"
+   },
+   "opcode_id": {
+    "enum": {
+     "0": "Query",
+     "1": "Inverse Query",
+     "2": "Status",
+     "3": "Reserved",
+     "4": "Notify",
+     "5": "Update",
+     "6": "DSO Message",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "packet_uid": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "dns_resource_record": {
+  "attributes": {
+   "class": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "hostname": {
+    "req": "recommended",
+    "type": "hostname_t"
+   },
+   "rdata": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "ttl": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "dns_section": {
+  "attributes": {
+   "records": {
+    "array": true,
+    "obj": "dns_resource_record",
+    "req": "required"
+   },
+   "tsig": {
+    "obj": "tsig"
+   }
+  }
+ },
+ "domain_contact": {
+  "attributes": {
+   "email_addr": {
+    "req": "recommended",
+    "type": "email_t"
+   },
+   "location": {
+    "obj": "location",
+    "req": "recommended"
+   },
+   "name": {
+    "type": "string_t"
+   },
+   "phone_number": {
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Registrant",
+     "2": "Administrative",
+     "3": "Technical",
+     "4": "Billing",
+     "5": "Abuse",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "uid": {
+    "type": "string_t"
+   }
+  }
+ },
+ "download_info": {
+  "attributes": {
+   "referrer": {
+    "type": "string_t"
+   },
+   "src_endpoint": {
+    "obj": "network_endpoint"
+   },
+   "src_url": {
+    "req": "recommended",
+    "type": "url_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Local Machine",
+     "2": "Intranet",
+     "3": "Trusted",
+     "4": "Internet",
+     "5": "Untrusted",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "src_endpoint",
+    "src_url",
+    "type_id"
+   ]
+  }
+ },
+ "edge": {
+  "attributes": {
+   "data": {
+    "type": "json_t"
+   },
+   "is_directed": {
+    "type": "boolean_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "relation": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "source": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "target": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "email": {
+  "attributes": {
+   "bcc": {
+    "array": true,
+    "type": "email_t"
+   },
+   "bcc_mailboxes": {
+    "array": true,
+    "type": "string_t"
+   },
+   "cc": {
+    "array": true,
+    "type": "email_t"
+   },
+   "cc_mailboxes": {
+    "array": true,
+    "type": "string_t"
+   },
+   "data_classification": {
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "data_classifications": {
+    "array": true,
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "delivered_to": {
+    "type": "email_t"
+   },
+   "delivered_to_list": {
+    "array": true,
+    "type": "email_t"
+   },
+   "files": {
+    "array": true,
+    "obj": "file"
+   },
+   "from": {
+    "req": "recommended",
+    "type": "email_t"
+   },
+   "from_list": {
+    "array": true,
+    "type": "email_t"
+   },
+   "from_mailbox": {
+    "type": "string_t"
+   },
+   "from_mailboxes": {
+    "array": true,
+    "type": "email_t"
+   },
+   "http_headers": {
+    "array": true,
+    "obj": "http_header"
+   },
+   "is_read": {
+    "type": "boolean_t"
+   },
+   "message_uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "raw_header": {
+    "type": "string_t"
+   },
+   "reply_to": {
+    "req": "recommended",
+    "type": "email_t"
+   },
+   "reply_to_list": {
+    "array": true,
+    "type": "email_t"
+   },
+   "reply_to_mailboxes": {
+    "array": true,
+    "type": "string_t"
+   },
+   "return_path": {
+    "type": "email_t"
+   },
+   "sender": {
+    "type": "email_t"
+   },
+   "sender_mailbox": {
+    "type": "string_t"
+   },
+   "size": {
+    "req": "recommended",
+    "type": "long_t"
+   },
+   "smtp_from": {
+    "req": "recommended",
+    "type": "email_t"
+   },
+   "smtp_to": {
+    "array": true,
+    "req": "recommended",
+    "type": "email_t"
+   },
+   "subject": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "to": {
+    "array": true,
+    "req": "recommended",
+    "type": "email_t"
+   },
+   "to_mailboxes": {
+    "array": true,
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "urls": {
+    "array": true,
+    "obj": "url"
+   },
+   "x_originating_ip": {
+    "array": true,
+    "type": "ip_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "from",
+    "to"
+   ]
+  }
+ },
+ "email_auth": {
+  "attributes": {
+   "dkim": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "dkim_domain": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "dkim_signature": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "dmarc": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "dmarc_override": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "dmarc_policy": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "spf": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "encryption_details": {
+  "attributes": {
+   "algorithm": {
+    "type": "string_t"
+   },
+   "algorithm_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "DES",
+     "2": "TripleDES",
+     "3": "AES",
+     "4": "RSA",
+     "5": "ECC",
+     "6": "SM2",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "key_length": {
+    "type": "integer_t"
+   },
+   "key_uid": {
+    "type": "string_t"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "endpoint": {
+  "attributes": {
+   "agent_list": {
+    "array": true,
+    "obj": "agent"
+   },
+   "container": {
+    "obj": "container",
+    "profiles": [
+     "container"
+    ],
+    "req": "recommended"
+   },
+   "domain": {
+    "type": "string_t"
+   },
+   "hostname": {
+    "req": "recommended",
+    "type": "hostname_t"
+   },
+   "hw_info": {
+    "obj": "device_hw_info"
+   },
+   "instance_uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "interface_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "interface_uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "ip": {
+    "req": "recommended",
+    "type": "ip_t"
+   },
+   "location": {
+    "obj": "location"
+   },
+   "mac": {
+    "type": "mac_t"
+   },
+   "mac_vendor": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "namespace_pid": {
+    "profiles": [
+     "container"
+    ],
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "os": {
+    "obj": "os"
+   },
+   "owner": {
+    "obj": "user",
+    "req": "recommended"
+   },
+   "pool": {
+    "obj": "group"
+   },
+   "subnet_uid": {
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Server",
+     "10": "Switch",
+     "11": "Hub",
+     "12": "Router",
+     "13": "IDS",
+     "14": "IPS",
+     "15": "Load Balancer",
+     "2": "Desktop",
+     "3": "Laptop",
+     "4": "Tablet",
+     "5": "Mobile",
+     "6": "Virtual",
+     "7": "IOT",
+     "8": "Browser",
+     "9": "Firewall",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "vlan_uid": {
+    "type": "string_t"
+   },
+   "vpc_uid": {
+    "type": "string_t"
+   },
+   "zone": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "ip",
+    "uid",
+    "name",
+    "hostname",
+    "instance_uid",
+    "interface_uid",
+    "interface_name"
+   ]
+  }
+ },
+ "endpoint_connection": {
+  "attributes": {
+   "code": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "network_endpoint": {
+    "obj": "network_endpoint",
+    "req": "recommended"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "network_endpoint",
+    "code"
+   ]
+  }
+ },
+ "enrichment": {
+  "attributes": {
+   "created_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "data": {
+    "req": "required",
+    "type": "json_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "provider": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "reputation": {
+    "obj": "reputation"
+   },
+   "short_desc": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "src_url": {
+    "req": "recommended",
+    "type": "url_t"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "value": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "environment_variable": {
+  "attributes": {
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "value": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "epss": {
+  "attributes": {
+   "created_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "percentile": {
+    "type": "float_t"
+   },
+   "score": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "evidences": {
+  "attributes": {
+   "actor": {
+    "obj": "actor",
+    "req": "recommended"
+   },
+   "ai_agent": {
+    "obj": "ai_agent",
+    "req": "recommended"
+   },
+   "api": {
+    "obj": "api",
+    "req": "recommended"
+   },
+   "connection_info": {
+    "obj": "network_connection_info",
+    "req": "recommended"
+   },
+   "container": {
+    "obj": "container",
+    "req": "recommended"
+   },
+   "data": {
+    "type": "json_t"
+   },
+   "database": {
+    "obj": "database",
+    "req": "recommended"
+   },
+   "databucket": {
+    "obj": "databucket",
+    "req": "recommended"
+   },
+   "device": {
+    "obj": "device",
+    "req": "recommended"
+   },
+   "dst_endpoint": {
+    "obj": "network_endpoint",
+    "req": "recommended"
+   },
+   "email": {
+    "obj": "email",
+    "req": "recommended"
+   },
+   "file": {
+    "obj": "file",
+    "req": "recommended"
+   },
+   "http_request": {
+    "obj": "http_request",
+    "req": "recommended"
+   },
+   "http_response": {
+    "obj": "http_response",
+    "req": "recommended"
+   },
+   "ja4_fingerprint_list": {
+    "array": true,
+    "obj": "ja4_fingerprint",
+    "req": "recommended"
+   },
+   "job": {
+    "obj": "job",
+    "req": "recommended"
+   },
+   "name": {
+    "type": "string_t"
+   },
+   "process": {
+    "obj": "process",
+    "req": "recommended"
+   },
+   "query": {
+    "obj": "dns_query",
+    "req": "recommended"
+   },
+   "reg_key": {
+    "obj": "win/reg_key",
+    "req": "recommended"
+   },
+   "reg_value": {
+    "obj": "win/reg_value",
+    "req": "recommended"
+   },
+   "resources": {
+    "array": true,
+    "obj": "resource_details",
+    "req": "recommended"
+   },
+   "script": {
+    "obj": "script",
+    "req": "recommended"
+   },
+   "src_endpoint": {
+    "obj": "network_endpoint",
+    "req": "recommended"
+   },
+   "tls": {
+    "obj": "tls",
+    "req": "recommended"
+   },
+   "uid": {
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "url": {
+    "obj": "url",
+    "req": "recommended"
+   },
+   "user": {
+    "obj": "user",
+    "req": "recommended"
+   },
+   "verdict": {
+    "type": "string_t"
+   },
+   "verdict_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "False Positive",
+     "10": "Duplicate",
+     "2": "True Positive",
+     "3": "Disregard",
+     "4": "Suspicious",
+     "5": "Benign",
+     "6": "Test",
+     "7": "Insufficient Data",
+     "8": "Security Risk",
+     "9": "Managed Externally",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "win_service": {
+    "obj": "win/win_service",
+    "req": "recommended"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "actor",
+    "api",
+    "connection_info",
+    "data",
+    "database",
+    "databucket",
+    "device",
+    "dst_endpoint",
+    "email",
+    "file",
+    "process",
+    "query",
+    "src_endpoint",
+    "url",
+    "user",
+    "job",
+    "script",
+    "reg_key",
+    "reg_value",
+    "win_service"
+   ]
+  }
+ },
+ "extension": {
+  "attributes": {
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "version": {
+    "req": "required",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "feature": {
+  "attributes": {
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "file": {
+  "attributes": {
+   "accessed_time": {
+    "type": "timestamp_t"
+   },
+   "accessed_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "accessor": {
+    "obj": "user"
+   },
+   "attributes": {
+    "type": "integer_t"
+   },
+   "company_name": {
+    "type": "string_t"
+   },
+   "confidentiality": {
+    "type": "string_t"
+   },
+   "confidentiality_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Not Confidential",
+     "2": "Confidential",
+     "3": "Secret",
+     "4": "Top Secret",
+     "5": "Private",
+     "6": "Restricted",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "creator": {
+    "obj": "user"
+   },
+   "data_classification": {
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "data_classifications": {
+    "array": true,
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "download_info": {
+    "obj": "download_info"
+   },
+   "drive_type": {
+    "type": "string_t"
+   },
+   "drive_type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Removable",
+     "2": "Fixed",
+     "3": "Remote",
+     "4": "CD-ROM",
+     "5": "RAM Disk",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "encryption_details": {
+    "obj": "encryption_details"
+   },
+   "ext": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "hashes": {
+    "array": true,
+    "obj": "fingerprint",
+    "req": "recommended"
+   },
+   "imported_symbols": {
+    "array": true,
+    "type": "string_t"
+   },
+   "internal_name": {
+    "type": "string_t"
+   },
+   "is_deleted": {
+    "type": "boolean_t"
+   },
+   "is_encrypted": {
+    "type": "boolean_t"
+   },
+   "is_public": {
+    "profiles": [
+     "cloud"
+    ],
+    "type": "boolean_t"
+   },
+   "is_readonly": {
+    "type": "boolean_t"
+   },
+   "is_system": {
+    "type": "boolean_t"
+   },
+   "mime_type": {
+    "type": "string_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "modifier": {
+    "obj": "user"
+   },
+   "name": {
+    "req": "required",
+    "type": "file_name_t"
+   },
+   "owner": {
+    "obj": "user"
+   },
+   "parent_folder": {
+    "type": "string_t"
+   },
+   "path": {
+    "req": "recommended",
+    "type": "file_path_t"
+   },
+   "product": {
+    "obj": "product"
+   },
+   "security_descriptor": {
+    "type": "string_t"
+   },
+   "signature": {
+    "obj": "digital_signature"
+   },
+   "signatures": {
+    "array": true,
+    "obj": "digital_signature"
+   },
+   "size": {
+    "type": "long_t"
+   },
+   "storage_class": {
+    "profiles": [
+     "cloud"
+    ],
+    "type": "string_t"
+   },
+   "tags": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Regular File",
+     "2": "Folder",
+     "3": "Character Device",
+     "4": "Block Device",
+     "5": "Local Socket",
+     "6": "Named Pipe",
+     "7": "Symbolic Link",
+     "8": "Executable File",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "uid": {
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "uri": {
+    "type": "url_t"
+   },
+   "url": {
+    "obj": "url"
+   },
+   "version": {
+    "type": "string_t"
+   },
+   "volume": {
+    "type": "string_t"
+   },
+   "xattributes": {
+    "obj": "object"
+   }
+  }
+ },
+ "finding": {
+  "attributes": {
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "first_seen_time": {
+    "type": "timestamp_t"
+   },
+   "first_seen_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "last_seen_time": {
+    "type": "timestamp_t"
+   },
+   "last_seen_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "product": {
+    "obj": "product"
+   },
+   "product_uid": {
+    "type": "string_t"
+   },
+   "related_events": {
+    "array": true,
+    "obj": "related_event"
+   },
+   "remediation": {
+    "obj": "remediation"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "supporting_data": {
+    "type": "json_t"
+   },
+   "title": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "types": {
+    "array": true,
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "finding_info": {
+  "attributes": {
+   "analytic": {
+    "obj": "analytic",
+    "req": "recommended"
+   },
+   "attack_graph": {
+    "obj": "graph"
+   },
+   "attacks": {
+    "array": true,
+    "obj": "attack"
+   },
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "data_sources": {
+    "array": true,
+    "type": "string_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "first_seen_time": {
+    "type": "timestamp_t"
+   },
+   "first_seen_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "kill_chain": {
+    "array": true,
+    "obj": "kill_chain_phase"
+   },
+   "last_seen_time": {
+    "type": "timestamp_t"
+   },
+   "last_seen_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "product": {
+    "obj": "product"
+   },
+   "product_uid": {
+    "type": "string_t"
+   },
+   "related_analytics": {
+    "array": true,
+    "obj": "analytic"
+   },
+   "related_events": {
+    "array": true,
+    "obj": "related_event"
+   },
+   "related_events_count": {
+    "type": "integer_t"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "tags": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "title": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "traits": {
+    "array": true,
+    "obj": "trait"
+   },
+   "types": {
+    "array": true,
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "uid_alt": {
+    "type": "string_t"
+   }
+  }
+ },
+ "fingerprint": {
+  "attributes": {
+   "algorithm": {
+    "type": "string_t"
+   },
+   "algorithm_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "MD5",
+     "10": "SHA-512/224",
+     "11": "SHA-512/256",
+     "12": "SHA3-224",
+     "13": "SHA3-256",
+     "14": "SHA3-384",
+     "15": "SHA3-512",
+     "16": "xxHash H3 64-bit",
+     "17": "xxHash H3 128-bit",
+     "18": "Imphash",
+     "19": "NPF",
+     "2": "SHA-1",
+     "20": "HASSH",
+     "3": "SHA-256",
+     "4": "SHA-512",
+     "5": "CTPH",
+     "6": "TLSH",
+     "7": "quickXorHash",
+     "8": "SHA-224",
+     "9": "SHA-384",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "encoding": {
+    "type": "string_t"
+   },
+   "encoding_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Hex",
+     "2": "Base64",
+     "3": "Base64URL",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "serialization": {
+    "type": "string_t"
+   },
+   "serialization_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Flat",
+     "2": "JCS",
+     "3": "JWS",
+     "4": "COSE",
+     "5": "DSSE",
+     "6": "Authenticode",
+     "7": "Code Signing",
+     "8": "App Package",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "value": {
+    "req": "required",
+    "type": "file_hash_t"
+   }
+  }
+ },
+ "firewall_rule": {
+  "attributes": {
+   "category": {
+    "type": "string_t"
+   },
+   "condition": {
+    "type": "string_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "duration": {
+    "type": "long_t"
+   },
+   "match_details": {
+    "array": true,
+    "type": "string_t"
+   },
+   "match_location": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "rate_limit": {
+    "type": "integer_t"
+   },
+   "sensitivity": {
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "version": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "function_invocation": {
+  "attributes": {
+   "error": {
+    "type": "string_t"
+   },
+   "parameters": {
+    "array": true,
+    "obj": "parameter"
+   },
+   "return_value": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "parameters",
+    "return_value",
+    "error"
+   ]
+  }
+ },
+ "gpu_info": {
+  "attributes": {
+   "bus_type": {
+    "type": "string_t"
+   },
+   "bus_type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Onboard",
+     "2": "PCIe x16",
+     "3": "PCIe x8",
+     "4": "MXM Type A",
+     "5": "MXM Type B",
+     "6": "M.2",
+     "7": "CXL",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "cores": {
+    "type": "integer_t"
+   },
+   "model": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "vendor_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "vram_mode": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "vram_mode_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Shared",
+     "2": "Dedicated",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "vram_size": {
+    "req": "recommended",
+    "type": "integer_t"
+   }
+  }
+ },
+ "graph": {
+  "attributes": {
+   "desc": {
+    "type": "string_t"
+   },
+   "edges": {
+    "array": true,
+    "obj": "edge"
+   },
+   "is_directed": {
+    "type": "boolean_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "nodes": {
+    "array": true,
+    "obj": "node",
+    "req": "required"
+   },
+   "query_language": {
+    "type": "string_t"
+   },
+   "query_language_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Cypher",
+     "2": "GraphQL",
+     "3": "Gremlin",
+     "4": "GQL",
+     "5": "G-CORE",
+     "6": "PGQL",
+     "7": "SPARQL",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "group": {
+  "attributes": {
+   "desc": {
+    "type": "string_t"
+   },
+   "domain": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "privileges": {
+    "array": true,
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_alt": {
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "hassh": {
+  "attributes": {
+   "algorithm": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "fingerprint": {
+    "obj": "fingerprint",
+    "req": "required"
+   }
+  }
+ },
+ "http_cookie": {
+  "attributes": {
+   "domain": {
+    "type": "string_t"
+   },
+   "expiration_time": {
+    "type": "timestamp_t"
+   },
+   "expiration_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "http_only": {
+    "type": "boolean_t"
+   },
+   "is_http_only": {
+    "type": "boolean_t"
+   },
+   "is_secure": {
+    "type": "boolean_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "path": {
+    "type": "string_t"
+   },
+   "samesite": {
+    "type": "string_t"
+   },
+   "secure": {
+    "type": "boolean_t"
+   },
+   "value": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "http_header": {
+  "attributes": {
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "value": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "http_request": {
+  "attributes": {
+   "args": {
+    "type": "string_t"
+   },
+   "body_length": {
+    "type": "integer_t"
+   },
+   "http_headers": {
+    "array": true,
+    "obj": "http_header",
+    "req": "recommended"
+   },
+   "http_method": {
+    "enum": {
+     "ACL": "ACL",
+     "BASELINE-CONTROL": "Baseline Control",
+     "BIND": "Bind",
+     "CHECKIN": "Check In",
+     "CHECKOUT": "Check Out",
+     "CONNECT": "Connect",
+     "COPY": "Copy",
+     "DELETE": "Delete",
+     "GET": "Get",
+     "HEAD": "Head",
+     "LABEL": "Label",
+     "LINK": "Link",
+     "LOCK": "Lock",
+     "MERGE": "Merge",
+     "MKACTIVITY": "Make Activity",
+     "MKCALENDAR": "Make Calendar",
+     "MKCOL": "Make Collection",
+     "MKREDIRECTREF": "Make Redirect Reference",
+     "MKWORKSPACE": "Make Workspace",
+     "MOVE": "Move",
+     "OPTIONS": "Options",
+     "ORDERPATCH": "Order Patch",
+     "PATCH": "Patch",
+     "POST": "Post",
+     "PRI": "PRI",
+     "PROPFIND": "Property Find",
+     "PROPPATCH": "Property Patch",
+     "PUT": "Put",
+     "QUERY": "Query",
+     "REBIND": "Rebind",
+     "REPORT": "Report",
+     "SEARCH": "Search",
+     "TRACE": "Trace",
+     "UNBIND": "Unbind",
+     "UNCHECKOUT": "Un-Check Out",
+     "UNLINK": "Unlink",
+     "UNLOCK": "Unlock",
+     "UPDATE": "Update",
+     "UPDATEREDIRECTREF": "Update Redirect Reference",
+     "VERSION-CONTROL": "Version Control"
+    },
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "length": {
+    "type": "integer_t"
+   },
+   "referrer": {
+    "type": "string_t"
+   },
+   "uid": {
+    "type": "string_t"
+   },
+   "url": {
+    "obj": "url",
+    "req": "recommended"
+   },
+   "user_agent": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "x_forwarded_for": {
+    "array": true,
+    "type": "ip_t"
+   }
+  }
+ },
+ "http_response": {
+  "attributes": {
+   "body_length": {
+    "type": "integer_t"
+   },
+   "code": {
+    "req": "required",
+    "type": "integer_t"
+   },
+   "content_type": {
+    "type": "string_t"
+   },
+   "http_headers": {
+    "array": true,
+    "obj": "http_header",
+    "req": "recommended"
+   },
+   "latency": {
+    "type": "integer_t"
+   },
+   "length": {
+    "type": "integer_t"
+   },
+   "message": {
+    "type": "string_t"
+   },
+   "status": {
+    "type": "string_t"
+   }
+  }
+ },
+ "iam_role": {
+  "attributes": {
+   "account": {
+    "obj": "account"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "policies": {
+    "array": true,
+    "obj": "policy"
+   },
+   "privileges": {
+    "array": true,
+    "type": "string_t"
+   },
+   "programmatic_credentials": {
+    "array": true,
+    "obj": "programmatic_credential"
+   },
+   "resources": {
+    "array": true,
+    "obj": "resource_details"
+   },
+   "session": {
+    "obj": "session"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_alt": {
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "identity_activity_metrics": {
+  "attributes": {
+   "first_seen_time": {
+    "type": "timestamp_t"
+   },
+   "first_seen_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "last_authentication_time": {
+    "type": "timestamp_t"
+   },
+   "last_authentication_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "last_seen_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "last_seen_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "password_last_used_time": {
+    "type": "timestamp_t"
+   },
+   "password_last_used_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "programmatic_credentials": {
+    "array": true,
+    "obj": "programmatic_credential"
+   }
+  }
+ },
+ "idp": {
+  "attributes": {
+   "auth_factors": {
+    "array": true,
+    "obj": "auth_factor"
+   },
+   "domain": {
+    "type": "string_t"
+   },
+   "fingerprint": {
+    "obj": "fingerprint"
+   },
+   "has_mfa": {
+    "type": "boolean_t"
+   },
+   "issuer": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "protocol_name": {
+    "type": "string_t"
+   },
+   "scim": {
+    "obj": "scim"
+   },
+   "sso": {
+    "obj": "sso"
+   },
+   "state": {
+    "type": "string_t"
+   },
+   "state_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Active",
+     "2": "Suspended",
+     "3": "Deprecated",
+     "4": "Deleted",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "tenant_uid": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "url_string": {
+    "type": "url_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "image": {
+  "attributes": {
+   "labels": {
+    "array": true,
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "path": {
+    "type": "file_path_t"
+   },
+   "tag": {
+    "type": "string_t"
+   },
+   "tags": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "uid": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  }
+ },
+ "ja4_fingerprint": {
+  "attributes": {
+   "section_a": {
+    "type": "string_t"
+   },
+   "section_b": {
+    "type": "string_t"
+   },
+   "section_c": {
+    "type": "string_t"
+   },
+   "section_d": {
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "JA4",
+     "2": "JA4Server",
+     "3": "JA4HTTP",
+     "4": "JA4Latency",
+     "5": "JA4X509",
+     "6": "JA4SSH",
+     "7": "JA4TCP",
+     "8": "JA4TCPServer",
+     "9": "JA4TCPScan",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "value": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "job": {
+  "attributes": {
+   "cmd_line": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "created_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "desc": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "file": {
+    "obj": "file"
+   },
+   "job_actions": {
+    "array": true,
+    "obj": "job_action"
+   },
+   "job_triggers": {
+    "array": true,
+    "obj": "job_trigger"
+   },
+   "last_run_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "last_run_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "next_run_time": {
+    "type": "timestamp_t"
+   },
+   "next_run_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "run_state": {
+    "type": "string_t"
+   },
+   "run_state_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Ready",
+     "2": "Queued",
+     "3": "Running",
+     "4": "Stopped",
+     "5": "Disabled",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Task Scheduler",
+     "2": "Cron",
+     "3": "Systemd",
+     "4": "Launchd",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "type": "string_t"
+   },
+   "user": {
+    "obj": "user"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "type_id"
+   ]
+  }
+ },
+ "job_action": {
+  "attributes": {
+   "cmd_line": {
+    "type": "string_t"
+   },
+   "com_class_uuid": {
+    "type": "uuid_t"
+   },
+   "file": {
+    "obj": "file"
+   },
+   "properties": {
+    "array": true,
+    "obj": "key_value_object",
+    "req": "recommended"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "COM Handler",
+     "2": "Execute",
+     "3": "E-mail",
+     "4": "Show Message",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "working_directory": {
+    "type": "string_t"
+   }
+  }
+ },
+ "job_trigger": {
+  "attributes": {
+   "event_codes": {
+    "array": true,
+    "type": "string_t"
+   },
+   "last_run_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "last_run_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "log_sources": {
+    "array": true,
+    "type": "string_t"
+   },
+   "next_run_time": {
+    "type": "timestamp_t"
+   },
+   "next_run_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "properties": {
+    "array": true,
+    "obj": "key_value_object",
+    "req": "recommended"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Boot",
+     "2": "Schedule",
+     "3": "Event",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "user": {
+    "obj": "user"
+   }
+  }
+ },
+ "kb_article": {
+  "attributes": {
+   "avg_timespan": {
+    "obj": "timespan"
+   },
+   "bulletin": {
+    "type": "string_t"
+   },
+   "classification": {
+    "type": "string_t"
+   },
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "install_state": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "install_state_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Installed",
+     "2": "Not Installed",
+     "3": "Installed Pending Reboot",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "is_superseded": {
+    "type": "boolean_t"
+   },
+   "os": {
+    "obj": "os",
+    "req": "recommended"
+   },
+   "product": {
+    "obj": "product"
+   },
+   "severity": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "size": {
+    "type": "long_t"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "title": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "uid",
+    "src_url"
+   ]
+  }
+ },
+ "kernel": {
+  "attributes": {
+   "is_system": {
+    "type": "boolean_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "path": {
+    "type": "file_path_t"
+   },
+   "system_call": {
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Shared Mutex",
+     "2": "System Call",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   }
+  }
+ },
+ "kernel_driver": {
+  "attributes": {
+   "file": {
+    "obj": "file",
+    "req": "required"
+   }
+  }
+ },
+ "key_value_object": {
+  "attributes": {
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "value": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "values": {
+    "array": true,
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "value",
+    "values"
+   ]
+  }
+ },
+ "keyboard_info": {
+  "attributes": {
+   "function_keys": {
+    "type": "integer_t"
+   },
+   "ime": {
+    "type": "string_t"
+   },
+   "keyboard_layout": {
+    "type": "string_t"
+   },
+   "keyboard_subtype": {
+    "type": "integer_t"
+   },
+   "keyboard_type": {
+    "type": "string_t"
+   }
+  }
+ },
+ "kill_chain_phase": {
+  "attributes": {
+   "phase": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "phase_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Reconnaissance",
+     "2": "Weaponization",
+     "3": "Delivery",
+     "4": "Exploitation",
+     "5": "Installation",
+     "6": "Command & Control",
+     "7": "Actions on Objectives",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   }
+  }
+ },
+ "ldap_person": {
+  "attributes": {
+   "cost_center": {
+    "type": "string_t"
+   },
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "deleted_time": {
+    "type": "timestamp_t"
+   },
+   "deleted_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "department": {
+    "type": "string_t"
+   },
+   "display_name": {
+    "type": "string_t"
+   },
+   "email_addrs": {
+    "array": true,
+    "type": "email_t"
+   },
+   "employee_uid": {
+    "type": "string_t"
+   },
+   "given_name": {
+    "type": "string_t"
+   },
+   "hire_time": {
+    "type": "timestamp_t"
+   },
+   "hire_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "job_title": {
+    "type": "string_t"
+   },
+   "labels": {
+    "array": true,
+    "type": "string_t"
+   },
+   "last_login_time": {
+    "type": "timestamp_t"
+   },
+   "last_login_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "ldap_cn": {
+    "type": "string_t"
+   },
+   "ldap_dn": {
+    "type": "string_t"
+   },
+   "leave_time": {
+    "type": "timestamp_t"
+   },
+   "leave_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "location": {
+    "obj": "location"
+   },
+   "manager": {
+    "obj": "user"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "office_location": {
+    "type": "string_t"
+   },
+   "phone_number": {
+    "type": "string_t"
+   },
+   "surname": {
+    "type": "string_t"
+   },
+   "tags": {
+    "array": true,
+    "obj": "key_value_object"
+   }
+  }
+ },
+ "load_balancer": {
+  "attributes": {
+   "classification": {
+    "type": "string_t"
+   },
+   "code": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "dst_endpoint": {
+    "obj": "network_endpoint",
+    "req": "recommended"
+   },
+   "endpoint_connections": {
+    "array": true,
+    "obj": "endpoint_connection",
+    "req": "recommended"
+   },
+   "error_message": {
+    "type": "string_t"
+   },
+   "ip": {
+    "type": "ip_t"
+   },
+   "message": {
+    "type": "string_t"
+   },
+   "metrics": {
+    "array": true,
+    "obj": "metric"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "status_detail": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "location": {
+  "attributes": {
+   "aerial_height": {
+    "type": "string_t"
+   },
+   "city": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "continent": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "coordinates": {
+    "array": true,
+    "type": "float_t"
+   },
+   "country": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "geodetic_altitude": {
+    "type": "string_t"
+   },
+   "geodetic_vertical_accuracy": {
+    "type": "string_t"
+   },
+   "geohash": {
+    "type": "string_t"
+   },
+   "horizontal_accuracy": {
+    "type": "string_t"
+   },
+   "is_on_premises": {
+    "type": "boolean_t"
+   },
+   "isp": {
+    "type": "string_t"
+   },
+   "lat": {
+    "type": "float_t"
+   },
+   "long": {
+    "type": "float_t"
+   },
+   "postal_code": {
+    "type": "string_t"
+   },
+   "pressure_altitude": {
+    "type": "string_t"
+   },
+   "provider": {
+    "type": "string_t"
+   },
+   "region": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "city",
+    "country",
+    "postal_code",
+    "region"
+   ]
+  }
+ },
+ "logger": {
+  "attributes": {
+   "device": {
+    "obj": "device",
+    "req": "recommended"
+   },
+   "event_uid": {
+    "type": "string_t"
+   },
+   "is_truncated": {
+    "type": "boolean_t"
+   },
+   "log_format": {
+    "type": "string_t"
+   },
+   "log_level": {
+    "type": "string_t"
+   },
+   "log_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "log_provider": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "log_version": {
+    "type": "string_t"
+   },
+   "logged_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "logged_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "product": {
+    "obj": "product",
+    "req": "recommended"
+   },
+   "transmit_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "transmit_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "untruncated_size": {
+    "type": "integer_t"
+   },
+   "version": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "long_string": {
+  "attributes": {
+   "is_truncated": {
+    "type": "boolean_t"
+   },
+   "untruncated_size": {
+    "type": "integer_t"
+   },
+   "value": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "malware": {
+  "attributes": {
+   "classification_ids": {
+    "array": true,
+    "enum": {
+     "0": "Unknown",
+     "1": "Adware",
+     "10": "Ransomware",
+     "11": "Remote-Access-Trojan",
+     "13": "Resource-Exploitation",
+     "14": "Rogue-Security-Software",
+     "15": "Rootkit",
+     "16": "Screen-Capture",
+     "17": "Spyware",
+     "18": "Trojan",
+     "19": "Virus",
+     "2": "Backdoor",
+     "20": "Webshell",
+     "21": "Wiper",
+     "22": "Worm",
+     "3": "Bot",
+     "4": "Bootkit",
+     "5": "DDOS",
+     "6": "Downloader",
+     "7": "Dropper",
+     "8": "Exploit-Kit",
+     "9": "Keylogger",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "classifications": {
+    "array": true,
+    "type": "string_t"
+   },
+   "cves": {
+    "array": true,
+    "obj": "cve"
+   },
+   "files": {
+    "array": true,
+    "obj": "file"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "num_infected": {
+    "type": "integer_t"
+   },
+   "path": {
+    "req": "recommended",
+    "type": "file_path_t"
+   },
+   "provider": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "severity": {
+    "type": "string_t"
+   },
+   "severity_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Informational",
+     "2": "Low",
+     "3": "Medium",
+     "4": "High",
+     "5": "Critical",
+     "6": "Fatal",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "malware_scan_info": {
+  "attributes": {
+   "end_time": {
+    "type": "timestamp_t"
+   },
+   "end_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "num_files": {
+    "type": "integer_t"
+   },
+   "num_infected": {
+    "type": "integer_t"
+   },
+   "num_volumes": {
+    "type": "integer_t"
+   },
+   "size": {
+    "type": "long_t"
+   },
+   "start_time": {
+    "type": "timestamp_t"
+   },
+   "start_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Manual",
+     "2": "Scheduled",
+     "3": "Updated Content",
+     "4": "Quarantined Items",
+     "5": "Attached Media",
+     "6": "User Logon",
+     "7": "ELAM",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "unique_malware_count": {
+    "type": "integer_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "managed_entity": {
+  "attributes": {
+   "data": {
+    "type": "json_t"
+   },
+   "device": {
+    "obj": "device",
+    "req": "recommended"
+   },
+   "email": {
+    "obj": "email",
+    "req": "recommended"
+   },
+   "group": {
+    "obj": "group",
+    "req": "recommended"
+   },
+   "location": {
+    "obj": "location"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "org": {
+    "obj": "organization",
+    "req": "recommended"
+   },
+   "policy": {
+    "obj": "policy",
+    "req": "recommended"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Device",
+     "2": "User",
+     "3": "Group",
+     "4": "Organization",
+     "5": "Policy",
+     "6": "Email",
+     "7": "Network Zone",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "user": {
+    "obj": "user",
+    "req": "recommended"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid",
+    "device",
+    "group",
+    "org",
+    "policy",
+    "user"
+   ]
+  }
+ },
+ "message_context": {
+  "attributes": {
+   "ai_role": {
+    "type": "string_t"
+   },
+   "ai_role_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "User",
+     "2": "Assistant",
+     "3": "Tool",
+     "4": "Agent",
+     "5": "Orchestrator",
+     "6": "Retriever",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "application": {
+    "obj": "application",
+    "req": "recommended"
+   },
+   "completion_tokens": {
+    "type": "integer_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "prompt_text": {
+    "type": "string_t"
+   },
+   "prompt_tokens": {
+    "type": "integer_t"
+   },
+   "response_text": {
+    "type": "string_t"
+   },
+   "service": {
+    "obj": "service",
+    "req": "recommended"
+   },
+   "total_tokens": {
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "application",
+    "service"
+   ]
+  }
+ },
+ "metadata": {
+  "attributes": {
+   "correlation_uid": {
+    "type": "string_t"
+   },
+   "data_classification": {
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "data_classifications": {
+    "array": true,
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "debug": {
+    "array": true,
+    "type": "string_t"
+   },
+   "event_code": {
+    "type": "string_t"
+   },
+   "extension": {
+    "obj": "extension"
+   },
+   "extensions": {
+    "array": true,
+    "obj": "extension"
+   },
+   "is_truncated": {
+    "type": "boolean_t"
+   },
+   "labels": {
+    "array": true,
+    "type": "string_t"
+   },
+   "log_format": {
+    "type": "string_t"
+   },
+   "log_level": {
+    "type": "string_t"
+   },
+   "log_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "log_provider": {
+    "type": "string_t"
+   },
+   "log_source": {
+    "type": "string_t"
+   },
+   "log_version": {
+    "type": "string_t"
+   },
+   "logged_time": {
+    "type": "timestamp_t"
+   },
+   "logged_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "loggers": {
+    "array": true,
+    "obj": "logger"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "original_event_uid": {
+    "type": "string_t"
+   },
+   "original_time": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "processed_time": {
+    "type": "timestamp_t"
+   },
+   "processed_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "product": {
+    "obj": "product",
+    "req": "required"
+   },
+   "profiles": {
+    "array": true,
+    "type": "string_t"
+   },
+   "reporter": {
+    "obj": "reporter",
+    "req": "recommended"
+   },
+   "sequence": {
+    "type": "integer_t"
+   },
+   "source": {
+    "type": "string_t"
+   },
+   "tags": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "tenant_uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "total_queued_duration": {
+    "obj": "timespan"
+   },
+   "transformation_info_list": {
+    "array": true,
+    "obj": "transformation_info"
+   },
+   "transmit_time": {
+    "type": "timestamp_t"
+   },
+   "transmit_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "uid": {
+    "type": "string_t"
+   },
+   "untruncated_size": {
+    "type": "integer_t"
+   },
+   "version": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "metric": {
+  "attributes": {
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "value": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "mitigation": {
+  "attributes": {
+   "countermeasures": {
+    "array": true,
+    "obj": "d3fend"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "module": {
+  "attributes": {
+   "base_address": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "file": {
+    "obj": "file",
+    "req": "recommended"
+   },
+   "function_invocation": {
+    "obj": "function_invocation"
+   },
+   "function_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "load_type": {
+    "type": "string_t"
+   },
+   "load_type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Standard",
+     "2": "Non Standard",
+     "3": "ShellCode",
+     "4": "Mapped",
+     "5": "NonStandard Backed",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "start_address": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "load_type_id",
+    "function_name"
+   ]
+  }
+ },
+ "network_connection_info": {
+  "attributes": {
+   "boundary": {
+    "type": "string_t"
+   },
+   "boundary_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Localhost",
+     "10": "Gateway VPC",
+     "11": "Internet Gateway",
+     "2": "Internal",
+     "3": "External",
+     "4": "Same VPC",
+     "5": "Internet/VPC Gateway",
+     "6": "Virtual Private Gateway",
+     "7": "Intra-region VPC",
+     "8": "Inter-region VPC",
+     "9": "Local Gateway",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "community_uid": {
+    "type": "string_t"
+   },
+   "direction": {
+    "type": "string_t"
+   },
+   "direction_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Inbound",
+     "2": "Outbound",
+     "3": "Lateral",
+     "4": "Local",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "flag_history": {
+    "type": "string_t"
+   },
+   "protocol_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "protocol_num": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "protocol_ver": {
+    "type": "string_t"
+   },
+   "protocol_ver_id": {
+    "enum": {
+     "0": "Unknown",
+     "4": "Internet Protocol version 4 (IPv4)",
+     "6": "Internet Protocol version 6 (IPv6)",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "session": {
+    "obj": "session"
+   },
+   "tcp_flags": {
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "network_endpoint": {
+  "attributes": {
+   "agent_list": {
+    "array": true,
+    "obj": "agent"
+   },
+   "autonomous_system": {
+    "obj": "autonomous_system"
+   },
+   "container": {
+    "obj": "container",
+    "profiles": [
+     "container"
+    ],
+    "req": "recommended"
+   },
+   "domain": {
+    "type": "string_t"
+   },
+   "fingerprints": {
+    "array": true,
+    "obj": "fingerprint"
+   },
+   "hostname": {
+    "req": "recommended",
+    "type": "hostname_t"
+   },
+   "hw_info": {
+    "obj": "device_hw_info"
+   },
+   "instance_uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "interface_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "interface_uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "intermediate_ips": {
+    "array": true,
+    "type": "ip_t"
+   },
+   "ip": {
+    "req": "recommended",
+    "type": "ip_t"
+   },
+   "isp": {
+    "type": "string_t"
+   },
+   "isp_org": {
+    "type": "string_t"
+   },
+   "location": {
+    "obj": "location"
+   },
+   "mac": {
+    "type": "mac_t"
+   },
+   "mac_vendor": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "namespace_pid": {
+    "profiles": [
+     "container"
+    ],
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "network_scope": {
+    "type": "string_t"
+   },
+   "network_scope_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Internal",
+     "2": "External",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "os": {
+    "obj": "os"
+   },
+   "owner": {
+    "obj": "user",
+    "req": "recommended"
+   },
+   "pool": {
+    "obj": "group"
+   },
+   "port": {
+    "req": "recommended",
+    "type": "port_t"
+   },
+   "proxy_endpoint": {
+    "obj": "network_proxy"
+   },
+   "subnet_uid": {
+    "type": "string_t"
+   },
+   "svc_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Server",
+     "10": "Switch",
+     "11": "Hub",
+     "12": "Router",
+     "13": "IDS",
+     "14": "IPS",
+     "15": "Load Balancer",
+     "2": "Desktop",
+     "3": "Laptop",
+     "4": "Tablet",
+     "5": "Mobile",
+     "6": "Virtual",
+     "7": "IOT",
+     "8": "Browser",
+     "9": "Firewall",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "vlan_uid": {
+    "type": "string_t"
+   },
+   "vpc_uid": {
+    "type": "string_t"
+   },
+   "zone": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "ip",
+    "uid",
+    "name",
+    "hostname",
+    "svc_name",
+    "instance_uid",
+    "interface_uid",
+    "interface_name",
+    "domain"
+   ]
+  }
+ },
+ "network_interface": {
+  "attributes": {
+   "hostname": {
+    "req": "recommended",
+    "type": "hostname_t"
+   },
+   "ip": {
+    "req": "recommended",
+    "type": "ip_t"
+   },
+   "mac": {
+    "req": "recommended",
+    "type": "mac_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "namespace": {
+    "type": "string_t"
+   },
+   "open_ports": {
+    "array": true,
+    "obj": "port_info"
+   },
+   "subnet_prefix": {
+    "type": "integer_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Wired",
+     "2": "Wireless",
+     "3": "Mobile",
+     "4": "Tunnel",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "ip",
+    "mac",
+    "name",
+    "hostname",
+    "uid"
+   ]
+  }
+ },
+ "network_proxy": {
+  "attributes": {
+   "agent_list": {
+    "array": true,
+    "obj": "agent"
+   },
+   "autonomous_system": {
+    "obj": "autonomous_system"
+   },
+   "container": {
+    "obj": "container",
+    "profiles": [
+     "container"
+    ],
+    "req": "recommended"
+   },
+   "domain": {
+    "type": "string_t"
+   },
+   "fingerprints": {
+    "array": true,
+    "obj": "fingerprint"
+   },
+   "hostname": {
+    "req": "recommended",
+    "type": "hostname_t"
+   },
+   "hw_info": {
+    "obj": "device_hw_info"
+   },
+   "instance_uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "interface_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "interface_uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "intermediate_ips": {
+    "array": true,
+    "type": "ip_t"
+   },
+   "ip": {
+    "req": "recommended",
+    "type": "ip_t"
+   },
+   "isp": {
+    "type": "string_t"
+   },
+   "isp_org": {
+    "type": "string_t"
+   },
+   "location": {
+    "obj": "location"
+   },
+   "mac": {
+    "type": "mac_t"
+   },
+   "mac_vendor": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "namespace_pid": {
+    "profiles": [
+     "container"
+    ],
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "network_scope": {
+    "type": "string_t"
+   },
+   "network_scope_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Internal",
+     "2": "External",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "os": {
+    "obj": "os"
+   },
+   "owner": {
+    "obj": "user",
+    "req": "recommended"
+   },
+   "pool": {
+    "obj": "group"
+   },
+   "port": {
+    "req": "recommended",
+    "type": "port_t"
+   },
+   "proxy_endpoint": {
+    "obj": "network_proxy"
+   },
+   "subnet_uid": {
+    "type": "string_t"
+   },
+   "svc_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Server",
+     "10": "Switch",
+     "11": "Hub",
+     "12": "Router",
+     "13": "IDS",
+     "14": "IPS",
+     "15": "Load Balancer",
+     "2": "Desktop",
+     "3": "Laptop",
+     "4": "Tablet",
+     "5": "Mobile",
+     "6": "Virtual",
+     "7": "IOT",
+     "8": "Browser",
+     "9": "Firewall",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "vlan_uid": {
+    "type": "string_t"
+   },
+   "vpc_uid": {
+    "type": "string_t"
+   },
+   "zone": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "ip",
+    "uid",
+    "name",
+    "hostname",
+    "svc_name",
+    "instance_uid",
+    "interface_uid",
+    "interface_name",
+    "domain"
+   ]
+  }
+ },
+ "network_traffic": {
+  "attributes": {
+   "bytes": {
+    "req": "recommended",
+    "type": "long_t"
+   },
+   "bytes_in": {
+    "type": "long_t"
+   },
+   "bytes_missed": {
+    "type": "long_t"
+   },
+   "bytes_out": {
+    "type": "long_t"
+   },
+   "chunks": {
+    "type": "long_t"
+   },
+   "chunks_in": {
+    "type": "long_t"
+   },
+   "chunks_out": {
+    "type": "long_t"
+   },
+   "end_time": {
+    "type": "timestamp_t"
+   },
+   "end_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "packets": {
+    "req": "recommended",
+    "type": "long_t"
+   },
+   "packets_in": {
+    "type": "long_t"
+   },
+   "packets_out": {
+    "type": "long_t"
+   },
+   "start_time": {
+    "type": "timestamp_t"
+   },
+   "start_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "timespan": {
+    "obj": "timespan"
+   }
+  }
+ },
+ "node": {
+  "attributes": {
+   "data": {
+    "type": "json_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "note": {
+  "attributes": {
+   "comment": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "created_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "modified_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "owner": {
+    "obj": "user",
+    "req": "recommended"
+   },
+   "title": {
+    "type": "string_t"
+   },
+   "uid": {
+    "type": "string_t"
+   }
+  }
+ },
+ "object": {
+  "attributes": {}
+ },
+ "observable": {
+  "attributes": {
+   "event_uid": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "reputation": {
+    "obj": "reputation"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Hostname",
+     "10": "Resource UID",
+     "11": "Port",
+     "12": "Subnet",
+     "13": "Command Line",
+     "14": "Country",
+     "15": "Process ID",
+     "16": "HTTP User-Agent",
+     "17": "CWE Object: uid",
+     "18": "CVE Object: uid",
+     "19": "User Credential ID",
+     "2": "IP Address",
+     "20": "Endpoint",
+     "21": "User",
+     "22": "Email",
+     "23": "Uniform Resource Locator",
+     "24": "File",
+     "25": "Process",
+     "26": "Geo Location",
+     "27": "Container",
+     "28": "Registry Key",
+     "29": "Registry Value",
+     "3": "MAC Address",
+     "30": "Fingerprint",
+     "31": "User Object: uid",
+     "32": "Group Object: name",
+     "33": "Group Object: uid",
+     "34": "Account Object: name",
+     "35": "Account Object: uid",
+     "36": "Script Content",
+     "37": "Serial Number",
+     "38": "Resource Details Object: name",
+     "39": "Process Entity Object: uid",
+     "4": "User Name",
+     "40": "Email Object: subject",
+     "41": "Email Object: uid",
+     "42": "Message UID",
+     "43": "Registry Value Object: name",
+     "44": "Advisory Object: uid",
+     "45": "File Path",
+     "46": "Registry Key Path",
+     "47": "Device Object: uid",
+     "48": "Network Endpoint Object: uid",
+     "49": "IAM Role Object: name",
+     "5": "Email Address",
+     "50": "IAM Role Object: uid",
+     "6": "URL String",
+     "7": "File Name",
+     "8": "Hash",
+     "9": "Process Name",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "type_uid": {
+    "type": "long_t"
+   },
+   "value": {
+    "type": "string_t"
+   }
+  }
+ },
+ "observation": {
+  "attributes": {
+   "count": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "timespan": {
+    "obj": "timespan",
+    "req": "recommended"
+   },
+   "value": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "occurrence_details": {
+  "attributes": {
+   "cell_name": {
+    "type": "string_t"
+   },
+   "column_name": {
+    "type": "string_t"
+   },
+   "column_number": {
+    "type": "integer_t"
+   },
+   "end_line": {
+    "type": "integer_t"
+   },
+   "json_path": {
+    "type": "string_t"
+   },
+   "page_number": {
+    "type": "integer_t"
+   },
+   "record_index_in_array": {
+    "type": "integer_t"
+   },
+   "row_number": {
+    "type": "integer_t"
+   },
+   "start_line": {
+    "type": "integer_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "cell_name",
+    "column_name",
+    "column_number",
+    "end_line",
+    "json_path",
+    "page_number",
+    "record_index_in_array",
+    "row_number",
+    "start_line"
+   ]
+  }
+ },
+ "organization": {
+  "attributes": {
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "ou_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "ou_uid": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "os": {
+  "attributes": {
+   "build": {
+    "type": "string_t"
+   },
+   "country": {
+    "type": "string_t"
+   },
+   "cpe_name": {
+    "type": "string_t"
+   },
+   "cpu_bits": {
+    "type": "integer_t"
+   },
+   "edition": {
+    "type": "string_t"
+   },
+   "kernel_release": {
+    "type": "string_t"
+   },
+   "lang": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "sp_name": {
+    "type": "string_t"
+   },
+   "sp_ver": {
+    "type": "integer_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "100": "Windows",
+     "101": "Windows Mobile",
+     "200": "Linux",
+     "201": "Android",
+     "300": "macOS",
+     "301": "iOS",
+     "302": "iPadOS",
+     "400": "Solaris",
+     "401": "AIX",
+     "402": "HP-UX",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "version": {
+    "type": "string_t"
+   }
+  }
+ },
+ "osint": {
+  "attributes": {
+   "answers": {
+    "array": true,
+    "obj": "dns_answer"
+   },
+   "attacks": {
+    "array": true,
+    "obj": "attack"
+   },
+   "autonomous_system": {
+    "obj": "autonomous_system"
+   },
+   "campaign": {
+    "obj": "campaign"
+   },
+   "category": {
+    "type": "string_t"
+   },
+   "comment": {
+    "type": "string_t"
+   },
+   "confidence": {
+    "type": "string_t"
+   },
+   "confidence_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Low",
+     "2": "Medium",
+     "3": "High",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "creator": {
+    "obj": "user"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "detection_pattern": {
+    "type": "string_t"
+   },
+   "detection_pattern_type": {
+    "type": "string_t"
+   },
+   "detection_pattern_type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "STIX",
+     "2": "PCRE",
+     "3": "SIGMA",
+     "4": "Snort",
+     "5": "Suricata",
+     "6": "YARA",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "email": {
+    "obj": "email"
+   },
+   "email_auth": {
+    "obj": "email_auth"
+   },
+   "expiration_time": {
+    "type": "timestamp_t"
+   },
+   "expiration_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "external_uid": {
+    "type": "string_t"
+   },
+   "file": {
+    "obj": "file"
+   },
+   "intrusion_sets": {
+    "array": true,
+    "type": "string_t"
+   },
+   "kill_chain": {
+    "array": true,
+    "obj": "kill_chain_phase"
+   },
+   "labels": {
+    "array": true,
+    "type": "string_t"
+   },
+   "location": {
+    "obj": "location"
+   },
+   "malware": {
+    "array": true,
+    "obj": "malware"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "type": "string_t"
+   },
+   "references": {
+    "array": true,
+    "type": "string_t"
+   },
+   "related_analytics": {
+    "array": true,
+    "obj": "analytic"
+   },
+   "reputation": {
+    "obj": "reputation"
+   },
+   "risk_score": {
+    "type": "integer_t"
+   },
+   "script": {
+    "obj": "script"
+   },
+   "severity": {
+    "type": "string_t"
+   },
+   "severity_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Informational",
+     "2": "Low",
+     "3": "Medium",
+     "4": "High",
+     "5": "Critical",
+     "6": "Fatal",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "signatures": {
+    "array": true,
+    "obj": "digital_signature"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "subdomains": {
+    "array": true,
+    "type": "string_t"
+   },
+   "subnet": {
+    "type": "subnet_t"
+   },
+   "threat_actor": {
+    "obj": "threat_actor"
+   },
+   "tlp": {
+    "enum": {
+     "AMBER": "TLP:AMBER",
+     "AMBER STRICT": "TLP:AMBER+STRICT",
+     "CLEAR": "TLP:CLEAR",
+     "GREEN": "TLP:GREEN",
+     "RED": "TLP:RED",
+     "WHITE": "TLP:WHITE"
+    },
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "IP Address",
+     "10": "Vulnerability",
+     "11": "File",
+     "12": "Registry Key",
+     "13": "Registry Value",
+     "14": "Command Line",
+     "2": "Domain",
+     "3": "Hostname",
+     "4": "Hash",
+     "5": "URL",
+     "6": "User Agent",
+     "7": "Digital Certificate",
+     "8": "Email",
+     "9": "Email Address",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "uid": {
+    "type": "string_t"
+   },
+   "uploaded_time": {
+    "type": "timestamp_t"
+   },
+   "uploaded_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "value": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "vendor_name": {
+    "type": "string_t"
+   },
+   "vulnerabilities": {
+    "array": true,
+    "obj": "vulnerability"
+   },
+   "whois": {
+    "obj": "whois"
+   }
+  }
+ },
+ "package": {
+  "attributes": {
+   "architecture": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "cpe_name": {
+    "type": "string_t"
+   },
+   "epoch": {
+    "type": "integer_t"
+   },
+   "hash": {
+    "obj": "fingerprint"
+   },
+   "license": {
+    "type": "string_t"
+   },
+   "license_url": {
+    "type": "url_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "package_manager": {
+    "type": "string_t"
+   },
+   "package_manager_url": {
+    "type": "url_t"
+   },
+   "purl": {
+    "type": "string_t"
+   },
+   "release": {
+    "type": "string_t"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Application",
+     "2": "Operating System",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "type": "string_t"
+   },
+   "vendor_name": {
+    "type": "string_t"
+   },
+   "version": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "packet": {
+  "attributes": {
+   "encoding": {
+    "type": "string_t"
+   },
+   "encoding_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Base64",
+     "2": "Hexadecimal",
+     "3": "URL Encoded",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "end_offset": {
+    "type": "long_t"
+   },
+   "format": {
+    "type": "string_t"
+   },
+   "format_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "PCAP",
+     "2": "PCAPNG",
+     "3": "Snoop",
+     "4": "ERF",
+     "5": "NetMon",
+     "6": "5Views",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "sequence_number": {
+    "type": "long_t"
+   },
+   "source": {
+    "type": "string_t"
+   },
+   "source_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Wire",
+     "2": "Stream",
+     "3": "Decoder",
+     "4": "TAP",
+     "5": "SPAN",
+     "6": "Endpoint",
+     "7": "Virtual",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "start_offset": {
+    "type": "long_t"
+   },
+   "value": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "parameter": {
+  "attributes": {
+   "name": {
+    "type": "string_t"
+   },
+   "post_value": {
+    "type": "string_t"
+   },
+   "pre_value": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "pre_value",
+    "post_value"
+   ]
+  }
+ },
+ "peripheral_device": {
+  "attributes": {
+   "class": {
+    "type": "string_t"
+   },
+   "model": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "serial_number": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "External Storage",
+     "2": "Keyboard",
+     "3": "Mouse",
+     "4": "Printer",
+     "5": "Monitor",
+     "6": "Microphone",
+     "7": "Webcam",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "vendor_id_list": {
+    "array": true,
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "vendor_name": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "permission_analysis_result": {
+  "attributes": {
+   "analyzed_privileges_count": {
+    "type": "integer_t"
+   },
+   "condition_keys": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "granted_privileges": {
+    "array": true,
+    "type": "string_t"
+   },
+   "policy": {
+    "obj": "policy",
+    "req": "recommended"
+   },
+   "service_privilege_analysis_list": {
+    "array": true,
+    "obj": "service_privilege_analysis"
+   },
+   "total_potential_attacks_count": {
+    "type": "integer_t"
+   },
+   "unused_privileges_count": {
+    "type": "integer_t"
+   },
+   "unused_services_count": {
+    "type": "integer_t"
+   }
+  }
+ },
+ "policy": {
+  "attributes": {
+   "data": {
+    "type": "json_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "group": {
+    "obj": "group"
+   },
+   "is_applied": {
+    "req": "recommended",
+    "type": "boolean_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "type",
+    "uid"
+   ]
+  }
+ },
+ "port_info": {
+  "attributes": {
+   "port": {
+    "req": "required",
+    "type": "port_t"
+   },
+   "protocol_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "protocol_num": {
+    "type": "integer_t"
+   }
+  }
+ },
+ "prev_event": {
+  "attributes": {
+   "fingerprint": {
+    "obj": "fingerprint"
+   },
+   "type_uid": {
+    "req": "recommended",
+    "type": "long_t"
+   },
+   "uid": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "privilege_attack_info": {
+  "attributes": {
+   "attack": {
+    "obj": "attack",
+    "req": "required"
+   },
+   "privilege_info_list": {
+    "array": true,
+    "obj": "privilege_info",
+    "req": "required"
+   }
+  }
+ },
+ "privilege_info": {
+  "attributes": {
+   "is_unused": {
+    "type": "boolean_t"
+   },
+   "last_used_time": {
+    "type": "timestamp_t"
+   },
+   "last_used_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Read",
+     "2": "Write",
+     "3": "Execute",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   }
+  }
+ },
+ "process": {
+  "attributes": {
+   "ai_agent": {
+    "obj": "ai_agent",
+    "profiles": [
+     "ai_operation"
+    ]
+   },
+   "ancestry": {
+    "array": true,
+    "obj": "process_entity"
+   },
+   "auid": {
+    "profiles": [
+     "linux/linux_users"
+    ],
+    "type": "integer_t"
+   },
+   "cmd_line": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "container": {
+    "obj": "container",
+    "profiles": [
+     "container"
+    ],
+    "req": "recommended"
+   },
+   "cpid": {
+    "req": "recommended",
+    "type": "uuid_t"
+   },
+   "created_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "egid": {
+    "profiles": [
+     "linux/linux_users",
+     "macos/macos_users"
+    ],
+    "type": "integer_t"
+   },
+   "environment_variables": {
+    "array": true,
+    "obj": "environment_variable"
+   },
+   "euid": {
+    "profiles": [
+     "linux/linux_users",
+     "macos/macos_users"
+    ],
+    "type": "integer_t"
+   },
+   "file": {
+    "obj": "file",
+    "req": "recommended"
+   },
+   "group": {
+    "obj": "group",
+    "profiles": [
+     "linux/linux_users"
+    ],
+    "req": "recommended"
+   },
+   "hosted_ai_agent_list": {
+    "array": true,
+    "obj": "ai_agent",
+    "profiles": [
+     "ai_operation"
+    ]
+   },
+   "hosted_services": {
+    "array": true,
+    "obj": "win/win_service"
+   },
+   "integrity": {
+    "type": "string_t"
+   },
+   "integrity_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Untrusted",
+     "2": "Low",
+     "3": "Medium",
+     "4": "High",
+     "5": "System",
+     "6": "Protected",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "lineage": {
+    "array": true,
+    "type": "file_path_t"
+   },
+   "loaded_modules": {
+    "array": true,
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "process_name_t"
+   },
+   "namespace_pid": {
+    "profiles": [
+     "container"
+    ],
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "parent_process": {
+    "obj": "process",
+    "req": "recommended"
+   },
+   "path": {
+    "type": "string_t"
+   },
+   "pid": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "ptid": {
+    "type": "long_t"
+   },
+   "sandbox": {
+    "type": "string_t"
+   },
+   "session": {
+    "obj": "session"
+   },
+   "terminated_time": {
+    "type": "timestamp_t"
+   },
+   "terminated_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "tid": {
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "user": {
+    "obj": "user",
+    "req": "recommended"
+   },
+   "working_directory": {
+    "type": "string_t"
+   },
+   "xattributes": {
+    "obj": "object"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "pid",
+    "uid",
+    "cpid"
+   ]
+  }
+ },
+ "process_entity": {
+  "attributes": {
+   "cmd_line": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "cpid": {
+    "req": "recommended",
+    "type": "uuid_t"
+   },
+   "created_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "process_name_t"
+   },
+   "path": {
+    "type": "string_t"
+   },
+   "pid": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "cmd_line",
+    "name",
+    "path",
+    "pid",
+    "uid",
+    "cpid"
+   ]
+  }
+ },
+ "product": {
+  "attributes": {
+   "cpe_name": {
+    "type": "string_t"
+   },
+   "data_classification": {
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "data_classifications": {
+    "array": true,
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "feature": {
+    "obj": "feature"
+   },
+   "lang": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "path": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "url_string": {
+    "type": "url_t"
+   },
+   "vendor_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "programmatic_credential": {
+  "attributes": {
+   "last_used_time": {
+    "type": "timestamp_t"
+   },
+   "last_used_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "query_evidence": {
+  "attributes": {
+   "connection_info": {
+    "obj": "network_connection_info",
+    "req": "recommended"
+   },
+   "file": {
+    "obj": "file",
+    "req": "recommended"
+   },
+   "folder": {
+    "obj": "file",
+    "req": "recommended"
+   },
+   "group": {
+    "obj": "group",
+    "req": "recommended"
+   },
+   "job": {
+    "obj": "job",
+    "req": "recommended"
+   },
+   "kernel": {
+    "obj": "kernel",
+    "req": "recommended"
+   },
+   "module": {
+    "obj": "module",
+    "req": "recommended"
+   },
+   "network_interfaces": {
+    "array": true,
+    "obj": "network_interface",
+    "req": "recommended"
+   },
+   "peripheral_device": {
+    "obj": "peripheral_device",
+    "req": "recommended"
+   },
+   "process": {
+    "obj": "process",
+    "req": "recommended"
+   },
+   "query_type": {
+    "type": "string_t"
+   },
+   "query_type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Kernel",
+     "10": "Process",
+     "11": "Service",
+     "12": "Session",
+     "13": "User",
+     "14": "Users",
+     "15": "Startup Item",
+     "16": "Registry Key",
+     "17": "Registry Value",
+     "18": "Prefetch",
+     "2": "File",
+     "3": "Folder",
+     "4": "Admin Group",
+     "5": "Job",
+     "6": "Module",
+     "7": "Network Connection",
+     "8": "Network Interfaces",
+     "9": "Peripheral Device",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "reg_key": {
+    "obj": "win/reg_key",
+    "req": "recommended"
+   },
+   "reg_value": {
+    "obj": "win/reg_value",
+    "req": "recommended"
+   },
+   "service": {
+    "obj": "service",
+    "req": "recommended"
+   },
+   "session": {
+    "obj": "session",
+    "req": "recommended"
+   },
+   "startup_item": {
+    "obj": "startup_item",
+    "req": "recommended"
+   },
+   "state": {
+    "type": "string_t"
+   },
+   "tcp_state_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "ESTABLISHED",
+     "10": "LISTEN",
+     "11": "CLOSING",
+     "2": "SYN-SENT",
+     "3": "SYN-RECEIVED",
+     "4": "FIN-WAIT-1",
+     "5": "FIN-WAIT-2",
+     "6": "TIME-WAIT",
+     "7": "CLOSED",
+     "8": "CLOSE-WAIT",
+     "9": "LAST-ACK"
+    },
+    "type": "integer_t"
+   },
+   "user": {
+    "obj": "user",
+    "req": "recommended"
+   },
+   "users": {
+    "array": true,
+    "obj": "user"
+   }
+  },
+  "constraints": {
+   "just_one": [
+    "connection_info",
+    "file",
+    "folder",
+    "group",
+    "job",
+    "kernel",
+    "module",
+    "network_interfaces",
+    "peripheral_device",
+    "process",
+    "reg_key",
+    "reg_value",
+    "service",
+    "session",
+    "startup_item",
+    "user"
+   ]
+  }
+ },
+ "query_info": {
+  "attributes": {
+   "bytes": {
+    "type": "long_t"
+   },
+   "data": {
+    "type": "json_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "query_string": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "query_time": {
+    "type": "timestamp_t"
+   },
+   "query_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "related_event": {
+  "attributes": {
+   "attacks": {
+    "array": true,
+    "obj": "attack"
+   },
+   "count": {
+    "type": "integer_t"
+   },
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "first_seen_time": {
+    "type": "timestamp_t"
+   },
+   "first_seen_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "kill_chain": {
+    "array": true,
+    "obj": "kill_chain_phase"
+   },
+   "last_seen_time": {
+    "type": "timestamp_t"
+   },
+   "last_seen_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "observables": {
+    "array": true,
+    "obj": "observable"
+   },
+   "product": {
+    "obj": "product"
+   },
+   "product_uid": {
+    "type": "string_t"
+   },
+   "severity": {
+    "type": "string_t"
+   },
+   "severity_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Informational",
+     "2": "Low",
+     "3": "Medium",
+     "4": "High",
+     "5": "Critical",
+     "6": "Fatal",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "status": {
+    "type": "string_t"
+   },
+   "tags": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "title": {
+    "type": "string_t"
+   },
+   "traits": {
+    "array": true,
+    "obj": "trait"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_name": {
+    "type": "string_t"
+   },
+   "type_uid": {
+    "req": "recommended",
+    "type": "long_t"
+   },
+   "uid": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "remediation": {
+  "attributes": {
+   "cis_controls": {
+    "array": true,
+    "obj": "cis_control"
+   },
+   "desc": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "kb_article_list": {
+    "array": true,
+    "obj": "kb_article"
+   },
+   "kb_articles": {
+    "array": true,
+    "type": "string_t"
+   },
+   "references": {
+    "array": true,
+    "type": "string_t"
+   }
+  }
+ },
+ "reporter": {
+  "attributes": {
+   "hostname": {
+    "req": "recommended",
+    "type": "hostname_t"
+   },
+   "ip": {
+    "req": "recommended",
+    "type": "ip_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "org": {
+    "obj": "organization"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "hostname",
+    "ip",
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "reputation": {
+  "attributes": {
+   "base_score": {
+    "req": "required",
+    "type": "float_t"
+   },
+   "provider": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "score": {
+    "type": "string_t"
+   },
+   "score_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Very Safe",
+     "10": "Malicious",
+     "2": "Safe",
+     "3": "Probably Safe",
+     "4": "Leans Safe",
+     "5": "May not be Safe",
+     "6": "Exercise Caution",
+     "7": "Suspicious/Risky",
+     "8": "Possibly Malicious",
+     "9": "Probably Malicious",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   }
+  }
+ },
+ "request": {
+  "attributes": {
+   "containers": {
+    "array": true,
+    "obj": "container"
+   },
+   "data": {
+    "type": "json_t"
+   },
+   "flags": {
+    "array": true,
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "resource_details": {
+  "attributes": {
+   "agent_list": {
+    "array": true,
+    "obj": "agent"
+   },
+   "cloud_partition": {
+    "profiles": [
+     "cloud"
+    ],
+    "type": "string_t"
+   },
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "criticality": {
+    "type": "string_t"
+   },
+   "criticality_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Low",
+     "2": "Medium",
+     "3": "High",
+     "4": "Very High",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "data": {
+    "type": "json_t"
+   },
+   "data_classification": {
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "data_classifications": {
+    "array": true,
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "device": {
+    "obj": "device"
+   },
+   "group": {
+    "obj": "group"
+   },
+   "hostname": {
+    "req": "recommended",
+    "type": "hostname_t"
+   },
+   "ip": {
+    "req": "recommended",
+    "type": "ip_t"
+   },
+   "is_backed_up": {
+    "type": "boolean_t"
+   },
+   "labels": {
+    "array": true,
+    "type": "string_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "namespace": {
+    "type": "string_t"
+   },
+   "owner": {
+    "obj": "user",
+    "req": "recommended"
+   },
+   "provider": {
+    "profiles": [
+     "cloud"
+    ],
+    "type": "string_t"
+   },
+   "region": {
+    "profiles": [
+     "cloud"
+    ],
+    "type": "string_t"
+   },
+   "resource_relationship": {
+    "obj": "graph"
+   },
+   "role": {
+    "type": "string_t"
+   },
+   "role_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Target",
+     "2": "Actor",
+     "3": "Affected",
+     "4": "Related",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "tags": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "resource_uid_t"
+   },
+   "uid_alt": {
+    "type": "resource_uid_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "user": {
+    "obj": "user"
+   },
+   "version": {
+    "type": "string_t"
+   },
+   "zone": {
+    "profiles": [
+     "cloud"
+    ],
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "response": {
+  "attributes": {
+   "code": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "containers": {
+    "array": true,
+    "obj": "container"
+   },
+   "data": {
+    "type": "json_t"
+   },
+   "error": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "error_message": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "flags": {
+    "array": true,
+    "type": "string_t"
+   },
+   "message": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "rpc_interface": {
+  "attributes": {
+   "ack_reason": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "ack_result": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uuid": {
+    "req": "required",
+    "type": "uuid_t"
+   },
+   "version": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "rule": {
+  "attributes": {
+   "category": {
+    "type": "string_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "version": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "san": {
+  "attributes": {
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "type": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "sbom": {
+  "attributes": {
+   "created_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "package": {
+    "obj": "package",
+    "req": "required"
+   },
+   "product": {
+    "obj": "product",
+    "req": "recommended"
+   },
+   "software_components": {
+    "array": true,
+    "obj": "software_component",
+    "req": "required"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "SPDX",
+     "2": "CycloneDX",
+     "3": "SWID",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "type": "string_t"
+   },
+   "version": {
+    "type": "string_t"
+   }
+  }
+ },
+ "scan": {
+  "attributes": {
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Manual",
+     "2": "Scheduled",
+     "3": "Updated Content",
+     "4": "Quarantined Items",
+     "5": "Attached Media",
+     "6": "User Logon",
+     "7": "ELAM",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "scim": {
+  "attributes": {
+   "auth_protocol": {
+    "type": "string_t"
+   },
+   "auth_protocol_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "NTLM",
+     "10": "RADIUS",
+     "11": "Basic Authentication",
+     "12": "LDAP",
+     "2": "Kerberos",
+     "3": "Digest",
+     "4": "OpenID",
+     "5": "SAML",
+     "6": "OAUTH 2.0",
+     "7": "PAP",
+     "8": "CHAP",
+     "9": "EAP",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "error_message": {
+    "type": "string_t"
+   },
+   "is_group_provisioning_enabled": {
+    "type": "boolean_t"
+   },
+   "is_user_provisioning_enabled": {
+    "type": "boolean_t"
+   },
+   "last_run_time": {
+    "type": "timestamp_t"
+   },
+   "last_run_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "protocol_name": {
+    "type": "string_t"
+   },
+   "rate_limit": {
+    "type": "integer_t"
+   },
+   "scim_group_schema": {
+    "req": "recommended",
+    "type": "json_t"
+   },
+   "scim_user_schema": {
+    "req": "recommended",
+    "type": "json_t"
+   },
+   "state": {
+    "type": "string_t"
+   },
+   "state_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Pending",
+     "2": "Active",
+     "3": "Failed",
+     "4": "Deleted",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_alt": {
+    "type": "string_t"
+   },
+   "url_string": {
+    "type": "url_t"
+   },
+   "vendor_name": {
+    "type": "string_t"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  }
+ },
+ "script": {
+  "attributes": {
+   "file": {
+    "obj": "file"
+   },
+   "hashes": {
+    "array": true,
+    "obj": "fingerprint",
+    "req": "recommended"
+   },
+   "name": {
+    "type": "string_t"
+   },
+   "parent_uid": {
+    "type": "string_t"
+   },
+   "script_content": {
+    "obj": "long_string",
+    "req": "required"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Windows Command Prompt",
+     "2": "PowerShell",
+     "3": "Python",
+     "4": "JavaScript",
+     "5": "VBScript",
+     "6": "Unix Shell",
+     "7": "VBA",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "uid": {
+    "type": "string_t"
+   }
+  }
+ },
+ "security_state": {
+  "attributes": {
+   "state": {
+    "type": "string_t"
+   },
+   "state_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Missing or outdated content",
+     "10": "Content is locked",
+     "11": "Not installed",
+     "12": "Writable system partition",
+     "13": "SafetyNet failure",
+     "14": "Failed boot verify",
+     "15": "Modified execution environment",
+     "16": "SELinux disabled",
+     "17": "Elevated privilege shell",
+     "18": "iOS file system altered",
+     "19": "Open remote access",
+     "2": "Policy mismatch",
+     "20": "OTA updates disabled",
+     "21": "Rooted",
+     "22": "Android partition modified",
+     "23": "Compliance failure",
+     "3": "In network quarantine",
+     "4": "Protection off",
+     "5": "Protection malfunction",
+     "6": "Protection not licensed",
+     "7": "Unremediated threat",
+     "8": "Suspicious reputation",
+     "9": "Reboot pending",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   }
+  }
+ },
+ "sensor_info": {
+  "attributes": {
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "sensor_layer": {
+    "type": "string_t"
+   },
+   "sensor_layer_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Network",
+     "2": "Endpoint",
+     "3": "Email",
+     "4": "IAM",
+     "5": "Proxy",
+     "6": "Threat Intel",
+     "7": "Application",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "service": {
+  "attributes": {
+   "labels": {
+    "array": true,
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "tags": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "service_privilege_analysis": {
+  "attributes": {
+   "all_privileges_unused": {
+    "type": "boolean_t"
+   },
+   "analyzed_privileges_count": {
+    "type": "integer_t"
+   },
+   "execute_count": {
+    "type": "integer_t"
+   },
+   "last_used_time": {
+    "type": "timestamp_t"
+   },
+   "last_used_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "privilege_attack_info_list": {
+    "array": true,
+    "obj": "privilege_attack_info"
+   },
+   "read_count": {
+    "type": "integer_t"
+   },
+   "unused_privileges_count": {
+    "type": "integer_t"
+   },
+   "write_count": {
+    "type": "integer_t"
+   }
+  }
+ },
+ "session": {
+  "attributes": {
+   "count": {
+    "type": "integer_t"
+   },
+   "created_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "credential_uid": {
+    "type": "string_t"
+   },
+   "expiration_reason": {
+    "type": "string_t"
+   },
+   "expiration_time": {
+    "type": "timestamp_t"
+   },
+   "expiration_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "is_mfa": {
+    "type": "boolean_t"
+   },
+   "is_remote": {
+    "req": "recommended",
+    "type": "boolean_t"
+   },
+   "is_vpn": {
+    "type": "boolean_t"
+   },
+   "issuer": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "terminal": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_alt": {
+    "type": "string_t"
+   },
+   "uuid": {
+    "type": "uuid_t"
+   }
+  }
+ },
+ "software_component": {
+  "attributes": {
+   "author": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "hash": {
+    "obj": "fingerprint"
+   },
+   "license": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "purl": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "related_component": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "relationship": {
+    "type": "string_t"
+   },
+   "relationship_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Depends On",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Framework",
+     "2": "Library",
+     "3": "Operating System",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "version": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "span": {
+  "attributes": {
+   "duration": {
+    "type": "long_t"
+   },
+   "end_time": {
+    "req": "required",
+    "type": "timestamp_t"
+   },
+   "end_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "message": {
+    "type": "string_t"
+   },
+   "operation": {
+    "type": "string_t"
+   },
+   "parent_uid": {
+    "type": "string_t"
+   },
+   "service": {
+    "obj": "service"
+   },
+   "start_time": {
+    "req": "required",
+    "type": "timestamp_t"
+   },
+   "start_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "status_code": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "sso": {
+  "attributes": {
+   "auth_protocol": {
+    "type": "string_t"
+   },
+   "auth_protocol_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "NTLM",
+     "10": "RADIUS",
+     "11": "Basic Authentication",
+     "12": "LDAP",
+     "2": "Kerberos",
+     "3": "Digest",
+     "4": "OpenID",
+     "5": "SAML",
+     "6": "OAUTH 2.0",
+     "7": "PAP",
+     "8": "CHAP",
+     "9": "EAP",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "certificate": {
+    "obj": "certificate",
+    "req": "recommended"
+   },
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "duration_mins": {
+    "type": "integer_t"
+   },
+   "idle_timeout": {
+    "type": "integer_t"
+   },
+   "login_endpoint": {
+    "type": "url_t"
+   },
+   "logout_endpoint": {
+    "type": "url_t"
+   },
+   "metadata_endpoint": {
+    "type": "url_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "protocol_name": {
+    "type": "string_t"
+   },
+   "scopes": {
+    "array": true,
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "vendor_name": {
+    "type": "string_t"
+   }
+  }
+ },
+ "startup_item": {
+  "attributes": {
+   "driver": {
+    "obj": "kernel_driver"
+   },
+   "job": {
+    "obj": "job"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "process": {
+    "obj": "process"
+   },
+   "run_mode_ids": {
+    "array": true,
+    "enum": {
+     "0": "Unknown",
+     "1": "Interactive",
+     "2": "Own Process",
+     "3": "Shared Process",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "run_modes": {
+    "array": true,
+    "type": "string_t"
+   },
+   "run_state": {
+    "type": "string_t"
+   },
+   "run_state_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Stopped",
+     "2": "Start Pending",
+     "3": "Stop Pending",
+     "4": "Running",
+     "5": "Continue Pending",
+     "6": "Pause Pending",
+     "7": "Paused",
+     "8": "Restart Pending",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "start_type": {
+    "type": "string_t"
+   },
+   "start_type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Auto",
+     "2": "Boot",
+     "3": "On Demand",
+     "4": "Disabled",
+     "5": "All Logins",
+     "6": "Specific User Login",
+     "7": "Scheduled",
+     "8": "System Changed",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Kernel Mode Driver",
+     "2": "User Mode Driver",
+     "3": "Service",
+     "4": "User Mode Application",
+     "5": "Autoload",
+     "6": "System Extension",
+     "7": "Kernel Extension",
+     "8": "Scheduled Job, Task",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "win_service": {
+    "obj": "win/win_service"
+   }
+  },
+  "constraints": {
+   "just_one": [
+    "driver",
+    "job",
+    "process",
+    "win_service"
+   ]
+  }
+ },
+ "sub_technique": {
+  "attributes": {
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "table": {
+  "attributes": {
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "groups": {
+    "array": true,
+    "obj": "group"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "size": {
+    "type": "long_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "tactic": {
+  "attributes": {
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "technique": {
+  "attributes": {
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "src_url": {
+    "type": "url_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "threat_actor": {
+  "attributes": {
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Nation-state",
+     "2": "Cybercriminal",
+     "3": "Hacktivists",
+     "4": "Insider",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   }
+  }
+ },
+ "ticket": {
+  "attributes": {
+   "src_url": {
+    "req": "recommended",
+    "type": "url_t"
+   },
+   "status": {
+    "type": "string_t"
+   },
+   "status_details": {
+    "array": true,
+    "type": "string_t"
+   },
+   "status_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "New",
+     "2": "In Progress",
+     "3": "Notified",
+     "4": "On Hold",
+     "5": "Resolved",
+     "6": "Closed",
+     "7": "Canceled",
+     "8": "Reopened",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "title": {
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Internal",
+     "2": "External",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "src_url",
+    "uid"
+   ]
+  }
+ },
+ "timespan": {
+  "attributes": {
+   "duration": {
+    "req": "recommended",
+    "type": "long_t"
+   },
+   "duration_days": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "duration_hours": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "duration_mins": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "duration_months": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "duration_secs": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "duration_weeks": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "duration_years": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "end_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "end_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "start_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "start_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Milliseconds",
+     "2": "Seconds",
+     "3": "Minutes",
+     "4": "Hours",
+     "5": "Days",
+     "6": "Weeks",
+     "7": "Months",
+     "8": "Years",
+     "9": "Time Interval",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "duration",
+    "duration_days",
+    "duration_hours",
+    "duration_mins",
+    "duration_months",
+    "duration_secs",
+    "duration_weeks",
+    "duration_years",
+    "end_time",
+    "start_time"
+   ]
+  }
+ },
+ "tls": {
+  "attributes": {
+   "alert": {
+    "type": "integer_t"
+   },
+   "certificate": {
+    "obj": "certificate",
+    "req": "recommended"
+   },
+   "certificate_chain": {
+    "array": true,
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "cipher": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "client_ciphers": {
+    "array": true,
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "extension_list": {
+    "array": true,
+    "obj": "tls_extension"
+   },
+   "handshake_dur": {
+    "type": "integer_t"
+   },
+   "ja3_hash": {
+    "obj": "fingerprint",
+    "req": "recommended"
+   },
+   "ja3s_hash": {
+    "obj": "fingerprint",
+    "req": "recommended"
+   },
+   "key_length": {
+    "type": "integer_t"
+   },
+   "sans": {
+    "array": true,
+    "obj": "san"
+   },
+   "server_ciphers": {
+    "array": true,
+    "type": "string_t"
+   },
+   "sni": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "tls_extension_list": {
+    "array": true,
+    "obj": "tls_extension"
+   },
+   "version": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "tls_extension": {
+  "attributes": {
+   "data": {
+    "req": "recommended",
+    "type": "json_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "server_name",
+     "1": "maximum_fragment_length",
+     "10": "supported_groups",
+     "13": "signature_algorithms",
+     "14": "use_srtp",
+     "15": "heartbeat",
+     "16": "application_layer_protocol_negotiation",
+     "18": "signed_certificate_timestamp",
+     "19": "client_certificate_type",
+     "20": "server_certificate_type",
+     "21": "padding",
+     "41": "pre_shared_key",
+     "42": "early_data",
+     "43": "supported_versions",
+     "44": "cookie",
+     "45": "psk_key_exchange_modes",
+     "47": "certificate_authorities",
+     "48": "oid_filters",
+     "49": "post_handshake_auth",
+     "5": "status_request",
+     "50": "signature_algorithms_cert",
+     "51": "key_share",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   }
+  }
+ },
+ "token": {
+  "attributes": {
+   "created_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "expiration_time": {
+    "type": "timestamp_t"
+   },
+   "expiration_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "is_renewable": {
+    "type": "boolean_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "type": "string_t"
+   },
+   "tenant_uid": {
+    "type": "string_t"
+   },
+   "type": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Ticket Granting Ticket",
+     "2": "Service Ticket",
+     "3": "Identity Token",
+     "4": "Refresh Token",
+     "5": "SAML Assertion",
+     "6": "Client Token",
+     "7": "API Token",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "type": "string_t"
+   },
+   "zone": {
+    "type": "string_t"
+   }
+  }
+ },
+ "trace": {
+  "attributes": {
+   "duration": {
+    "type": "long_t"
+   },
+   "end_time": {
+    "type": "timestamp_t"
+   },
+   "end_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "flags": {
+    "array": true,
+    "type": "string_t"
+   },
+   "service": {
+    "obj": "service"
+   },
+   "span": {
+    "obj": "span"
+   },
+   "start_time": {
+    "type": "timestamp_t"
+   },
+   "start_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "uid": {
+    "req": "required",
+    "type": "string_t"
+   }
+  }
+ },
+ "trait": {
+  "attributes": {
+   "category": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "values": {
+    "array": true,
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "transformation_info": {
+  "attributes": {
+   "lang": {
+    "type": "string_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "product": {
+    "obj": "product"
+   },
+   "time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "uid": {
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "url_string": {
+    "req": "recommended",
+    "type": "url_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "tsig": {
+  "attributes": {
+   "algorithm": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "error": {
+    "type": "string_t"
+   },
+   "error_id": {
+    "enum": {
+     "0": "NoError",
+     "16": "BADSIG",
+     "17": "BADKEY",
+     "18": "BADTIME",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "key_name": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "algorithm",
+    "key_name",
+    "error_id"
+   ]
+  }
+ },
+ "unmanned_aerial_system": {
+  "attributes": {
+   "hw_info": {
+    "obj": "device_hw_info"
+   },
+   "location": {
+    "obj": "location",
+    "req": "recommended"
+   },
+   "model": {
+    "type": "string_t"
+   },
+   "name": {
+    "type": "string_t"
+   },
+   "serial_number": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "speed": {
+    "type": "string_t"
+   },
+   "speed_accuracy": {
+    "type": "string_t"
+   },
+   "track_direction": {
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown/Undeclared",
+     "1": "Airplane",
+     "10": "Airship",
+     "11": "Free Fall/Parachute",
+     "12": "Rocket",
+     "13": "Tethered Powered Aircraft",
+     "14": "Ground Obstacle",
+     "2": "Helicopter",
+     "3": "Gyroplane",
+     "4": "Hybrid Lift",
+     "5": "Ornithopter",
+     "6": "Glider",
+     "7": "Kite",
+     "8": "Free Balloon",
+     "9": "Captive Balloon",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_alt": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "uuid": {
+    "req": "recommended",
+    "type": "uuid_t"
+   },
+   "vertical_speed": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "serial_number",
+    "uid",
+    "uid_alt"
+   ]
+  }
+ },
+ "unmanned_system_operating_area": {
+  "attributes": {
+   "aerial_height": {
+    "type": "string_t"
+   },
+   "altitude_ceiling": {
+    "type": "string_t"
+   },
+   "altitude_floor": {
+    "type": "string_t"
+   },
+   "city": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "continent": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "coordinates": {
+    "array": true,
+    "type": "float_t"
+   },
+   "count": {
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "country": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "end_time": {
+    "type": "timestamp_t"
+   },
+   "end_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "geodetic_altitude": {
+    "type": "string_t"
+   },
+   "geodetic_vertical_accuracy": {
+    "type": "string_t"
+   },
+   "geohash": {
+    "type": "string_t"
+   },
+   "horizontal_accuracy": {
+    "type": "string_t"
+   },
+   "is_on_premises": {
+    "type": "boolean_t"
+   },
+   "isp": {
+    "type": "string_t"
+   },
+   "lat": {
+    "type": "float_t"
+   },
+   "locations": {
+    "array": true,
+    "obj": "location",
+    "req": "recommended"
+   },
+   "long": {
+    "type": "float_t"
+   },
+   "postal_code": {
+    "type": "string_t"
+   },
+   "pressure_altitude": {
+    "type": "string_t"
+   },
+   "provider": {
+    "type": "string_t"
+   },
+   "radius": {
+    "type": "string_t"
+   },
+   "region": {
+    "type": "string_t"
+   },
+   "start_time": {
+    "type": "timestamp_t"
+   },
+   "start_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown/Undeclared",
+     "1": "Takeoff Location",
+     "2": "Fixed Location",
+     "3": "Dynamic Location",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "city",
+    "country",
+    "postal_code",
+    "region"
+   ]
+  }
+ },
+ "url": {
+  "attributes": {
+   "categories": {
+    "array": true,
+    "type": "string_t"
+   },
+   "category_ids": {
+    "array": true,
+    "enum": {
+     "0": "Unknown",
+     "1": "Adult/Mature Content",
+     "101": "Spam",
+     "102": "Potentially Unwanted Software",
+     "103": "Dynamic DNS Host",
+     "106": "E-Card/Invitations",
+     "107": "Informational",
+     "108": "Computer/Information Security",
+     "109": "Internet Connected Devices",
+     "11": "Gambling",
+     "110": "Internet Telephony",
+     "111": "Online Meetings",
+     "112": "Media Sharing",
+     "113": "Radio/Audio Streams",
+     "114": "TV/Video Streams",
+     "118": "Piracy/Copyright Concerns",
+     "121": "Marijuana",
+     "14": "Violence/Hate/Racism",
+     "15": "Weapons",
+     "16": "Abortion",
+     "17": "Hacking",
+     "18": "Phishing",
+     "20": "Entertainment",
+     "21": "Business/Economy",
+     "22": "Alternative Spirituality/Belief",
+     "23": "Alcohol",
+     "24": "Tobacco",
+     "25": "Controlled Substances",
+     "26": "Child Pornography",
+     "27": "Education",
+     "29": "Charitable Organizations",
+     "3": "Pornography",
+     "30": "Art/Culture",
+     "31": "Financial Services",
+     "32": "Brokerage/Trading",
+     "33": "Games",
+     "34": "Government/Legal",
+     "35": "Military",
+     "36": "Political/Social Advocacy",
+     "37": "Health",
+     "38": "Technology/Internet",
+     "4": "Sex Education",
+     "40": "Search Engines/Portals",
+     "43": "Malicious Sources/Malnets",
+     "44": "Malicious Outbound Data/Botnets",
+     "45": "Job Search/Careers",
+     "46": "News/Media",
+     "47": "Personals/Dating",
+     "49": "Reference",
+     "5": "Intimate Apparel/Swimsuit",
+     "50": "Mixed Content/Potentially Adult",
+     "51": "Chat (IM)/SMS",
+     "52": "Email",
+     "53": "Newsgroups/Forums",
+     "54": "Religion",
+     "55": "Social Networking",
+     "56": "File Storage/Sharing",
+     "57": "Remote Access Tools",
+     "58": "Shopping",
+     "59": "Auctions",
+     "6": "Nudity",
+     "60": "Real Estate",
+     "61": "Society/Daily Living",
+     "63": "Personal Sites",
+     "64": "Restaurants/Dining/Food",
+     "65": "Sports/Recreation",
+     "66": "Travel",
+     "67": "Vehicles",
+     "68": "Humor/Jokes",
+     "7": "Extreme",
+     "71": "Software Downloads",
+     "83": "Peer-to-Peer (P2P)",
+     "84": "Audio/Video Clips",
+     "85": "Office/Business Applications",
+     "86": "Proxy Avoidance",
+     "87": "For Kids",
+     "88": "Web Ads/Analytics",
+     "89": "Web Hosting",
+     "9": "Scam/Questionable/Illegal",
+     "90": "Uncategorized",
+     "92": "Suspicious",
+     "93": "Sexual Expression",
+     "95": "Translation",
+     "96": "Non-Viewable/Infrastructure",
+     "97": "Content Servers",
+     "98": "Placeholders",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "domain": {
+    "type": "string_t"
+   },
+   "hostname": {
+    "req": "recommended",
+    "type": "hostname_t"
+   },
+   "path": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "port": {
+    "req": "recommended",
+    "type": "port_t"
+   },
+   "query_string": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "resource_type": {
+    "type": "string_t"
+   },
+   "scheme": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "subdomain": {
+    "type": "string_t"
+   },
+   "url_string": {
+    "req": "recommended",
+    "type": "url_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "url_string",
+    "path"
+   ]
+  }
+ },
+ "user": {
+  "attributes": {
+   "account": {
+    "obj": "account"
+   },
+   "credential_uid": {
+    "type": "string_t"
+   },
+   "display_name": {
+    "type": "string_t"
+   },
+   "domain": {
+    "type": "string_t"
+   },
+   "email_addr": {
+    "type": "email_t"
+   },
+   "forward_addr": {
+    "type": "email_t"
+   },
+   "full_name": {
+    "type": "string_t"
+   },
+   "groups": {
+    "array": true,
+    "obj": "group"
+   },
+   "has_mfa": {
+    "req": "recommended",
+    "type": "boolean_t"
+   },
+   "ldap_person": {
+    "obj": "ldap_person"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "username_t"
+   },
+   "org": {
+    "obj": "organization"
+   },
+   "phone_number": {
+    "type": "string_t"
+   },
+   "programmatic_credentials": {
+    "array": true,
+    "obj": "programmatic_credential"
+   },
+   "risk_level": {
+    "type": "string_t"
+   },
+   "risk_level_id": {
+    "enum": {
+     "0": "Info",
+     "1": "Low",
+     "2": "Medium",
+     "3": "High",
+     "4": "Critical",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "risk_score": {
+    "type": "integer_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "User",
+     "2": "Admin",
+     "3": "System",
+     "4": "Service",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_alt": {
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "account",
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "vendor_attributes": {
+  "attributes": {
+   "severity": {
+    "type": "string_t"
+   },
+   "severity_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Informational",
+     "2": "Low",
+     "3": "Medium",
+     "4": "High",
+     "5": "Critical",
+     "6": "Fatal",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   }
+  }
+ },
+ "vulnerability": {
+  "attributes": {
+   "advisory": {
+    "obj": "advisory"
+   },
+   "affected_code": {
+    "array": true,
+    "obj": "affected_code"
+   },
+   "affected_packages": {
+    "array": true,
+    "obj": "affected_package"
+   },
+   "category": {
+    "type": "string_t"
+   },
+   "cve": {
+    "obj": "cve",
+    "req": "recommended"
+   },
+   "cwe": {
+    "obj": "cwe",
+    "req": "recommended"
+   },
+   "dependency_chain": {
+    "type": "string_t"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "exploit_last_seen_time": {
+    "type": "timestamp_t"
+   },
+   "exploit_last_seen_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "exploit_ref_url": {
+    "type": "url_t"
+   },
+   "exploit_requirement": {
+    "type": "string_t"
+   },
+   "exploit_type": {
+    "type": "string_t"
+   },
+   "first_seen_time": {
+    "type": "timestamp_t"
+   },
+   "first_seen_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "fix_available": {
+    "type": "boolean_t"
+   },
+   "fix_coverage": {
+    "type": "string_t"
+   },
+   "fix_coverage_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Complete",
+     "2": "Partial",
+     "3": "None",
+     "99": "Other"
+    },
+    "type": "integer_t"
+   },
+   "is_exploit_available": {
+    "type": "boolean_t"
+   },
+   "is_fix_available": {
+    "type": "boolean_t"
+   },
+   "kb_article_list": {
+    "array": true,
+    "obj": "kb_article"
+   },
+   "kb_articles": {
+    "array": true,
+    "type": "string_t"
+   },
+   "last_seen_time": {
+    "type": "timestamp_t"
+   },
+   "last_seen_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "packages": {
+    "array": true,
+    "obj": "package"
+   },
+   "references": {
+    "array": true,
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "related_vulnerabilities": {
+    "array": true,
+    "type": "string_t"
+   },
+   "remediation": {
+    "obj": "remediation"
+   },
+   "severity": {
+    "type": "string_t"
+   },
+   "title": {
+    "type": "string_t"
+   },
+   "vendor_name": {
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "just_one": [
+    "advisory",
+    "cve",
+    "cwe"
+   ]
+  }
+ },
+ "web_resource": {
+  "attributes": {
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "data": {
+    "type": "json_t"
+   },
+   "data_classification": {
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "data_classifications": {
+    "array": true,
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "desc": {
+    "type": "string_t"
+   },
+   "labels": {
+    "array": true,
+    "type": "string_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "tags": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "resource_uid_t"
+   },
+   "uid_alt": {
+    "type": "resource_uid_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "url_string": {
+    "req": "recommended",
+    "type": "url_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "whois": {
+  "attributes": {
+   "autonomous_system": {
+    "obj": "autonomous_system"
+   },
+   "created_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "dnssec_status": {
+    "type": "string_t"
+   },
+   "dnssec_status_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Signed",
+     "2": "Unsigned",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "domain": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "domain_contacts": {
+    "array": true,
+    "obj": "domain_contact",
+    "req": "recommended"
+   },
+   "email_addr": {
+    "type": "email_t"
+   },
+   "isp": {
+    "type": "string_t"
+   },
+   "isp_org": {
+    "type": "string_t"
+   },
+   "last_seen_time": {
+    "req": "recommended",
+    "type": "timestamp_t"
+   },
+   "last_seen_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name_servers": {
+    "array": true,
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "phone_number": {
+    "type": "string_t"
+   },
+   "registrar": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "status": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "subdomains": {
+    "array": true,
+    "type": "string_t"
+   },
+   "subnet": {
+    "type": "subnet_t"
+   }
+  }
+ },
+ "win/reg_key": {
+  "attributes": {
+   "is_system": {
+    "type": "boolean_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "path": {
+    "req": "required",
+    "type": "reg_key_path_t"
+   },
+   "security_descriptor": {
+    "type": "string_t"
+   }
+  }
+ },
+ "win/reg_value": {
+  "attributes": {
+   "data": {
+    "type": "json_t"
+   },
+   "is_default": {
+    "type": "boolean_t"
+   },
+   "is_system": {
+    "type": "boolean_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "path": {
+    "req": "required",
+    "type": "reg_key_path_t"
+   },
+   "reg_binary_data": {
+    "type": "bytestring_t"
+   },
+   "reg_integer_data": {
+    "type": "long_t"
+   },
+   "reg_string_data": {
+    "type": "string_t"
+   },
+   "reg_string_list_data": {
+    "array": true,
+    "type": "string_t"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "REG_BINARY",
+     "10": "REG_SZ",
+     "2": "REG_DWORD",
+     "3": "REG_DWORD_BIG_ENDIAN",
+     "4": "REG_EXPAND_SZ",
+     "5": "REG_LINK",
+     "6": "REG_MULTI_SZ",
+     "7": "REG_NONE",
+     "8": "REG_QWORD",
+     "9": "REG_QWORD_LITTLE_ENDIAN",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   }
+  }
+ },
+ "win/win_resource": {
+  "attributes": {
+   "created_time": {
+    "type": "timestamp_t"
+   },
+   "created_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "data": {
+    "type": "json_t"
+   },
+   "data_classification": {
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "data_classifications": {
+    "array": true,
+    "obj": "data_classification",
+    "profiles": [
+     "data_classification"
+    ],
+    "req": "recommended"
+   },
+   "details": {
+    "type": "string_t"
+   },
+   "labels": {
+    "array": true,
+    "type": "string_t"
+   },
+   "modified_time": {
+    "type": "timestamp_t"
+   },
+   "modified_time_dt": {
+    "profiles": [
+     "datetime"
+    ],
+    "type": "datetime_t"
+   },
+   "name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "svc_name": {
+    "type": "string_t"
+   },
+   "tags": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "type": {
+    "type": "string_t"
+   },
+   "type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Directory",
+     "10": "Section",
+     "11": "WindowStation",
+     "12": "DebugObject",
+     "13": "FilterCommunicationPort",
+     "14": "EventPair",
+     "15": "Driver",
+     "16": "IoCompletion",
+     "17": "Controller",
+     "18": "SymbolicLink",
+     "19": "WmiGuid",
+     "2": "Event",
+     "20": "Process",
+     "21": "Profile",
+     "22": "Desktop",
+     "23": "KeyedEvent",
+     "24": "Adapter",
+     "25": "Key",
+     "26": "WaitablePort",
+     "27": "Callback",
+     "28": "Semaphore",
+     "29": "Job",
+     "3": "Timer",
+     "30": "Port",
+     "31": "FilterConnectionPort",
+     "32": "ALPC Port",
+     "33": "SAM_ALIAS",
+     "34": "SAM_GROUP",
+     "35": "SAM_USER",
+     "36": "SAM_DOMAIN",
+     "37": "SAM_SERVER",
+     "38": "Atom",
+     "39": "WFP Filter",
+     "4": "Device",
+     "40": "WFP Callout",
+     "41": "WFP Layer",
+     "42": "WFP Sub-layer",
+     "43": "WFP Provider",
+     "44": "WFP Provider Context",
+     "5": "Mutant",
+     "6": "Type",
+     "7": "File",
+     "8": "Token",
+     "9": "Thread",
+     "99": "Other"
+    },
+    "req": "required",
+    "type": "integer_t"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "resource_uid_t"
+   },
+   "uid_alt": {
+    "type": "resource_uid_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "name",
+    "uid"
+   ]
+  }
+ },
+ "win/win_service": {
+  "attributes": {
+   "cmd_line": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "hosting_process": {
+    "obj": "process_entity"
+   },
+   "labels": {
+    "array": true,
+    "type": "string_t"
+   },
+   "load_order_group": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "name": {
+    "req": "required",
+    "type": "string_t"
+   },
+   "service_category": {
+    "type": "string_t"
+   },
+   "service_category_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Kernel Mode",
+     "2": "User Mode",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "service_dependencies": {
+    "array": true,
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "service_dll_file": {
+    "obj": "file"
+   },
+   "service_error_control": {
+    "type": "string_t"
+   },
+   "service_error_control_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Ignore",
+     "2": "Normal",
+     "3": "Severe",
+     "4": "Critical",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "service_file": {
+    "obj": "file",
+    "req": "recommended"
+   },
+   "service_start_name": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "service_start_type": {
+    "type": "string_t"
+   },
+   "service_start_type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Boot",
+     "2": "System",
+     "3": "Auto",
+     "4": "Demand",
+     "5": "Disabled",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "service_type": {
+    "type": "string_t"
+   },
+   "service_type_id": {
+    "enum": {
+     "0": "Unknown",
+     "1": "Kernel Driver",
+     "2": "File System Driver",
+     "3": "Own Process",
+     "4": "Share Process",
+     "99": "Other"
+    },
+    "req": "recommended",
+    "type": "integer_t"
+   },
+   "tags": {
+    "array": true,
+    "obj": "key_value_object"
+   },
+   "uid": {
+    "req": "recommended",
+    "type": "string_t"
+   },
+   "uid_numeric": {
+    "type": "long_t"
+   },
+   "version": {
+    "req": "recommended",
+    "type": "string_t"
+   }
+  },
+  "constraints": {
+   "at_least_one": [
+    "cmd_line",
+    "service_category_id",
+    "service_dependencies",
+    "service_error_control_id",
+    "service_start_name",
+    "service_start_type_id",
+    "service_type_id"
+   ]
+  }
+ }
+}
