@@ -8,10 +8,31 @@
       }
     ],
     "data": {
-      "class_uid": 1007,
+      "class_uid": 1999,
       "severity_id": 1,
       "time": 1793678577500,
       "message": "GET /login.php 500",
+      "details": {
+        "id": "evt_01a19f93-1150-7000-8000-000000000001",
+        "raw_id": "raw_01a19f93-1150-7000-8000-000000000101",
+        "entities": [],
+        "assets": []
+      }
+    }
+  },
+  {
+    "case": "class_alert_only",
+    "violations": [
+      {
+        "path": "class_uid",
+        "rule": "enum"
+      }
+    ],
+    "data": {
+      "class_uid": 2004,
+      "severity_id": 1,
+      "time": 1793678577500,
+      "message": "hand finding",
       "details": {
         "id": "evt_01a19f93-1150-7000-8000-000000000001",
         "raw_id": "raw_01a19f93-1150-7000-8000-000000000101",

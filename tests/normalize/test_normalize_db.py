@@ -5,6 +5,7 @@
 
 import hashlib
 import json
+import shutil
 import uuid
 from collections.abc import Iterator
 from dataclasses import replace
@@ -17,13 +18,15 @@ from conftest import HiddenUrl
 from psycopg.types.json import Jsonb
 
 from soc.asset_lookup import AssetLookupError, lookup_assets
-from soc.contracts import to_datetime
-from soc.db.migrate import migrate
+from soc.contracts import to_datetime, validate_contract
+from soc.contracts.event import assemble_event
+from soc.db.migrate import MIGRATIONS_DIR, migrate
 from soc.ids import new_id
 from soc.normalize import run as run_module
 from soc.normalize.config import Settings
-from soc.normalize.mapping import RawRow
+from soc.normalize.mapping import RawRow, event_row, seed_event_ocsf
 from soc.normalize.mapping import normalize as map_normalize
+from soc.normalize.ocsf_schema import validate_ocsf
 from soc.normalize.run import exit_code, run, run_failed
 from soc.normalize.store import claim_failed_batch, claim_pending_batch, save_failure, save_success
 
@@ -32,6 +35,9 @@ pytestmark = pytest.mark.db
 _FIXTURE = Path(__file__).parent.parent / "fixtures" / "normalize" / "raw.json"
 CASES = json.loads(_FIXTURE.read_text(encoding="utf-8"))
 FAILURES = ["validation_failed" for case in CASES if case["kind"] == "event"]
+OCSF_CLASSES = Path(validate_ocsf.__code__.co_filename).parent / "ocsf" / "classes"
+# events에 저장할 수 있는 클래스: 고정한 정의에서 알럿 전용 2004를 뺀 것(#422)
+EVENT_CLASSES = sorted(int(p.stem) for p in OCSF_CLASSES.glob("*.json") if p.stem != "2004")
 SETTINGS = Settings(
     batch_size=200,
     lease_seconds=600,
@@ -496,9 +502,70 @@ def test_event_ocsf_class_must_be_one_of_the_stored_classes(conn: psycopg.Connec
         " VALUES (%s, %s, now(), 0, 's', '[]', '[]', %s, '{}')"
     )
 
-    for n, class_uid in enumerate((0, 2003, 3002, 4001, 4002, 4003, 6003)):
+    for n, class_uid in enumerate(EVENT_CLASSES):
         conn.execute(insert, (f"evt_ok{n}", raw_id, Jsonb({"class_uid": class_uid})))
     conn.execute(insert, ("evt_old_format", raw_id, Jsonb({})))  # class_uid가 없는 옛 행은 통과한다
-    for n, class_uid in enumerate((1007, 2004)):
+    for n, class_uid in enumerate((1999, 2004, 201999)):
         with pytest.raises(psycopg.errors.CheckViolation):
             conn.execute(insert, (f"evt_bad{n}", raw_id, Jsonb({"class_uid": class_uid})))
+
+
+def test_rows_stored_before_the_wider_class_check_survive_it(
+    temp_database: HiddenUrl, tmp_path: Path
+) -> None:
+    older = tmp_path / "migrations"
+    older.mkdir()
+    for migration in MIGRATIONS_DIR.glob("*.sql"):
+        if migration.name < "0313":
+            shutil.copyfile(migration, older / migration.name)
+    migrate(temp_database, older)
+    insert = (
+        "INSERT INTO events"
+        " (id, raw_id, time, ocsf_class, summary, entities, assets, ocsf, details)"
+        " VALUES (%s, %s, now(), 0, 's', '[]', '[]', %s, '{}')"
+    )
+    stored = [{"class_uid": uid} for uid in (0, 2003, 3002, 4001, 4002, 4003, 6003)] + [{}]
+    with psycopg.connect(temp_database, autocommit=True) as conn:
+        raw_id = add_raw_records(conn, CASES[:1])[CASES[0]["case"]]
+        for n, ocsf in enumerate(stored):
+            conn.execute(insert, (f"evt_old{n}", raw_id, Jsonb(ocsf)))
+
+    assert "0313_event_ocsf_class_all.sql" in migrate(temp_database)
+
+    with psycopg.connect(temp_database, autocommit=True) as conn:
+        assert conn.execute("SELECT count(*) FROM events").fetchone() == (len(stored),)
+
+
+def test_a_windows_extension_class_event_passes_the_contract_and_is_stored(
+    conn: psycopg.Connection,
+) -> None:
+    raw_id = add_raw_records(conn, CASES[:1])[CASES[0]["case"]]
+    sample = json.loads(_FIXTURE.with_name("ocsf_profiles.json").read_text(encoding="utf-8"))
+    document = sample["documents"]["registry_key"]
+    ocsf = seed_event_ocsf(
+        {key: document[key] for key in ("class_uid", "activity_id", "actor", "device", "reg_key")},
+        document["time"],
+        "registry key created",
+    )
+    row = event_row(new_id("evt"), raw_id, ocsf, [])
+    validate_ocsf(row["ocsf"])
+    validate_contract("event", assemble_event(row))
+
+    conn.execute(
+        "INSERT INTO events"
+        " (id, raw_id, time, ocsf_class, summary, entities, assets, ocsf, details)"
+        " VALUES (%s, %s, %s, %s, %s, '[]', '[]', %s, '{}')",
+        (
+            row["id"],
+            raw_id,
+            to_datetime(row["time"]),
+            row["ocsf_class"],
+            row["summary"],
+            Jsonb(row["ocsf"]),
+        ),
+    )
+
+    stored = conn.execute(
+        "SELECT ocsf_class, ocsf ->> 'category_uid' FROM events WHERE id = %s", (row["id"],)
+    ).fetchone()
+    assert stored == (201001, "1")

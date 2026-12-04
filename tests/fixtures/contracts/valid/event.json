@@ -37,5 +37,24 @@
         "note": "부가 값은 더 올 수 있다"
       }
     }
+  },
+  {
+    "case": "windows_registry_key_activity",
+    "data": {
+      "class_uid": 201001,
+      "category_uid": 1,
+      "activity_id": 1,
+      "type_uid": 20100101,
+      "severity_id": 1,
+      "time": 1793678577700,
+      "message": "registry key created",
+      "reg_key": {"path": "HKLM\\SOFTWARE\\Hand"},
+      "details": {
+        "id": "evt_01a19f93-1150-7000-8000-000000000003",
+        "raw_id": "raw_01a19f93-1150-7000-8000-000000000103",
+        "entities": [],
+        "assets": []
+      }
+    }
   }
 ]
