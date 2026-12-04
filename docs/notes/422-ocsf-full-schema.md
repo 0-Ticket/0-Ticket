@@ -36,15 +36,19 @@ OCSF 1.9.0 클래스 87개(Windows 확장 7개 포함)와 객체 194개를 프�
 
 ## 다음 사람이 알아야 할 것
 
-- **커밋 하나만으로는 테스트가 통과하지 않는다.** 검증기·스크립트, 받은 원본, 파생 파일, 마이그레이션·계약을
-  리뷰하기 쉽게 나눠 커밋해 중간 커밋에는 실패하는 테스트가 있다. 브랜치 끝에서 통과한다.
+- **중간 커밋은 단독으로 테스트가 통과하지 않는다.** 검증기·스크립트, 받은 원본, 파생 파일,
+  마이그레이션·계약을 리뷰하기 쉽게 나눠 커밋했고 브랜치 끝에서 통과한다(squash 머지 전제). 받은 정의 커밋
+  (`306816f`)과 파생 파일 커밋(`fecf399`)은 스크립트 출력만 있는 생성물이라 리뷰에서 건너뛰어도 된다.
 - **정의를 다시 받으면 파생도 다시 만든다.** `scripts/fetch_ocsf_schema.py` 다음에
   `scripts/derive_ocsf_schema.py`. 안 하면 기본 `pytest`가 실패한다.
 - **새 클래스 번호는 세 곳이 같아야 한다.** `ocsf/classes/`(2004 제외), 마지막
   `events_ocsf_class_uid_check` 마이그레이션, 계약 `class_uid` enum. `test_event_classes.py`가 본다.
-- **0313을 다른 PR이 먼저 쓰면** 번호를 옮긴다. 파일 이름은 `test_db_tables.py`와
-  `test_normalize_db.py`(`test_rows_stored_before_the_wider_class_check_survive_it`)에도 있고, D-095는
-  `decisions.md`·`SOURCE.md`·0313의 주석에 있다.
+- **이 PR보다 먼저 머지되는 PR이 0313이나 D-095를 쓰면** 번호를 옮긴다. 0313은 마이그레이션 파일 이름과
+  테스트 두 곳(`test_db_tables.py`, `test_normalize_db.py`의
+  `test_rows_stored_before_the_wider_class_check_survive_it`), `decisions.md`의 D-068·D-095 서술에 있다.
+  D-095는 `decisions.md`(D-007·D-061·D-068·D-095 행과 기록), `SOURCE.md`, 0313의 주석, 이 기록에 있다.
+  2026-12-04에 열려 있던 AWS MCP 래퍼 PR은 D-092~D-094를 쓰고 마이그레이션이 없어 번호는 겹치지 않지만,
+  `decisions.md`에서 병합 충돌이 날 수 있다.
 - **`field_definition`·`required_children`은 원래 속성만 본다.** 매핑표에는 프로필 선언 문법이 없다.
   프로필 속성을 쓰는 표가 필요하면 그 이슈에서 인자를 더한다.
 - **발급 Event는 지금도 OCSF 검증에 실패한다**(`activity_id`·`category_uid`·`type_uid` 없음). #423 몫이고
@@ -55,12 +59,14 @@ OCSF 1.9.0 클래스 87개(Windows 확장 7개 포함)와 객체 194개를 프�
 - **레포 크기:** 원본 정의 약 4.7MB, 파생 약 1MB(디스크 기준).
 - **줄바꿈:** git 인덱스의 OCSF JSON은 전부터 LF였고 `.gitattributes`로 체크아웃도 LF가 된다. 줄바꿈만
   바뀐 diff는 생기지 않았다. 이미 CRLF로 체크아웃된 다른 작업 폴더는 파일이 바뀌는 머지에서 LF가 된다.
-- **Windows에서 `pnpm lint`:** 작업 폴더가 CRLF면 `prettier --check`가 73개 파일에서 실패한다(이 이슈가
-  만든 것이 아니다. 다시 만든 생성 파일은 LF다). `eslint`는 오류 0(기존 경고 1), LF로 내보낸 사본의
-  `prettier --check`는 통과했다.
+- **Windows에서 `pnpm lint`는 로컬에서 실패했다.** 작업 폴더가 CRLF라 `prettier`가 이 이슈에서 손대지 않은
+  파일까지 73개를 지적했다. `eslint`는 오류 0(기존 경고 1)이고, LF로 내보낸 HEAD 사본은
+  `prettier --check`를 통과했다. CI 결과로 확인한다.
+- **db 테스트는 PostgreSQL 16(로컬 `postgres:16-alpine`)으로 돌렸다.** CI는 17.6이다. Qdrant 테스트
+  34개(그중 9개는 `db` 마커도 있다)는 CI에서 처음 확인된다.
 - **이 PC에는 `pnpm`이 PATH에 없다.** `corepack`에 있던 pnpm 11.9.0을 네트워크를 끄고 썼다.
-- **확인하지 못한 것:** Qdrant 테스트(`QDRANT_URL` 없음, CI에서 확인), PostgreSQL 17.6, 서버·개발 DB에 0313
-  적용, 실제 ELK. 0313은 공용 DB와 개발 DB에 적용하지 않았다.
+- **그 밖에 확인하지 못한 것:** 서버·개발 DB에 0313 적용, 실제 ELK. 0313은 공용 DB와 개발 DB에 적용하지
+  않았다.
 - **담당 확인(PR 리뷰).** 정규화·DB·공통 계약(L1·L2·L3·UI)·수집. 요청 문장은 계획 파일에 있다.
 
 ## 확인 방법
