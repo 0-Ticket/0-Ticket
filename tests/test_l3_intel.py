@@ -8,7 +8,9 @@ from pathlib import Path
 import httpx
 import pytest
 
+from soc.l3.config import load_config
 from soc.l3.intel.clean import clean_text
+from soc.l3.intel.collect import category_allowed, read_settings, title_excluded
 from soc.l3.intel.errors import IntelError
 from soc.l3.intel.fetch import fetch
 from soc.l3.intel.parse import (
@@ -144,6 +146,19 @@ def test_boannews_rss() -> None:
     assert [i.source_ref for i in items] == [
         "https://news.example.com/news/articleView.html?idxno=1001",
         "https://news.example.com/news/articleView.html?idxno=1002",
+        "boan-business",
+        "boan-no-category",
+        "boan-two-categories",
+        "boan-entity",
+    ]
+    # <category>를 모두 읽어 제목처럼 정리한다(앞뒤 공백, CDATA 안의 엔티티). 빈 값은 버린다(#417)
+    assert [i.categories for i in items] == [
+        ("사건\u00b7사고",),
+        ("사건\u00b7사고",),
+        ("비즈니스",),
+        (),
+        ("IT\u00b7과학", "사건\u00b7사고"),
+        ("사건\u00b7사고",),
     ]
     first = items[0]
     assert first.title == "가짜 VPN 장비 취약점 악용 & 주의 당부"
@@ -168,7 +183,15 @@ def test_thn_rss() -> None:
         "Fake Botnet Targets Example Routers",
         "Item Without Guid Uses Link",
         "Unreadable Date Becomes Null",
-    }  # guid·link가 없거나 제목이 빈 항목은 버린다
+        "⚡ Weekly Recap: Example Router Flaws and More",
+        "THREATSDAY Bulletin: Example Short Stories",
+        "[Webinar] How to Review Example Access Logs",
+        "Example Insider Risk: Watch Expert Webinar",
+        "Shipping Faster? Watch This Webinar on Example Pipelines",
+        "Attacks Move Fast. Join This Webinar on Example Defense",
+        "Fake Webinar Invites Deliver Example Backdoor",
+    }  # guid·link가 없거나 제목이 빈 항목은 버린다. 필터는 파서가 아니라 수집이 건다
+    assert all(i.categories == () for i in items)
     botnet = by_title["Fake Botnet Targets Example Routers"]
     assert botnet.source_ref == "https://hn.example.com/2026/11/fake-botnet.html"
     assert botnet.summary == "A fake botnet scans 198.51.100.0/24 for exposed admin panels."
@@ -185,6 +208,61 @@ def test_rss_summary_is_cut_at_limit() -> None:
     items = parse_rss(fixture("thn_rss.xml"), summary_max_chars=10)
     assert all(len(i.summary) <= 10 for i in items)
     assert items[0].summary == "A fake bot"
+
+
+# --- 저장 전 필터(#417) ---
+
+
+@pytest.mark.parametrize(
+    ("categories", "expected"),
+    [
+        (("사건\u00b7사고",), True),
+        (("비즈니스", "사건\u00b7사고"), True),
+        (("비즈니스",), False),
+        ((), False),
+        (("사건",), False),  # 부분 일치는 아니다
+        (("사건\u30fb사고",), False),  # 닮은 가운뎃점. 유니코드 정규화는 하지 않는다
+    ],
+)
+def test_category_allowed(categories: tuple[str, ...], expected: bool) -> None:
+    assert category_allowed(categories, ("사건\u00b7사고",)) is expected
+
+
+def default_exclude_title(directory: Path) -> tuple[str, ...]:
+    sources = read_settings(load_config(directory)["l3"]).sources
+    return next(s.exclude_title for s in sources if s.name == "thehackernews")
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "⚡ WEEKLY RECAP: Example Flaws",
+        "ThreatsDay Bulletin: Example Stories",
+        "[webinar] How to Review Example Logs",
+        "Example Risk: Watch Expert Webinar",
+        "Shipping Faster? WATCH THIS WEBINAR",
+        "Join This Webinar on Example Defense",
+    ],
+)
+def test_default_patterns_exclude_promotions(title: str, default_config_dir: Path) -> None:
+    assert title_excluded(title, default_exclude_title(default_config_dir))
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Fake Webinar Invites Deliver Example Backdoor",
+        "Hackers Abuse Example Webinar Platform to Steal Logins",
+        "Phishing Kit Poses as Example Webinar: Logins Stolen",
+        "Example Router Flaw Exploited in the Wild",
+    ],
+)
+def test_default_patterns_keep_attack_news(title: str, default_config_dir: Path) -> None:
+    assert not title_excluded(title, default_exclude_title(default_config_dir))
+
+
+def test_no_patterns_exclude_nothing() -> None:
+    assert not title_excluded("Weekly Recap", ())
 
 
 def test_doctype_is_rejected() -> None:
@@ -261,6 +339,12 @@ def test_kev() -> None:
 )
 def test_malformed_kev_is_parse_failure(data: bytes) -> None:
     assert failure_of(lambda: parse_kev(data, summary_max_chars=1000)) == "parse"
+
+
+def test_kev_items_have_no_categories() -> None:
+    items = parse_kev(fixture("kev.json"), summary_max_chars=1000)
+    assert items
+    assert all(i.categories == () for i in items)
 
 
 def test_kev_missing_field_is_parse_failure() -> None:

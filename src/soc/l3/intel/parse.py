@@ -32,6 +32,8 @@ class NewsItem:
     summary: str
     link: str | None
     published_at: datetime | None
+    # RSS <category>. 저장하지 않고 저장 전 필터에만 쓴다(#417). KEV는 빈 값
+    categories: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -142,6 +144,7 @@ def parse_rss(data: bytes, *, summary_max_chars: int) -> list[NewsItem]:
         title = clean_text(_text(item, "title") or "")
         if source_ref is None or not title:
             continue
+        categories = (clean_text(e.text or "") for e in item.findall("category"))
         items.append(
             NewsItem(
                 source_ref=source_ref,
@@ -149,6 +152,7 @@ def parse_rss(data: bytes, *, summary_max_chars: int) -> list[NewsItem]:
                 summary=clean_text(_text(item, "description") or "", summary_max_chars),
                 link=link,
                 published_at=_rss_date(_text(item, "pubDate")),
+                categories=tuple(c for c in categories if c),
             )
         )
     return items
