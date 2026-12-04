@@ -6,9 +6,11 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
+import psycopg
 import pytest
 
 from soc.l3.config import load_config
+from soc.l3.intel import purge
 from soc.l3.intel.clean import clean_text
 from soc.l3.intel.collect import category_allowed, read_settings, title_excluded
 from soc.l3.intel.errors import IntelError
@@ -567,3 +569,74 @@ def test_clean_text(raw: str, expected: str) -> None:
 
 def test_clean_text_cuts_at_limit() -> None:
     assert clean_text("<p>" + "가" * 1200 + "</p>", max_chars=1000) == "가" * 1000
+
+
+# --- 필터 전에 저장한 행 정리의 인자·설정·접속 검사(#418). 삭제는 test_l3_intel_db.py가 본다 ---
+
+BEFORE = "2026-11-04T06:00:00+00:00"
+
+
+@pytest.fixture
+def purge_env(default_config_dir: Path, monkeypatch) -> None:
+    """저장소 기본 설정과 접속할 수 없는 DB 주소."""
+    monkeypatch.setattr(purge, "load_config", lambda: load_config(default_config_dir))
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql://sample_user:sample-password@127.0.0.1:1/sample_db?connect_timeout=2",
+    )
+
+
+@pytest.fixture
+def no_connect(monkeypatch) -> None:
+    def fail(*args, **kwargs):
+        raise AssertionError("DB에 접속하면 안 된다")
+
+    monkeypatch.setattr(psycopg, "connect", fail)
+
+
+@pytest.mark.parametrize(
+    "value", ["2026-11-04T15:00:00+09:00", "2026-11-04T06:00:00Z", "2026-11-04 06:00:00+00:00"]
+)
+def test_purge_before_accepts_times_with_zone(value: str) -> None:
+    now = datetime(2026, 11, 5, tzinfo=UTC)
+    assert purge.parse_before(value, now=now) == datetime(2026, 11, 4, 6, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["", "yesterday", "2026-11-04", "2026-11-04T06:00:00", "2999-01-01T00:00:00+00:00"],
+)
+def test_purge_rejects_bad_before(value: str, purge_env, no_connect, capsys) -> None:
+    assert purge.main(["--before", value, "--apply"]) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "--before" in err
+    assert not value or value not in err  # 받은 값은 다시 출력하지 않는다
+
+
+@pytest.mark.parametrize("argv", [[], ["--apply"], ["--before"], ["--before", BEFORE, "--app"]])
+def test_purge_rejects_missing_or_unknown_arguments(argv: list[str], purge_env, no_connect) -> None:
+    with pytest.raises(SystemExit) as caught:
+        purge.main(argv)
+    assert caught.value.code == 2
+
+
+def test_purge_config_error(purge_env, no_connect, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(purge, "load_config", lambda: {"l3": {}})
+    assert purge.main(["--before", BEFORE]) == 2
+    assert "설정 오류" in capsys.readouterr().err
+
+
+def test_purge_needs_database_url(purge_env, no_connect, monkeypatch, capsys) -> None:
+    monkeypatch.delenv("DATABASE_URL")
+    assert purge.main(["--before", BEFORE]) == 2
+    assert "DATABASE_URL" in capsys.readouterr().err
+
+
+def test_purge_connection_error_hides_address(purge_env, capsys) -> None:
+    assert purge.main(["--before", BEFORE]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "DB 오류(" in err
+    for secret in ("127.0.0.1", "sample_user", "sample-password", "sample_db"):
+        assert secret not in err
