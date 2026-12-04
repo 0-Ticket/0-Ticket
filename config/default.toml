@@ -275,9 +275,40 @@ kind = "alert"
 key = ".alerts-security.alerts-default"
 time_field = "@timestamp"
 
-# 이벤트는 수집하지 않는다(#382, D-085). OCSF로 정규화하지 않으므로 미리 끌어와 둘 이유가
-# 없다. 근거가 필요하면 L1·L2·L3가 심 조회 대상 evidence로 찾고, 인용한 문서만 워커가
-# 원문으로 저장해 evt_ ID를 발급한다(soc.evidence.issue).
+# 이벤트(#423). 알럿 뒤에 둔다. class는 적지 않는다(클래스는 정규화가 정한다, D-067은 폐기).
+# logs-*는 Elastic Agent 데이터 스트림 이름이고 filebeat-*는 Filebeat 기본 인덱스다. 쓰는 쪽에 맞춰
+# config/local.toml에서 고른다. local.toml에 [[ingest.sources]]를 적으면 이 목록 전체를 대신한다.
+# 첫 실행(체크포인트 없음)은 initial_lookback_seconds만큼만 읽고, 더 필요하면 --since를 쓴다.
+# 근거 발급(#382, soc.evidence.issue)은 그대로이고, 이미 발급한 문서는 수집이 다시 저장하지 않는다.
+[[ingest.sources]]
+kind = "event"
+key = "logs-nginx.access-*"
+time_field = "@timestamp"
+
+[[ingest.sources]]
+kind = "event"
+key = "logs-apache.access-*"
+time_field = "@timestamp"
+
+[[ingest.sources]]
+kind = "event"
+key = "logs-aws.cloudtrail-*"
+time_field = "@timestamp"
+
+[[ingest.sources]]
+kind = "event"
+key = "logs-azure.activitylogs-*"
+time_field = "@timestamp"
+
+[[ingest.sources]]
+kind = "event"
+key = "logs-gcp.audit-*"
+time_field = "@timestamp"
+
+[[ingest.sources]]
+kind = "event"
+key = "filebeat-*"
+time_field = "@timestamp"
 
 # SSH 호스트 점검 도구(#213, SSH 도구 D-011, asyncssh D-041). 읽기 전용 계정으로 접속한다.
 # 점검(processes, listening_ports, recent_logins, auth_log_tail, file_hash)의 명령과 인자 모양은
