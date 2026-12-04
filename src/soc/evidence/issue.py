@@ -1,10 +1,14 @@
 """근거 발급(#382, D-085).
 
-이벤트는 OCSF로 정규화하지 않는다. L1·L2·L3가 심 조회 도구로 문서를 찾고 모델이 `siem_refs`에
-적으면, 워커가 그 문서를 통째로 가져와 저장하고 `evt_` ID를 발급한다. 모델은 인용만 하고 저장은
-코드가 한다 — 도구가 DB에 쓰면 밖에서 온 로그 문장이 쓰기를 유발할 수 있다(`docs/security.md`).
+L1·L2·L3가 심 조회 도구로 문서를 찾고 모델이 `siem_refs`에 적으면, 워커가 그 문서의 `evt_` ID를
+돌려준다. 모델은 인용만 하고 저장은 코드가 한다 — 도구가 DB에 쓰면 밖에서 온 로그 문장이 쓰기를
+유발할 수 있다(`docs/security.md`).
 
-한 문서를 한 트랜잭션에서 셋으로 쓴다.
+같은 SIEM 문서는 `evt_` 하나다(#423). 수집·정규화한 Event가 있으면 그것을 쓰고, 수집한 원본에
+아직 결과가 없으면 그 원본에 발급한다. 문서는 프로필과 무관한 `siem_ref`와 이벤트 원본 종류로
+맞춘다(수집과 발급이 같은 SIEM을 본다고 가정한다).
+
+저장한 원본이 없는 문서는 가져와 한 트랜잭션에서 셋으로 쓴다.
 
 1. `raw_records`에 원문. `(siem_profile, siem_ref)` 유니크가 중복을 막는다
 2. `normalize_status`에 `succeeded`·`result_kind='event'`·`result_id`. 이걸 빼면
@@ -16,6 +20,7 @@
 문자열). 심 장애로 판정 전체가 멈추지 않게 하려는 것이고 `asset_lookup_failed`와 같은 방식이다.
 """
 
+import json
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -56,6 +61,17 @@ def _validate_profile(siem_profile: str) -> None:
         raise ContractError("raw_record", [Violation("siem_profile", "minLength")])
     if escape_unstorable_text(siem_profile) != siem_profile:
         raise ContractError("raw_record", [Violation("(root)", "json")])
+
+
+def _warn_rejected(error: ContractError) -> None:
+    """계약에서 떨어진 근거를 알린다. 위반 경로와 규칙만 남기고 값과 참조는 남기지 않는다."""
+    details = ", ".join(f"{item.path}: {item.rule}" for item in error.violations)
+    logger.warning(
+        "evidence document rejected contract=%s violations=%d %s",
+        error.name,
+        len(error.violations),
+        details,
+    )
 
 
 @dataclass(frozen=True)
@@ -125,6 +141,9 @@ def evidence_ocsf(document: Mapping[str, Any], time_ms: int) -> dict[str, Any]:
     source = raw_source if isinstance(raw_source, Mapping) else {}
     return {
         "class_uid": 0,
+        "category_uid": 0,
+        "activity_id": 0,
+        "type_uid": 0,
         "time": time_ms,
         "severity_id": SEVERITY_UNKNOWN,
         "message": _message(source),
@@ -157,12 +176,18 @@ def evidence_rows(
         "fetched_at": now_ms,
         "original_text": serialize_original(dict(document)),
     }
+    validate_contract("raw_record", raw)
+    event = _issued_event(raw["id"], document, time_ms)
+    return raw, event
+
+
+def _issued_event(raw_id: str, document: Mapping[str, Any], time_ms: int) -> dict[str, Any]:
+    """원본 raw_id를 가리키는 발급 Event 행."""
     ocsf = evidence_ocsf(document, time_ms)
     applied = apply_entities(load_tables()[COMMON], dict(document))
-    event = escape_unstorable(event_row(new_id("evt"), raw["id"], ocsf, applied.entities))
-    validate_contract("raw_record", raw)
+    event = escape_unstorable(event_row(new_id("evt"), raw_id, ocsf, applied.entities))
     validate_contract("event", assemble_event(event))
-    return raw, event
+    return event
 
 
 def issue(
@@ -174,7 +199,9 @@ def issue(
     now_ms: int,
     fetch: Fetch = fetch_document,
 ) -> Issued:
-    """인용된 문서를 가져와 발급한다. 문서 하나가 실패해도 나머지는 계속한다.
+    """인용된 문서마다 evt_ ID를 준다. 문서 하나가 실패해도 나머지는 계속한다.
+
+    이미 있는 Event, 결과가 없는 수집 원본, SIEM에서 새로 가져온 문서 순으로 본다.
 
     Args:
         conn: autocommit 연결. 문서마다 트랜잭션을 연다.
@@ -191,9 +218,18 @@ def issue(
     issued: dict[str, str] = {}
     dropped = 0
     for ref, (index, doc_id) in refs.items():
-        existing = _existing(conn, siem_profile, ref)
-        if existing is not None:
-            issued[ref] = existing
+        try:
+            # 두 번째 _existing: 붙이려던 사이에 정규화가 끝난 경우다
+            stored = _existing(conn, ref) or _attach(conn, ref, now_ms) or _existing(conn, ref)
+        except psycopg.Error:
+            dropped += 1
+            continue
+        except ContractError as error:
+            _warn_rejected(error)
+            dropped += 1
+            continue
+        if stored is not None:
+            issued[ref] = stored
             continue
         try:
             document = fetch(siem_config, index, doc_id)
@@ -203,13 +239,7 @@ def issue(
         try:
             rows = evidence_rows(document, siem_profile=siem_profile, now_ms=now_ms)
         except ContractError as error:
-            details = ", ".join(f"{item.path}: {item.rule}" for item in error.violations)
-            logger.warning(
-                "evidence document rejected contract=%s violations=%d %s",
-                error.name,
-                len(error.violations),
-                details,
-            )
+            _warn_rejected(error)
             dropped += 1
             continue
         if rows is None:
@@ -222,16 +252,65 @@ def issue(
     return Issued(issued, dropped)
 
 
-def _existing(conn: psycopg.Connection, siem_profile: str, ref: str) -> str | None:
-    """이미 발급한 문서의 evt_ ID. 없으면 None. 같은 문서를 두 번 발급하지 않는다."""
+def _existing(conn: psycopg.Connection, ref: str) -> str | None:
+    """이 문서의 Event ID. 없으면 None. 프로필과 무관하고 정규화한 것이 발급분보다 먼저다."""
     with conn.cursor(row_factory=tuple_row) as cursor:
         row = cursor.execute(
             "SELECT s.result_id FROM raw_records r JOIN normalize_status s ON s.raw_id = r.id"
-            " WHERE r.siem_profile = %s AND r.siem_ref = %s AND s.result_kind = 'event'"
-            " AND s.status = 'succeeded'",
-            (siem_profile, SiemRefKey(ref)),
+            " WHERE r.siem_ref = %s AND r.kind = 'event' AND s.result_kind = 'event'"
+            " AND s.status = 'succeeded'"
+            " ORDER BY (s.source IS NOT DISTINCT FROM %s), s.result_id LIMIT 1",
+            (SiemRefKey(ref), SOURCE),
         ).fetchone()
     return row[0] if row else None
+
+
+# 정규화기의 저장은 임대와 status <> 'succeeded'를 함께 보므로, 여기서 성공으로 바꾼 행은 덮지
+# 않는다. 정규화가 먼저 끝났으면 아래 WHERE에 걸려 아무것도 바꾸지 않고 행을 돌려주지 않는다
+_TAKE_OVER = """
+INSERT INTO normalize_status (raw_id, status, attempts, last_attempt_at, result_kind, result_id,
+    source)
+VALUES (%s, 'succeeded', 1, %s, 'event', %s, %s)
+ON CONFLICT (raw_id) DO UPDATE SET
+    status = 'succeeded', attempts = normalize_status.attempts + 1,
+    last_attempt_at = EXCLUDED.last_attempt_at, result_kind = 'event',
+    result_id = EXCLUDED.result_id, source = EXCLUDED.source, outcome = NULL,
+    error_code = NULL, missing_fields = '{}', lease_owner = NULL, lease_expires_at = NULL
+WHERE normalize_status.status <> 'succeeded'
+RETURNING result_id
+"""
+
+
+def _attach(conn: psycopg.Connection, ref: str, now_ms: int) -> str | None:
+    """결과가 없는 수집 원본에 발급 Event를 붙인다. 붙일 원본이 없으면 None.
+
+    수집 원본은 이미 불변 사본이라 SIEM에서 다시 가져오지 않는다. 시각을 읽을 수 없는 원본은
+    건너뛴다(호출하는 쪽이 새로 가져온다).
+    """
+    with conn.cursor(row_factory=tuple_row) as cursor:
+        rows = cursor.execute(
+            "SELECT r.id, r.original_text FROM raw_records r"
+            " LEFT JOIN normalize_status s ON s.raw_id = r.id"
+            " WHERE r.siem_ref = %s AND r.kind = 'event'"
+            " AND s.status IS DISTINCT FROM 'succeeded' ORDER BY r.id",
+            (SiemRefKey(ref),),
+        ).fetchall()
+    for raw_id, original_text in rows:
+        document = json.loads(original_text)
+        source = document.get("_source")
+        time_ms = _time_ms(source) if isinstance(source, Mapping) else None
+        if time_ms is None:
+            continue
+        event = _issued_event(raw_id, document, time_ms)
+        with conn.transaction():
+            taken = conn.execute(
+                _TAKE_OVER, (raw_id, to_datetime(now_ms), event["id"], SOURCE)
+            ).fetchone()
+            if taken is None:
+                return None
+            _insert_event(conn, event)
+        return event["id"]
+    return None
 
 
 def _save(conn: psycopg.Connection, raw: dict[str, Any], event: dict[str, Any]) -> str:
@@ -255,19 +334,24 @@ def _save(conn: psycopg.Connection, raw: dict[str, Any], event: dict[str, Any]) 
             " result_kind, result_id, source) VALUES (%s, 'succeeded', 1, %s, 'event', %s, %s)",
             (raw["id"], to_datetime(raw["fetched_at"]), event["id"], SOURCE),
         )
-        conn.execute(
-            "INSERT INTO events (id, raw_id, time, ocsf_class, summary, entities, assets, ocsf,"
-            " details) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-            (
-                event["id"],
-                event["raw_id"],
-                to_datetime(event["time"]),
-                event["ocsf_class"],
-                event["summary"],
-                Jsonb(event["entities"]),
-                Jsonb(event["assets"]),
-                Jsonb(event["ocsf"]),
-                Jsonb(event["details"]),
-            ),
-        )
+        _insert_event(conn, event)
     return event["id"]
+
+
+def _insert_event(conn: psycopg.Connection, event: dict[str, Any]) -> None:
+    """events 행 하나를 넣는다. 열린 트랜잭션 안에서 부른다."""
+    conn.execute(
+        "INSERT INTO events (id, raw_id, time, ocsf_class, summary, entities, assets, ocsf,"
+        " details) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        (
+            event["id"],
+            event["raw_id"],
+            to_datetime(event["time"]),
+            event["ocsf_class"],
+            event["summary"],
+            Jsonb(event["entities"]),
+            Jsonb(event["assets"]),
+            Jsonb(event["ocsf"]),
+            Jsonb(event["details"]),
+        ),
+    )

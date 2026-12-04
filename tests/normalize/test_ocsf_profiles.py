@@ -58,11 +58,11 @@ def test_current_alert_and_fallback_alert_still_pass() -> None:
     _check(fallback, True)
 
 
-def test_issued_evidence_event_still_fails_for_its_three_missing_attributes() -> None:
-    """발급 Event의 OCSF 검증 실패는 프로필과 무관하고 #423에서 다룬다."""
+def test_issued_evidence_event_passes_the_ocsf_check() -> None:
+    """발급 Event는 정규화 Event와 같은 표에서 읽히므로 같은 OCSF 검사를 통과한다(#423)."""
     issued = evidence_ocsf({"_source": {"event": {"dataset": "hand"}}}, 1793678577500)
-    _check(issued, False)
-    _check({**issued, "activity_id": 0, "category_uid": 0, "type_uid": 0}, True)
+    _check(issued, True)
+    assert (issued["activity_id"], issued["category_uid"], issued["type_uid"]) == (0, 0, 0)
 
 
 def test_field_definition_and_required_children_see_native_attributes_only() -> None:

@@ -290,7 +290,16 @@ def test_a_document_of_the_wrong_shape_is_not_issued(doc: dict[str, Any]) -> Non
 
 def test_the_ocsf_document_has_no_source_specific_fields() -> None:
     ocsf = evidence_ocsf(document(suricata={"eve": {"signature_id": 2001}}), NOW)
-    assert set(ocsf) == {"class_uid", "time", "severity_id", "message", "metadata"}
+    assert set(ocsf) == {
+        "class_uid",
+        "category_uid",
+        "activity_id",
+        "type_uid",
+        "time",
+        "severity_id",
+        "message",
+        "metadata",
+    }
 
 
 # 설정
