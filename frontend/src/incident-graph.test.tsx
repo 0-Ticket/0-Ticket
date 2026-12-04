@@ -651,3 +651,38 @@ test("many lines are drawn quiet and the hovered or chosen node's own lines stan
   fireEvent.mouseLeave(node("Ticket 샘플 Ticket 2"));
   expect(svg.querySelectorAll("path.near")).toHaveLength(near.length);
 });
+
+test("a type chip reached with Tab scrolls itself into view inside the chip strip", () => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  try {
+    render(<Harness />);
+    const chips = screen.getByRole("group", { name: "종류 필터" });
+    const last = within(chips).getAllByRole("button").at(-1)!;
+    fireEvent.focus(last);
+    expect(scroll).toHaveBeenCalledWith({
+      block: "nearest",
+      inline: "nearest",
+    });
+  } finally {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  }
+});
+
+test("with few lines a choice still sets its own lines apart: they are strong and every other line and arrow is faded", () => {
+  const { container } = render(<Harness detail={rolesDetail()} />);
+  const svg = container.querySelector(".incident-graph-lines")!;
+  expect(svg).not.toHaveClass("dense");
+  expect(svg.querySelectorAll("path.near, path.faded")).toHaveLength(0);
+  fireEvent.click(node("host: web-1"));
+  const near = [...svg.querySelectorAll("path.near")];
+  expect(near.length).toBeGreaterThan(0);
+  // web-1 has no role, so no arrow touches it: every arrow fades, arrowhead included (it is part of the path)
+  const arrows = [...svg.querySelectorAll("path[data-arrow='true']")];
+  expect(arrows.length).toBeGreaterThan(0);
+  for (const a of arrows) {
+    expect(a).toHaveClass("faded");
+    expect(a).toHaveAttribute("marker-end");
+  }
+  for (const line of near) expect(line).not.toHaveClass("faded");
+});

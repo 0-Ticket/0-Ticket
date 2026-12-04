@@ -362,6 +362,13 @@ export function IncidentGraph({
               type="button"
               aria-pressed={types.has(t)}
               onClick={() => change(() => setTypes(toggle(types, t)))}
+              // the strip scrolls sideways; a chip reached with Tab is brought fully into view
+              onFocus={(e) =>
+                e.currentTarget.scrollIntoView({
+                  block: "nearest",
+                  inline: "nearest",
+                })
+              }
             >
               {t} <span>{totals.types.get(t) ?? 0}</span>
             </button>

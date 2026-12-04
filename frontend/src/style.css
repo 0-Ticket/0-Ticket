@@ -974,9 +974,9 @@ td {
   flex-direction: column;
   border-radius: 0;
 }
+/* One row: when it runs short, only the type chips scroll sideways; the rest always shows. */
 .incident-graph-toolbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: 54px;
@@ -989,6 +989,16 @@ td {
   display: flex;
   flex: none;
   gap: 8px;
+}
+.incident-graph-chips {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.incident-graph-chips button {
+  flex: none;
+  white-space: nowrap;
 }
 .incident-graph-counts span {
   padding: 5px 10px;
@@ -1108,7 +1118,7 @@ td {
   opacity: 0.15;
 }
 .incident-graph-lines .faded {
-  opacity: 0.3;
+  opacity: 0.12;
 }
 .incident-graph-lines .dim.faded {
   opacity: 0.15;
@@ -1118,16 +1128,22 @@ td {
   opacity: 0.25;
 }
 .incident-graph-lines.dense path.faded {
-  opacity: 0.12;
+  opacity: 0.08;
 }
+/* The hovered or chosen node's own lines, in any graph: darker and thicker than every other line.
+   Opacity on a path covers its arrowhead too, so a faded arrow fades with its head. */
+.incident-graph-lines path.near,
 .incident-graph-lines.dense path.near {
   opacity: 1;
-  stroke: #52514e;
-  stroke-width: 2;
+  stroke: #3a3936;
+  stroke-width: 2.5;
 }
+.incident-graph-lines path.near[data-arrow="true"],
 .incident-graph-lines.dense path.near[data-arrow="true"] {
   stroke: #171717;
+  stroke-width: 3;
 }
+.incident-graph-lines path.near.dim,
 .incident-graph-lines.dense path.near.dim {
   opacity: 0.15;
 }
