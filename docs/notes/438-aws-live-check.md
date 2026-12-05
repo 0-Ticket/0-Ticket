@@ -160,6 +160,9 @@ Kibana 룰 4개는 팀 테스트 ELK에 시험용으로 설치하고 켰다. 첫
 - IAM 사용자 이름에는 공백을 넣을 수 없어서, 주입은 태그로 한다.
 - 에이전트의 정상 조사가 알럿이 되는 Elastic 기본 룰이 있다. `AWS S3 Rapid Bucket Posture API Calls from a Single Principal`(버킷 설정 조회 연속), `AWS IAM Password Policy Recon by Rare User`(비밀번호 정책 조회)는 켜지 않는다. 켜면 에이전트 조사가 새 알럿을 만들어 L1→L2로 다시 들어온다. `AWS S3 Bucket Configuration Deletion`은 시나리오를 되돌리는 `DeleteBucketPolicy`에 걸릴 수 있어 켜지 않는다.
 - 비밀번호 정책 변경(`UpdateAccountPasswordPolicy`)을 보는 Elastic 기본 룰은 없다(삭제를 보는 `AWS IAM Account Password Policy Deleted`만 있다).
+- Elastic 기본 AWS 룰은 `event.dataset`이 아니라 `data_stream.dataset: "aws.cloudtrail"`로 거른다. Elastic Agent 통합은 이 필드를 채우지만 Filebeat AWS 모듈은 채우지 않아, 문서가 인덱스 패턴에 들어와도 룰이 알럿을 내지 않았다(시나리오 (1) 첫 시도). 시험용 Filebeat에 `add_fields`로 `data_stream.type`·`dataset`·`namespace`를 넣어 고쳤다. 필드는 `constant_keyword`라 첫 값으로 고정된다.
+- 수집은 알럿 인덱스 전체를 시각으로만 읽어 룰별로 거를 수 없다. 팀 테스트 ELK는 웹 알럿(Suricata 등)이 계속 쌓여, 시나리오 (1) 수집 16분 구간에 시나리오 알럿 1건과 웹 알럿 68건이 함께 들어와 Ticket이 됐다. 그대로 처리하게 두었고(사용자가 정함) AWS 결과는 Ticket ID로 골라 센다. 수집 프로필을 `elk-soccheck`로 따로 두어 기존 체크포인트와는 섞이지 않는다.
+- 파이프라인은 시작할 때 환경변수를 읽는다. `.env`의 ELK 주소·키를 바꾼 뒤 재시작하지 않으면 `query_siem`이 옛 값으로 불러 `failed`(`auth`)가 난다(시나리오 (1)에서 겪음).
 - 시험에 쓰려고 새로 설치한 Kibana 룰은 끝나면 켜짐/꺼짐이 아니라 설치 자체를 지워야 원래 상태다.
 - `scenarios.py s3_public`은 버킷에 객체가 있으면 거부한다(익명 읽기 정책을 붙이므로). 빈 테스트 버킷을 쓴다. 거부 목록 점검의 `s3_key`는 없는 키여도 된다.
 - CloudTrail `LookupEvents`는 관리 이벤트만 준다. 데이터 이벤트 시도는 `audit.py`의 Agent Log 쪽 `denied_attempt`로만 보인다.
@@ -168,6 +171,9 @@ Kibana 룰 4개는 팀 테스트 ELK에 시험용으로 설치하고 켰다. 첫
 - `audit.py`의 CloudTrail·Agent Log 짝짓기는 같은 서비스·작업 이름과 시각(행 실행 구간 ± 5초)으로만 한다. 같은 호출이 겹치는 run이 동시에 돌면 짝이 여럿 나올 수 있다.
 
 - **파이프라인 준비 점검이 일부 모델에서 잘못 실패한다(이 이슈에서 고치지 않음).** `src/soc/pipeline/check.py`의 LLM 점검은 "ping"에 `max_tokens=16`을 붙인다. 이번에 쓴 OpenAI 추론 모델은 `max_tokens`를 받지 않아 400이고, `max_completion_tokens=16`은 추론에 토큰을 먼저 써서 답을 끝내지 못해 400이다. 인자 없이 보내면 통과한다. L1·L2의 실제 모델 호출은 이 인자를 쓰지 않아 영향이 없다. 모델 라우팅 이슈에서 모델별 점검과 함께 정한다. 이번 시험은 로컬에서만 그 인자를 빼고(커밋하지 않음) 시험 뒤 되돌린다(계획 "바뀐 점" 2026-12-06).
+
+- **관리자 본인의 보안그룹 개방은 L1에서 멈춘다(시나리오 (1), 2026-12-06).** L1은 `get_alert`·`query_siem`(cloudtrail 2회)·`search_similar_cases`를 모두 성공적으로 부르고 `malicious` 확신도 0.78로 판정했다("알려진 관리자 계정이 평소 IP에서 SSH 포트를 전체에 열었다, 승인 여부 미확인"). 문턱(0.8)을 넘지 못해 `held`가 되어 L2와 AWS 도구까지 가지 않았다. 운영에서도 같은 모양의 알럿은 사람 판단으로 넘어간다. 시험은 L1 문턱을 0.7로 낮춰 이어 간다(계획 "바뀐 점" 2026-12-06).
+- 첫 시도의 시나리오 Ticket은 파이프라인이 옛 ELK 설정으로 돌던 중에 처리돼 `query_siem`이 `auth`로 실패하고 `held`가 됐다. 결과에서 뺐다.
 
 ### 아직 확인하지 못한 것
 
