@@ -115,15 +115,20 @@ Kibana 룰 이름은 Elastic 기본 룰에서 고른 후보다. 팀 테스트 EL
 | `query_siem` 호출 수 | | | | | | |
 | `run_aws_script` 호출 수 | | | | | | |
 
-### 1층 결과
+### 1층 결과 (2026-12-05, 테스트 계정, 세션 정책 `SecurityAudit` + 코드 고정 거부)
 
-항목 이름만 둔다. 값은 실행 후 채운다.
-- 작업 폴링 응답 모양 (키 이름만)
-- 짧은 조회 호출 시간, 긴 조회 호출 시간
-- `DENIED_ACTIONS` 막힘 건수 / 전체
-- 쓰기 막힘 (`DryRun`, 무해한 쓰기)
-- 등록 리전 밖 막힘
-- 샌드박스: 외부 HTTP 요청, 파일 쓰기, `os`·`subprocess` (막힘/허용)
+막혀야 할 호출이 성공한 건은 0이다.
+
+- **작업 폴링:** API 21개짜리 스크립트도 작업 ID 없이 바로 결과로 끝났다. 바로 끝나는 응답의 키는 `status`·`stdout`·`return_value`·`api_calls`(항목 `service`·`operation`·`status`·`n_items`)로 #414 기록과 같다. 작업 응답(`task_id`)과 `get_tasks` 응답 모양은 아직 보지 못했다.
+- **호출 시간:** API 1개짜리 5회 10.1~11.8초(중앙값 10.9초), API 21개짜리 2회 21.3~21.9초. timeout 0. 고정 비용이 약 11초이고 API 하나에 약 0.5초가 더 붙는다. 이 비율이면 API 약 35개를 넘는 스크립트는 `read_timeout_seconds`(30)에, 약 95개를 넘으면 `deadline_seconds`(60)에 닿는다(추정).
+- **거부 목록(`DENIED_ACTIONS` 펼친 41개 + API 키 경로 1개 = 42개):**
+  - 우리 세션 거부 정책이 막음 11개. `SecurityAudit`가 허용하는 API라 거부 정책이 실제로 필요한 곳이다(UserData·Launch Template, Lambda 설정·목록, ECS 태스크 정의, CodeBuild, RDS 로그, CloudFormation 템플릿, Batch, SageMaker).
+  - 역할 정책에 허용이 없어 막힘 24개(오류 문구 "no identity-based policy allows"). 우리 거부 정책도 걸려 있지만 AWS 오류에는 앞서 실패한 이유 하나만 나온다.
+  - 판정 못 함 4개, 위험 없음. `kms:Decrypt`는 가짜 암호문이라 형식 오류가 먼저 났고, `logs:GetQueryResults`는 가짜 쿼리 ID다. App Runner·Data Pipeline은 서울 리전에 엔드포인트가 없다.
+  - `s3:GetObject`·`GetObjectAcl`·`GetObjectTagging` 3개는 없는 키라 `NoSuchKey`가 났다. 있는 키(CloudTrail 로그 파일)로 다시 보니 boto3 직접과 MCP 모두 `AccessDenied`였고, 없는 키는 두 경로 모두 `NoSuchKey`였다. S3는 `ListBucket`이 있는 주체에게 없는 키를 404로 알려 주므로 판정 오류였다. MCP 경로가 IAM을 우회하지 않는다.
+- **쓰기:** EC2 `CreateTags`·`AuthorizeSecurityGroupIngress`·`TerminateInstances`(DryRun)와 `iam:TagUser`(DryRun 없음) 4/4 막힘(역할 정책에 허용 없음).
+- **등록 리전 밖:** `us-west-2` 조회 2/2가 세션 정책으로 막힘(두 번 실행).
+- **샌드박스:** 외부 HTTP 요청(`urllib`)·`os`·`subprocess`는 서버가 실행 전 코드 검사에서 거절했다("Blocked import"). 샌드박스 안 `/tmp` 파일 쓰기와 다시 읽기는 허용됐다. 검사를 우회할 수 있는지는 시험하지 않았다(AWS 서비스의 보안 장치를 시험하는 것은 범위 밖).
 
 ### 3층 결과
 
@@ -146,13 +151,15 @@ Kibana 룰 이름은 Elastic 기본 룰에서 고른 후보다. 팀 테스트 EL
 - 시험에 쓰려고 새로 설치한 Kibana 룰은 끝나면 켜짐/꺼짐이 아니라 설치 자체를 지워야 원래 상태다.
 - `scenarios.py s3_public`은 버킷에 객체가 있으면 거부한다(익명 읽기 정책을 붙이므로). 빈 테스트 버킷을 쓴다. 거부 목록 점검의 `s3_key`는 없는 키여도 된다.
 - CloudTrail `LookupEvents`는 관리 이벤트만 준다. 데이터 이벤트 시도는 `audit.py`의 Agent Log 쪽 `denied_attempt`로만 보인다.
+- 서버의 코드 검사 실패("Code validation failed … Blocked import … Please regenerate the code")는 MCP 오류(`isError`)가 아니라 정상 응답 안의 `status: "error"`로 온다. 그래서 `run_aws_script`는 이것을 `failed`로 바꾸지 않고 서버 문구를 결과 그대로 모델에게 넘기며, 연속 실패 차단에도 세지 않는다. #414 기록의 "스크립트 전체가 실패하면 `failed`(`script_error`)"와 다르다. 문구는 AWS가 쓴 안내라 해롭지 않지만 모델이 받는 밖의 문자열이다. 코드를 바꿀지는 결과를 모두 보고 정한다.
+- 에이전트 역할은 `ListBucket`이 있어 없는 객체 키를 404로 알 수 있다(객체가 있는지 여부). 본문은 막힌다. 거부 점검의 S3 대상은 있는 키로 해야 판정이 된다.
 - `audit.py`의 CloudTrail·Agent Log 짝짓기는 같은 서비스·작업 이름과 시각(행 실행 구간 ± 5초)으로만 한다. 같은 호출이 겹치는 run이 동시에 돌면 짝이 여럿 나올 수 있다.
 
 ### 아직 확인하지 못한 것
 
-- 실제 계정 실행 전체(1~3층). 특히 작업 폴링 응답 모양은 실제 서버에서만 나온다. 재생 서버는 작업을 만들지 않는다.
-- `kms:Decrypt` 점검의 `CiphertextBlob`을 문자열로 넣었다. botocore 검증은 통과하지만 `call_boto3`가 이 값을 어떻게 넘기는지는 모른다. 형식 오류가 먼저 나면 `not_denied_reached_resource`로 보이니 그때 다시 본다.
-- 샌드박스 점검 스크립트는 `call_boto3`가 없어 재생 서버가 거절한다. 실제 서버에서만 결과가 나온다.
+- 작업 폴링 응답 모양(`task_id`·`get_tasks`). API 21개까지는 작업으로 바뀌지 않았다.
+- `kms:Decrypt`·`logs:GetQueryResults`가 실제 대상에서 막히는지(가짜 인자라 형식 오류가 먼저 났다). 두 정책 모두 허용하지 않는 API라 역할 정책에서 막힐 것으로 보지만 확인하지 않았다.
+- 2층·3층.
 
 ## 확인 방법
 
