@@ -5,15 +5,18 @@
 """
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
 from soc.agent.config import load_config
 from soc.contracts import validate_contract
 from soc.contracts.event import assemble_event, event_summary
-from soc.evidence import evidence_ocsf, evidence_rows
+from soc.contracts.validate import ContractError
+from soc.evidence import evidence_ocsf, evidence_rows, issue
 from soc.ids import siem_ref_key
 
 REPO = Path(__file__).resolve().parents[1]
@@ -33,6 +36,14 @@ def rows(doc: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     return made
 
 
+def unstorable_document() -> dict[str, Any]:
+    return json.loads(
+        (REPO / "tests" / "fixtures" / "evidence" / "unstorable-strings.json").read_text(
+            encoding="utf-8"
+        )
+    )
+
+
 # 원문 행
 
 
@@ -44,6 +55,15 @@ def test_the_raw_row_keeps_the_document_whole_and_unchanged() -> None:
     assert raw["kind"] == "event"
     assert raw["siem_profile"] == PROFILE
     assert raw["fetched_at"] == NOW
+    validate_contract("raw_record", raw)
+
+
+def test_ordinary_spaces_in_the_profile_remain_valid() -> None:
+    made = evidence_rows(document(), siem_profile=" evidence profile ", now_ms=NOW)
+    assert made is not None
+    raw, _ = made
+
+    assert raw["siem_profile"] == " evidence profile "
     validate_contract("raw_record", raw)
 
 
@@ -59,6 +79,97 @@ def test_an_odd_document_id_is_escaped_in_the_stored_key() -> None:
 
     assert raw["siem_ref"] == siem_ref_key(f"{INDEX}/{doc['_id']}")
     assert raw["siem_ref"].isascii()
+
+
+def test_the_original_is_preserved_while_event_strings_are_made_storable() -> None:
+    doc = unstorable_document()
+
+    raw, event = rows(doc)
+
+    assert json.loads(raw["original_text"]) == doc
+    assert event["summary"] == r"synthetic\u0000\ud800dataset"
+    assert event["ocsf"]["message"] == r"synthetic\u0000\ud800dataset"
+    assert event["entities"] == [
+        {"type": "user", "value": r"synthetic\u0000\ud800 user", "role": "actor"}
+    ]
+    validate_contract("event", assemble_event(event))
+
+
+def test_empty_refs_skip_profile_validation_and_database_queries() -> None:
+    conn = MagicMock()
+    fetch = Mock()
+
+    result = issue(
+        conn,
+        {},
+        siem_config={},
+        siem_profile="invalid\x00synthetic-profile",
+        now_ms=NOW,
+        fetch=fetch,
+    )
+
+    assert result.evidence_ids == {} and result.dropped == 0
+    conn.cursor.assert_not_called()
+    conn.execute.assert_not_called()
+    fetch.assert_not_called()
+
+
+def test_an_unstorable_profile_fails_before_queries_without_echoing_its_value() -> None:
+    conn = Mock()
+    conn.execute.return_value.fetchone.return_value = None
+    profile = "synthetic\x00private-profile"
+
+    with pytest.raises(ContractError) as error:
+        issue(
+            conn,
+            {siem_ref_key(f"{INDEX}/aaa1"): (INDEX, "aaa1")},
+            siem_config={},
+            siem_profile=profile,
+            now_ms=NOW,
+            fetch=lambda *_: document(),
+        )
+
+    assert profile not in str(error.value)
+    conn.cursor.assert_not_called()
+    conn.execute.assert_not_called()
+
+
+def test_a_contract_error_drops_one_document_and_logs_only_safe_details(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    conn = MagicMock()
+    cursor = conn.cursor.return_value.__enter__.return_value
+    cursor.execute.return_value.fetchone.return_value = None
+    bad = document(message="SYNTHETIC-PRIVATE-DOCUMENT")
+    bad["_id"] = "SYNTHETIC-PRIVATE-ID"
+    bad["_source"]["@timestamp"] = -1
+    good = document(event={"dataset": "synthetic-good"})
+    documents = {bad["_id"]: bad, "aaa1": good}
+
+    def fetch(_config: Any, _index: str, doc_id: str) -> dict[str, Any]:
+        return documents[doc_id]
+
+    requested = {
+        siem_ref_key(f"{INDEX}/{bad['_id']}"): (INDEX, bad["_id"]),
+        siem_ref_key(f"{INDEX}/aaa1"): (INDEX, "aaa1"),
+    }
+    with caplog.at_level(logging.WARNING, logger="soc.evidence.issue"):
+        result = issue(
+            conn,
+            requested,
+            siem_config={},
+            siem_profile=PROFILE,
+            now_ms=NOW,
+            fetch=fetch,
+        )
+
+    assert result.dropped == 1
+    assert list(result.evidence_ids) == [siem_ref_key(f"{INDEX}/aaa1")]
+    assert "event" in caplog.text
+    assert "violations=1" in caplog.text
+    assert "time: minimum" in caplog.text
+    assert "SYNTHETIC-PRIVATE-ID" not in caplog.text
+    assert "SYNTHETIC-PRIVATE-DOCUMENT" not in caplog.text
 
 
 # Event 행

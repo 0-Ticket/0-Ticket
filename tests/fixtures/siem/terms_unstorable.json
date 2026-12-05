@@ -1,0 +1,13 @@
+{
+  "took": 1,
+  "timed_out": false,
+  "hits": {"total": {"value": 1, "relation": "eq"}},
+  "aggregations": {
+    "top": {
+      "sum_other_doc_count": 0,
+      "buckets": [
+        {"key": "\u0000", "doc_count": 1}
+      ]
+    }
+  }
+}

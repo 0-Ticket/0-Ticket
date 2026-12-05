@@ -1,0 +1,17 @@
+{
+  "_index": "synthetic-events",
+  "_id": "sample-1",
+  "_source": {
+    "@timestamp": "2026-11-04T00:00:01Z",
+    "event": {
+      "dataset": "synthetic\u0000\ud800dataset"
+    },
+    "message": "synthetic\u0000\udfff message",
+    "user": {
+      "name": "synthetic\u0000\ud800 user"
+    },
+    "url": {
+      "path": "/synthetic\u0000\udfff"
+    }
+  }
+}

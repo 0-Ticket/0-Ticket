@@ -51,6 +51,7 @@ from soc.contracts import ContractError, validate_contract
 from soc.ids import new_id
 from soc.tools import ToolConfigError, ToolRegistry, ToolSession, default_registry
 from soc.tools import services as tool_services
+from soc.unstorable import escape_unstorable, escape_unstorable_text, escape_unstorable_values
 
 logger = logging.getLogger(__name__)
 
@@ -236,7 +237,7 @@ def _writer(
     redact = redact or build_redactor(config)
 
     def prepare(row: dict[str, Any]) -> dict[str, Any]:
-        out = _redacted(row, redact)
+        out = escape_unstorable(_redacted(row, redact))
         validate_contract("agent_log", out)
         return out
 
@@ -318,8 +319,9 @@ def first_call_size(task: AgentTask, config: dict[str, Any] | None = None) -> tu
 
 
 def wrap_data(data: Any) -> str:
-    """입력 데이터를 구분자로 감싼다. 데이터 속 '<'는 \\u003c로 바꿔 구분자를 닫지 못하게 한다."""
+    """입력 데이터를 구분자로 감싸고 D-049 치환·괄호 이스케이프로 본문을 안전하게 한다."""
     payload = json.dumps(data, ensure_ascii=False, sort_keys=True)
+    payload = escape_unstorable_text(payload)
     payload = payload.replace("<", "\\u003c").replace(">", "\\u003e")
     return f"<data>\n{payload}\n</data>"
 
@@ -355,7 +357,7 @@ def _execute(
     )
 
     def screen_input(data: CallModelData[Any]) -> ModelInputData:
-        """모델에게 보내기 직전 입력을 가리고 예산을 검사한다(D-048).
+        """모델에게 보내기 직전 입력을 가리고 D-049 치환 뒤 예산을 검사한다(D-048).
 
         항목마다 따로 가려서 같은 입력 이력은 같은 결과가 된다(D-036 input_from 접두 비교).
         SDK가 이 결과를 on_llm_start에 넘기므로 Agent Log의 model 줄은 보낸 입력과 같다.
@@ -464,12 +466,16 @@ _STRUCTURAL_KEYS = ("type", "role", "call_id", "id", "name", "status")
 
 
 def _screen_item(item: Any, redact: Callable[[Any], Any]) -> Any:
-    """입력 항목 하나를 가린다. 최상위 구조 필드는 그대로 두고 나머지(본문)를 가린다."""
+    """구조 필드에는 비밀 가림을 건너뛰고, 나머지는 가린 뒤 값 문자열을 D-049 치환한다."""
     item = _as_json(item)
     if not isinstance(item, dict):
-        return redact(item)
-    body = redact({k: v for k, v in item.items() if k not in _STRUCTURAL_KEYS})
-    return {k: item[k] if k in _STRUCTURAL_KEYS else body[k] for k in item}
+        return escape_unstorable_values(redact(item))
+    body = escape_unstorable_values(
+        redact({k: v for k, v in item.items() if k not in _STRUCTURAL_KEYS})
+    )
+    return {
+        k: escape_unstorable_values(item[k]) if k in _STRUCTURAL_KEYS else body[k] for k in item
+    }
 
 
 def _redacted(row: dict[str, Any], redact: Any) -> dict[str, Any]:

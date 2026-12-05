@@ -43,6 +43,7 @@ from soc.tools.registry import (
     dumped_len,
     shorten_record,
 )
+from soc.unstorable import escape_unstorable_text, escape_unstorable_values
 
 # evidence는 소스를 가리지 않는 대상이다(#382). ECS 공통 필드만 쓰고 event.module로 좁힌다.
 TARGET_NAMES = ("alerts", "web_access", "cloudtrail", "evidence")
@@ -543,6 +544,7 @@ def _cap(value: Any, path: str, cut: list[str]) -> Any:
     여기서 막는다. 경로만 적고 값은 적지 않는다.
     """
     if isinstance(value, str):
+        value = escape_unstorable_text(value)
         # 글자 수가 한도를 넘으면 따옴표 2자를 더해 항상 넘으므로 긴 값은 직렬화하지 않는다
         if len(value) <= FIELD_MAX_CHARS and dumped_len(value) <= FIELD_MAX_CHARS:
             return value
@@ -676,6 +678,7 @@ def _bucket(bucket: Any) -> dict[str, Any]:
     value, count = bucket.get("key"), bucket.get("doc_count")
     if isinstance(count, bool) or not isinstance(count, int):
         raise _shape_error()
+    value = escape_unstorable_values(value)
     entry: dict[str, Any] = {"value": value, "count": count}
     if isinstance(value, str) and len(value) > VALUE_MAX_CHARS:
         entry["value"] = value[:VALUE_MAX_CHARS] + CUT_MARK

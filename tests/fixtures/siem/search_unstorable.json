@@ -1,0 +1,23 @@
+{
+  "took": 1,
+  "timed_out": false,
+  "hits": {
+    "total": {"value": 1, "relation": "eq"},
+    "hits": [
+      {
+        "_index": ".ds-logs-nginx.access-default-2026.11.04-000001",
+        "_id": "unstorable-doc-0001",
+        "_source": {
+          "@timestamp": "2026-11-04T00:00:00Z",
+          "url": {
+            "query": "\u0000xxxx",
+            "path": "/search?api_key=fake-siem-secret-5555"
+          },
+          "user_agent": {
+            "original": "\ud800xxxxxxxxx Authorization: Basic fake-siem-secret-5555"
+          }
+        }
+      }
+    ]
+  }
+}

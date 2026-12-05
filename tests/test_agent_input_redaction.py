@@ -5,6 +5,7 @@
 
 import copy
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -12,9 +13,10 @@ from fake_model import FakeModel
 from test_agent_core import ALERT_ID, CONFIG, make_task, no_sleep
 
 from soc.agent.agent_log import MemoryLogSink, jsonable
+from soc.agent.llm import input_chars
 from soc.agent.redact import build_redactor
-from soc.agent.runner import run_task
-from soc.tools import ToolRegistry, ToolSpec
+from soc.agent.runner import first_call_size, run_task
+from soc.tools import Arg, ToolRegistry, ToolSpec
 
 ENV_SECRET = "FAKE-ENV-SECRET-3333"
 DATA_TOKEN = "fake-token-data-0001"
@@ -495,3 +497,206 @@ def test_structural_key_exemption_does_not_cover_non_structural_top_level_keys()
     out = _screen_item(item, redact)
     assert out["role"] == "user"
     assert "fake-pass-0031" not in out["content"] and "fake-0032" not in out["extra"]
+
+
+def unstorable_sample() -> dict[str, Any]:
+    return json.loads(
+        (Path(__file__).parent / "fixtures" / "agent" / "unstorable.json").read_text(
+            encoding="utf-8"
+        )
+    )
+
+
+def test_l2_excerpt_filter_and_first_call_size_use_the_final_safe_input() -> None:
+    sample = unstorable_sample()
+    task = make_task(stage="l2", task="l2_report", data={"evidence": [sample["evidence"]]})
+    config = copy.deepcopy(LEAK_CONFIG)
+    config["tools"]["allowed"]["l2"] = []
+    model = FakeModel({"steps": [{"final": FINAL}]})
+    sink = MemoryLogSink()
+
+    result = run_task(
+        task,
+        model=model,
+        model_name="fake-model",
+        log_sink=sink,
+        config=config,
+        registry=ToolRegistry([]),
+        sleep=no_sleep,
+    )
+
+    assert result.ok is True, result.detail
+    content = model.calls[0]["input"][0]["content"]
+    assert "\\u0000" in content and "\\ud800" in content
+    assert sample["api_key"] not in content
+    assert "[REDACTED]" in content
+    assert "\x00" not in content
+    assert not any(0xD800 <= ord(char) <= 0xDFFF for char in content)
+    size = first_call_size(task, config)[0]
+    assert size == input_chars(model.calls[0]["system"], jsonable(model.calls[0]["input"]))
+    assert rebuild(sink.rows) == sent_inputs(model)
+
+    # The same post-redaction, post-escape size gates the actual call.
+    config["agent"]["l2"]["max_input_chars"] = size - 1
+    blocked_model = FakeModel({"steps": [{"final": FINAL}]})
+    blocked_sink = MemoryLogSink()
+    blocked = run_task(
+        task,
+        model=blocked_model,
+        model_name="fake-model",
+        log_sink=blocked_sink,
+        config=config,
+        registry=ToolRegistry([]),
+        sleep=no_sleep,
+    )
+    assert first_call_size(task, config) == (size, size - 1)
+    assert blocked.failure == "budget_exceeded"
+    assert blocked_model.calls == []
+    unsent = next(row for row in blocked_sink.rows if row["details"].get("sent") is False)
+    assert unsent["input"] == {"chars": size, "max_input_chars": size - 1}
+
+
+def test_tool_arguments_results_and_model_output_are_saved_safely() -> None:
+    sample = unstorable_sample()
+    text = sample["text"]
+    argument_text = text.replace(chr(0xD800), "")
+    record_secret = f"{ENV_SECRET}{text}"
+    registry = ToolRegistry(
+        [
+            _spec(
+                "leak_records",
+                "records",
+                lambda args, ctx: [
+                    {"id": ALERT_ID, "message": record_secret, "api_key": record_secret}
+                ],
+                args=(Arg("text", "string", required=True, max_length=100),),
+                id_fields=("id",),
+            )
+        ]
+    )
+    config = copy.deepcopy(LEAK_CONFIG)
+    config["tools"]["allowed"]["l1"] = ["leak_records"]
+    steps = {
+        "steps": [
+            {
+                "tool_call": {
+                    "name": "leak_records",
+                    "arguments": json.dumps({"text": argument_text}, ensure_ascii=True),
+                }
+            },
+            {"final": {**FINAL, "reason": text}},
+            {"final": FINAL},
+        ]
+    }
+
+    result, model, sink = run(steps, config=config, registry=registry)
+
+    assert result.ok is True, result.detail
+    assert (
+        len(model.calls) == 3
+    )  # malformed first answer is retried with its prior output in history
+    tool_row = next(row for row in sink.rows if row["kind"] == "tool")
+    assert tool_row["input"]["text"] == "excerpt\\u0000 end"
+    assert tool_row["output"]["records"][0]["message"] == ("[REDACTED]excerpt\\u0000\\ud800 end")
+    assert tool_row["output"]["records"][0]["api_key"] == "[REDACTED]"
+    output = next(
+        item["output"]
+        for item in jsonable(model.calls[1]["input"])
+        if isinstance(item, dict) and item.get("type") == "function_call_output"
+    )
+    payload = json.loads(output.split("\n", 1)[1].rsplit("\n", 1)[0])
+    assert payload["records"] == tool_row["output"]["records"]
+    model_rows = [row for row in sink.rows if row["kind"] == "model"]
+    logged_answer = all_strings(model_rows[-2]["output"])
+    assert "\\u0000" in logged_answer and "\\ud800" in logged_answer
+    replayed = all_strings(jsonable(model.calls[2]["input"]))
+    assert "\\u0000" in replayed and "\\ud800" in replayed
+    all_logged = all_strings(sink.rows)
+    assert "\x00" not in all_logged
+    assert not any(0xD800 <= ord(char) <= 0xDFFF for char in all_logged)
+    assert ENV_SECRET not in all_logged
+
+
+def test_agent_log_escape_collision_fails_without_overwriting_a_key() -> None:
+    registry = ToolRegistry(
+        [
+            _spec(
+                "leak_records",
+                "records",
+                lambda args, ctx: [{"id": ALERT_ID, "nul\x00": "first", "nul\\u0000": "second"}],
+                id_fields=("id",),
+            )
+        ]
+    )
+    config = copy.deepcopy(LEAK_CONFIG)
+    config["tools"]["allowed"]["l1"] = ["leak_records"]
+
+    result, _, sink = run(scenario("leak_records"), config=config, registry=registry)
+
+    assert result.failure == "log_error"
+    assert "EscapeCollisionError" in (result.detail or "")
+    assert not any(row["kind"] == "tool" for row in sink.rows)
+
+
+def test_collision_free_record_keys_match_the_model_decoded_payload() -> None:
+    original_key = "nul\x00"
+    registry = ToolRegistry(
+        [
+            _spec(
+                "leak_records",
+                "records",
+                lambda args, ctx: [{"id": ALERT_ID, original_key: "kept"}],
+                id_fields=("id",),
+            )
+        ]
+    )
+    config = copy.deepcopy(LEAK_CONFIG)
+    config["tools"]["allowed"]["l1"] = ["leak_records"]
+
+    result, model, sink = run(scenario("leak_records"), config=config, registry=registry)
+
+    assert result.ok is True, result.detail
+    tool_row = next(row for row in sink.rows if row["kind"] == "tool")
+    output = next(
+        item["output"]
+        for item in jsonable(model.calls[1]["input"])
+        if isinstance(item, dict) and item.get("type") == "function_call_output"
+    )
+    payload = json.loads(output.split("\n", 1)[1].rsplit("\n", 1)[0])
+    shown_keys = set(payload["records"][0])
+    logged_keys = set(tool_row["output"]["records"][0])
+    assert shown_keys == logged_keys
+    assert "nul\\u0000" in shown_keys
+    assert original_key not in shown_keys
+
+
+def test_record_secret_after_an_escaped_nul_is_masked_in_both_sinks() -> None:
+    raw = "\x00password=fake-key-boundary-6677"
+    registry = ToolRegistry(
+        [
+            _spec(
+                "leak_records",
+                "records",
+                lambda args, ctx: [{"id": ALERT_ID, "note": raw}],
+                id_fields=("id",),
+            )
+        ]
+    )
+    config = copy.deepcopy(LEAK_CONFIG)
+    config["tools"]["allowed"]["l1"] = ["leak_records"]
+
+    result, model, sink = run(scenario("leak_records"), config=config, registry=registry)
+
+    assert result.ok is True, result.detail
+    tool_row = next(row for row in sink.rows if row["kind"] == "tool")
+    output = next(
+        item["output"]
+        for item in jsonable(model.calls[1]["input"])
+        if isinstance(item, dict) and item.get("type") == "function_call_output"
+    )
+    payload = json.loads(output.split("\n", 1)[1].rsplit("\n", 1)[0])
+    expected = "\\u0000password=[REDACTED]"
+    assert payload["records"][0]["note"] == expected
+    assert tool_row["output"]["records"][0]["note"] == expected
+    assert "fake-key-boundary-6677" not in json.dumps(sent_inputs(model), ensure_ascii=False)
+    assert "fake-key-boundary-6677" not in json.dumps(sink.rows, ensure_ascii=False)

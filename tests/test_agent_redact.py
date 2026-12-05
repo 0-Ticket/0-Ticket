@@ -68,6 +68,45 @@ def test_secret_shaped_values_are_redacted() -> None:
         assert redact(text) == expected
 
 
+@pytest.mark.parametrize(
+    ("raw", "secret"),
+    [
+        ("\x00password=fake-boundary-password-1111", "fake-boundary-password-1111"),
+        (chr(0xD800) + "token=fake-boundary-token-2222", "fake-boundary-token-2222"),
+        ("\x00Bearer fake-boundary-bearer-3333", "fake-boundary-bearer-3333"),
+        (
+            chr(0xDFFF) + "Authorization: Basic fake-boundary-basic-4444",
+            "fake-boundary-basic-4444",
+        ),
+        ("\x00pwd=fake-boundary-pwd-5555", "fake-boundary-pwd-5555"),
+        (
+            chr(0xD801) + "https://alice:fake-boundary-url-6666@example.com/path",
+            "fake-boundary-url-6666",
+        ),
+    ],
+)
+def test_secret_boundaries_survive_d049_escape(raw: str, secret: str) -> None:
+    from soc.unstorable import escape_unstorable_text
+
+    escaped = escape_unstorable_text(raw)
+    masked = redact(escaped)
+
+    assert secret not in masked
+    assert REDACTED in masked
+
+
+def test_environment_secret_surrogate_escape_form_is_redacted() -> None:
+    from soc.unstorable import escape_unstorable_text
+
+    secret = "fake-env-secret-" + chr(0xD800)
+    escaped_secret = escape_unstorable_text(secret)
+    redact_secret = build_redactor(
+        {"llm": {"api_key_env": "FAKE_LLM_KEY"}}, {"FAKE_LLM_KEY": secret}
+    )
+
+    assert redact_secret(escaped_secret) == REDACTED
+
+
 def test_secret_keys_in_objects_are_redacted() -> None:
     out = redact({"password": "fake-iiii", "api_key": "fake-jjjj", "user": "lee.dev"})
     assert out == {"password": REDACTED, "api_key": REDACTED, "user": "lee.dev"}

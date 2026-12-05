@@ -16,22 +16,26 @@
 문자열). 심 장애로 판정 전체가 멈추지 않게 하려는 것이고 `asset_lookup_failed`와 같은 방식이다.
 """
 
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 import psycopg
+from psycopg.rows import tuple_row
 from psycopg.types.json import Jsonb
 
 from soc.contracts import to_datetime, to_epoch_ms, validate_contract
 from soc.contracts.event import assemble_event
+from soc.contracts.validate import ContractError, Violation
 from soc.ids import SiemRefKey, new_id, siem_ref_key
 from soc.ingest.quarantine import serialize_original
 from soc.normalize.mapping import event_row
 from soc.normalize.tables import COMMON, apply_entities, load_tables
 from soc.tools.registry import ToolError
 from soc.tools.siem import fetch_document
+from soc.unstorable import escape_unstorable, escape_unstorable_text
 
 # 발급한 원본의 normalize_status.source. 이벤트 행은 소문자·숫자·밑줄이어야 한다(0305)
 SOURCE = "issued"
@@ -41,6 +45,17 @@ FALLBACK_MESSAGE = "event"
 SEVERITY_UNKNOWN = 0
 
 Fetch = Callable[..., dict[str, Any]]
+logger = logging.getLogger(__name__)
+
+
+def _validate_profile(siem_profile: str) -> None:
+    """Validate profile storage before it is used in a database query."""
+    if not isinstance(siem_profile, str):
+        raise ContractError("raw_record", [Violation("siem_profile", "type")])
+    if not siem_profile:
+        raise ContractError("raw_record", [Violation("siem_profile", "minLength")])
+    if escape_unstorable_text(siem_profile) != siem_profile:
+        raise ContractError("raw_record", [Violation("(root)", "json")])
 
 
 @dataclass(frozen=True)
@@ -144,7 +159,7 @@ def evidence_rows(
     }
     ocsf = evidence_ocsf(document, time_ms)
     applied = apply_entities(load_tables()[COMMON], dict(document))
-    event = event_row(new_id("evt"), raw["id"], ocsf, applied.entities)
+    event = escape_unstorable(event_row(new_id("evt"), raw["id"], ocsf, applied.entities))
     validate_contract("raw_record", raw)
     validate_contract("event", assemble_event(event))
     return raw, event
@@ -169,6 +184,10 @@ def issue(
         now_ms: 가져온 시각.
         fetch: 원문 가져오기. 테스트가 바꿔 끼운다.
     """
+    if not refs:
+        return Issued({}, 0)
+    _validate_profile(siem_profile)
+
     issued: dict[str, str] = {}
     dropped = 0
     for ref, (index, doc_id) in refs.items():
@@ -181,7 +200,18 @@ def issue(
         except ToolError:
             dropped += 1
             continue
-        rows = evidence_rows(document, siem_profile=siem_profile, now_ms=now_ms)
+        try:
+            rows = evidence_rows(document, siem_profile=siem_profile, now_ms=now_ms)
+        except ContractError as error:
+            details = ", ".join(f"{item.path}: {item.rule}" for item in error.violations)
+            logger.warning(
+                "evidence document rejected contract=%s violations=%d %s",
+                error.name,
+                len(error.violations),
+                details,
+            )
+            dropped += 1
+            continue
         if rows is None:
             dropped += 1
             continue
@@ -194,12 +224,13 @@ def issue(
 
 def _existing(conn: psycopg.Connection, siem_profile: str, ref: str) -> str | None:
     """이미 발급한 문서의 evt_ ID. 없으면 None. 같은 문서를 두 번 발급하지 않는다."""
-    row = conn.execute(
-        "SELECT s.result_id FROM raw_records r JOIN normalize_status s ON s.raw_id = r.id"
-        " WHERE r.siem_profile = %s AND r.siem_ref = %s AND s.result_kind = 'event'"
-        " AND s.status = 'succeeded'",
-        (siem_profile, SiemRefKey(ref)),
-    ).fetchone()
+    with conn.cursor(row_factory=tuple_row) as cursor:
+        row = cursor.execute(
+            "SELECT s.result_id FROM raw_records r JOIN normalize_status s ON s.raw_id = r.id"
+            " WHERE r.siem_profile = %s AND r.siem_ref = %s AND s.result_kind = 'event'"
+            " AND s.status = 'succeeded'",
+            (siem_profile, SiemRefKey(ref)),
+        ).fetchone()
     return row[0] if row else None
 
 

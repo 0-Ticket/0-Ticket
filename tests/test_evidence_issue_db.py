@@ -7,6 +7,7 @@
 
 import json
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import psycopg
@@ -15,8 +16,10 @@ from conftest import HiddenUrl
 
 from soc.api import ui_read as read
 from soc.api.ui_models import RawDetail
+from soc.contracts import validate_contract
+from soc.contracts.event import assemble_event
 from soc.db.migrate import migrate
-from soc.evidence import issue
+from soc.evidence import evidence_excerpts, issue
 from soc.ids import siem_ref_key
 from soc.tools.registry import ToolError
 
@@ -100,6 +103,97 @@ def test_one_document_becomes_three_rows(conn: psycopg.Connection) -> None:
     assert event[0] == 0
     assert event[1] == "suricata.eve"
     assert {"type": "ip", "value": "198.51.100.7", "role": "src"} in event[2]
+
+
+def test_unstorable_document_is_saved_verbatim_and_its_event_is_storable(
+    conn: psycopg.Connection,
+) -> None:
+    doc = json.loads(
+        (
+            Path(__file__).resolve().parents[1]
+            / "tests"
+            / "fixtures"
+            / "evidence"
+            / "unstorable-strings.json"
+        ).read_text(encoding="utf-8")
+    )
+    ref = siem_ref_key(f"{doc['_index']}/{doc['_id']}")
+    result = issue(
+        conn,
+        {ref: (doc["_index"], doc["_id"])},
+        siem_config=SIEM,
+        siem_profile=PROFILE,
+        now_ms=NOW,
+        fetch=lambda *_: doc,
+    )
+
+    [event_id] = result.evidence_ids.values()
+    assert result.dropped == 0
+    [(original_text,)] = conn.execute("SELECT original_text FROM raw_records").fetchall()
+    assert json.loads(original_text) == doc
+
+    row = conn.execute(
+        "SELECT id, raw_id, summary, entities, assets, ocsf, details FROM events"
+    ).fetchone()
+    columns = ("id", "raw_id", "summary", "entities", "assets", "ocsf", "details")
+    event = dict(zip(columns, row, strict=True))
+    assert event["id"] == event_id
+    assert event["summary"] == r"synthetic\u0000\ud800dataset"
+    assert event["ocsf"]["message"] == r"synthetic\u0000\ud800dataset"
+    assert event["entities"] == [
+        {"type": "user", "value": r"synthetic\u0000\ud800 user", "role": "actor"}
+    ]
+    validate_contract("event", assemble_event(event))
+
+
+def test_a_contract_invalid_document_is_dropped_and_the_next_is_written(
+    conn: psycopg.Connection,
+) -> None:
+    bad = document("bad", message="SYNTHETIC-PRIVATE-DOCUMENT")
+    bad["_source"]["@timestamp"] = -1
+    good = document("good", event={"dataset": "synthetic-good"})
+
+    result = run(conn, (bad, good), "bad", "good")
+
+    assert result.dropped == 1
+    assert list(result.evidence_ids) == [siem_ref_key(f"{INDEX}/good")]
+    assert counts(conn) == (1, 1, 1)
+    assert conn.execute("SELECT siem_ref FROM raw_records").fetchone()[0] == siem_ref_key(
+        f"{INDEX}/good"
+    )
+
+
+def test_issue_reuses_evidence_with_a_dict_row_connection(temp_database: HiddenUrl) -> None:
+    migrate(temp_database)
+    doc = document()
+
+    with psycopg.connect(
+        temp_database, autocommit=True, row_factory=psycopg.rows.dict_row
+    ) as dict_conn:
+        first = run(dict_conn, (doc,), "aaa1")
+        second = run(dict_conn, (doc,), "aaa1")
+
+    assert second.evidence_ids == first.evidence_ids
+    assert second.dropped == 0
+
+
+def test_evidence_excerpts_work_with_a_dict_row_connection(temp_database: HiddenUrl) -> None:
+    migrate(temp_database)
+    first_doc, second_doc = document("aaa1"), document("bbb2")
+
+    with psycopg.connect(
+        temp_database, autocommit=True, row_factory=psycopg.rows.dict_row
+    ) as dict_conn:
+        issued = run(dict_conn, (first_doc, second_doc), "aaa1", "bbb2")
+        event_ids = list(issued.evidence_ids.values())
+        excerpts = evidence_excerpts(dict_conn, list(reversed(event_ids)))
+
+    assert [item["evidence_id"] for item in excerpts] == list(reversed(event_ids))
+    assert [item["siem_ref"] for item in excerpts] == [
+        siem_ref_key(f"{INDEX}/bbb2"),
+        siem_ref_key(f"{INDEX}/aaa1"),
+    ]
+    assert all(item["fields"]["event.dataset"] == "suricata.eve" for item in excerpts)
 
 
 def test_the_normalizer_does_not_make_a_second_event_from_the_issued_original(

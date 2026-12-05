@@ -1,0 +1,17 @@
+{
+  "took": 1,
+  "timed_out": false,
+  "hits": {
+    "total": {"value": 1, "relation": "eq"},
+    "hits": [
+      {
+        "_index": ".ds-logs-nginx.access-default-2026.11.04-000001",
+        "_id": "redaction-boundary-doc-0001",
+        "_source": {
+          "@timestamp": "2026-11-04T00:00:00Z",
+          "url": {"query": "\u0000password=fake-siem-boundary-5555"}
+        }
+      }
+    ]
+  }
+}
