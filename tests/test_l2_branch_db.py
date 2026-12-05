@@ -366,9 +366,13 @@ def worker(
         def exists(self) -> bool:
             return True
 
-        def count(self) -> int:
+        def count(self, filters=None) -> int:
+            # 연결 Ticket만 색인하므로 linked 필터의 점수는 DB의 linked 수와 같다.
+            query = "SELECT count(*) FROM tickets"
+            if filters:
+                query += " WHERE status = 'linked'"
             with psycopg.connect(database_url) as conn:
-                return conn.execute("SELECT count(*) FROM tickets").fetchone()[0]
+                return conn.execute(query).fetchone()[0]
 
         def search(self, _vector, top_k, _filters, *, offset=0, score_threshold=None):
             with psycopg.connect(database_url) as conn:
@@ -1995,3 +1999,397 @@ def test_worker_gives_the_reason_to_investigation_as_data_not_as_instructions(
     inner = wrapped.removeprefix("<data>\n").removesuffix("\n</data>")
     assert json.loads(inner)["rejection"]["reason"] == INJECTION
     assert "rejection" not in report.data  # 보고 작업은 바꾸지 않는다
+
+
+SIMILAR_TEMPLATE = Path(__file__).parent / "fixtures" / "l2" / "similar_linked.json"
+
+
+def add_similar_linked(conn: psycopg.Connection, count: int) -> list[tuple[str, str]]:
+    """손샘플의 Alert·연결 Ticket·열린 Incident를 ID만 바꿔 count건 넣는다.
+
+    (Ticket, Incident) 쌍을 돌려준다.
+    """
+    template = json.loads(SIMILAR_TEMPLATE.read_text(encoding="utf-8"))
+    pairs = []
+    for _ in range(count):
+        ticket_id = new_id("tkt")
+        incident_id = new_id("inc")
+        alert_id = new_id("alt")
+        insert(conn, "alerts", {**template["alert"], "id": alert_id})
+        insert(
+            conn,
+            "tickets",
+            {**template["ticket"], "id": ticket_id, "alert_ids": [alert_id]},
+        )
+        insert(
+            conn,
+            "incidents",
+            {**template["incident"], "id": incident_id, "ticket_ids": [ticket_id]},
+        )
+        pairs.append((ticket_id, incident_id))
+    return pairs
+
+
+def ticket_branch(database_url: str, ticket_id: str) -> tuple[str, dict[str, Any]]:
+    with psycopg.connect(database_url) as conn:
+        status, details = conn.execute(
+            "SELECT status, details FROM tickets WHERE id = %s", (ticket_id,)
+        ).fetchone()
+    return status, details.get("l2_branch", {})
+
+
+def choose_first_candidate(calls: list[Any]) -> Any:
+    def run(task: Any) -> AgentResult:
+        calls.append(task)
+        first = task.data["candidates"][0]
+        return ok(
+            {
+                "decision": "existing",
+                "incident_id": first["incident_id"],
+                "confidence": 0.9,
+                "reason": "샘플",
+                "similar_ticket_ids": [first["representative_ticket_id"]],
+            }
+        )
+
+    return run
+
+
+def setup_twelve_candidates(database_url: str) -> list[tuple[str, str]]:
+    with psycopg.connect(database_url) as conn:
+        conn.execute("DELETE FROM incidents")
+        return add_similar_linked(conn, 12)
+
+
+def test_hundred_and_one_similar_linked_tickets_do_not_break_candidates(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    database_url, sample = l2_database
+    current_id = sample["tickets"][1]["id"]
+    with psycopg.connect(database_url) as conn:
+        conn.execute("DELETE FROM incidents")
+        add_similar_linked(conn, 101)
+
+    def new_incident(_task: Any) -> AgentResult:
+        return ok(
+            {
+                "decision": "new",
+                "incident_id": None,
+                "confidence": 0.9,
+                "reason": "샘플",
+                "similar_ticket_ids": [],
+            }
+        )
+
+    worker_under_test = worker(database_url, run=new_incident)
+    with psycopg.connect(database_url) as conn:
+        text = embedding_text(build_branch(conn, current_id))
+        found = find_candidates(
+            conn,
+            worker_under_test.service,
+            text,
+            current_id,
+            min_score=0.7725,
+            max_incident_tickets=10,
+        )
+    assert len(found) == 101
+
+    for _ in range(30):
+        worker_under_test.handle(current_id)
+        status, branch = ticket_branch(database_url, current_id)
+        if status == "linked":
+            break
+    assert status == "linked"
+    assert branch["coverage"] == "complete"
+    assert branch["failures"] == 0
+    assert len(branch["candidates"]) == 101
+
+
+def test_index_pending_at_finish_waits_for_next_cycle_then_links(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    database_url, sample = l2_database
+    target_id = prepare_graph_candidate(database_url, sample)
+    peer_id = sample["tickets"][0]["id"]
+    current_id = sample["tickets"][1]["id"]
+    calls: list[int] = []
+
+    def choose(_task: Any) -> AgentResult:
+        calls.append(1)
+        if len(calls) == 1:
+            # 모델 실행 중 연결 Ticket의 색인 버전이 올라가 마무리 시점에 대기가 생긴다.
+            with psycopg.connect(database_url) as conn:
+                enqueue(conn, peer_id)
+        return ok(
+            {
+                "decision": "existing",
+                "incident_id": target_id,
+                "confidence": 0.9,
+                "reason": "샘플",
+                "similar_ticket_ids": [peer_id],
+            }
+        )
+
+    worker_under_test = worker(database_url, run=choose)
+    worker_under_test.handle(current_id)
+    status, branch = ticket_branch(database_url, current_id)
+    assert status == "escalated"
+    assert (branch["coverage"], branch["reason"], branch["progress"]) == (
+        "incomplete",
+        "index_pending",
+        {},
+    )
+    assert branch["failures"] == 0
+
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "UPDATE l2_ticket_index_jobs SET indexed_revision = revision WHERE ticket_id = %s",
+            (peer_id,),
+        )
+    worker_under_test.handle(current_id)
+    status, branch = ticket_branch(database_url, current_id)
+    assert status == "linked"
+    assert (branch["coverage"], branch["reason"], branch["failures"]) == (
+        "complete",
+        "paths_found",
+        0,
+    )
+    assert len(calls) == 2
+
+
+def test_index_pending_at_start_keeps_progress_and_failures(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    database_url, sample = l2_database
+    target_id = prepare_graph_candidate(database_url, sample)
+    peer_id = sample["tickets"][0]["id"]
+    current_id = sample["tickets"][1]["id"]
+    # worker()는 생성 때 색인 대기를 모두 끝내므로 대기는 생성 뒤에 만든다.
+    worker_under_test = worker(database_url, run=lambda _: pytest.fail("모델을 부르면 안 된다"))
+    saved = {
+        "coverage": "complete",
+        "reason": "paths_found",
+        "paths": [],
+        "candidates": [],
+        "snapshot": [
+            {"incident_id": target_id, "ticket_id": peer_id, "score": 0.9, "updated_at": 1}
+        ],
+        "progress": {"phase": "initial", "pool": [target_id], "cursor": 0, "winners": []},
+        "failures": 2,
+    }
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "UPDATE tickets SET details = jsonb_set(details, '{l2_branch}', %s) WHERE id = %s",
+            (Jsonb(saved), current_id),
+        )
+        enqueue(conn, peer_id)
+
+    worker_under_test.handle(current_id)
+    status, branch = ticket_branch(database_url, current_id)
+    assert status == "escalated"
+    assert (branch["coverage"], branch["reason"]) == ("incomplete", "index_pending")
+    assert branch["progress"] == saved["progress"]
+    assert branch["snapshot"] == saved["snapshot"]
+    assert branch["failures"] == 2
+
+
+class PointStore:
+    """point 집합을 흉내 낸다. count는 payload 동등 조건을 센다."""
+
+    def __init__(self, points: dict[str, dict[str, Any]]) -> None:
+        self.points = dict(points)
+
+    def exists(self) -> bool:
+        return True
+
+    def count(self, filters: dict[str, Any] | None = None) -> int:
+        return sum(
+            all(point.get(key) == value for key, value in (filters or {}).items())
+            for point in self.points.values()
+        )
+
+    def upsert(self, point_id: str, _vector: list[float], payload: dict[str, Any]) -> None:
+        self.points[point_id] = payload
+
+
+def test_index_ready_counts_only_linked_tickets(l2_database: tuple[str, dict[str, Any]]) -> None:
+    database_url, sample = l2_database
+    linked_id = sample["tickets"][0]["id"]
+    other_id = sample["tickets"][1]["id"]
+    with psycopg.connect(database_url) as conn:
+        conn.execute("UPDATE tickets SET status = 'linked' WHERE id = %s", (linked_id,))
+    store = PointStore({linked_id.removeprefix("tkt_"): {"linked": True, "revision": 1}})
+    service = BranchService(None, store)
+
+    def ready() -> bool:
+        with psycopg.connect(database_url) as conn:
+            return index_ready(conn, service)
+
+    assert ready()
+    # 비연결 Ticket의 대기·실패·point 없음은 준비 검사를 막지 않는다.
+    with psycopg.connect(database_url) as conn:
+        enqueue(conn, other_id)
+    assert ready()
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "UPDATE l2_ticket_index_jobs "
+            "SET indexed_revision = revision, failed_revision = revision WHERE ticket_id = %s",
+            (other_id,),
+        )
+    assert ready()
+
+    # 연결 Ticket의 대기·point 없음은 막는다.
+    with psycopg.connect(database_url) as conn:
+        enqueue(conn, linked_id)
+    assert not ready()
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "UPDATE l2_ticket_index_jobs SET indexed_revision = revision WHERE ticket_id = %s",
+            (linked_id,),
+        )
+    assert ready()
+    point = store.points.pop(linked_id.removeprefix("tkt_"))
+    assert not ready()
+    store.points[linked_id.removeprefix("tkt_")] = point
+
+    # 연결 Ticket의 쓰기 실패는 지금처럼 오류다.
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "UPDATE l2_ticket_index_jobs SET failed_revision = revision WHERE ticket_id = %s",
+            (linked_id,),
+        )
+    with pytest.raises(RuntimeError, match="ticket_index_write_failed"):
+        ready()
+
+
+def test_reindex_passes_once_linked_tickets_are_indexed(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    database_url, sample = l2_database
+    linked_id = sample["tickets"][0]["id"]
+    with psycopg.connect(database_url) as conn:
+        conn.execute("UPDATE tickets SET status = 'linked' WHERE id = %s", (linked_id,))
+        # 재색인 시작: 모든 Ticket이 다시 대기 상태다.
+        conn.execute("UPDATE l2_ticket_index_jobs SET indexed_revision = 0")
+    service = BranchService(None, PointStore({}))
+    with psycopg.connect(database_url) as conn:
+        assert not index_ready(conn, service)
+        conn.execute(
+            "UPDATE l2_ticket_index_jobs SET indexed_revision = revision WHERE ticket_id = %s",
+            (linked_id,),
+        )
+        service.store.upsert(linked_id.removeprefix("tkt_"), [1.0, 0.0], {"linked": True})
+        # 비연결 Ticket은 아직 대기 중이어도 연결 Ticket이 모두 끝났으면 통과한다.
+        assert index_ready(conn, service)
+
+
+def test_updated_at_change_resumes_twelve_candidate_pool(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    database_url, sample = l2_database
+    current_id = sample["tickets"][1]["id"]
+    pairs = setup_twelve_candidates(database_url)
+    calls: list[Any] = []
+    worker_under_test = worker(
+        database_url, run=choose_first_candidate(calls), settings=recent_settings()
+    )
+    worker_under_test.handle(current_id)
+    assert len(calls) == 3
+    status, _ = ticket_branch(database_url, current_id)
+    assert status == "escalated"
+
+    # 후보 Incident 한 건의 updated_at만 바뀐다. 진행은 이어져야 한다.
+    with psycopg.connect(database_url) as conn:
+        conn.execute("UPDATE incidents SET updated_at = now() WHERE id = %s", (pairs[7][1],))
+    calls.clear()
+    worker_under_test.handle(current_id)
+    status, branch = ticket_branch(database_url, current_id)
+    assert len(calls) == 1
+    assert status == "linked"
+    assert branch["coverage"] == "complete"
+
+
+@pytest.mark.parametrize("change", ["dismissed", "full"])
+def test_candidate_closed_or_full_restarts_twelve_candidate_review(
+    l2_database: tuple[str, dict[str, Any]], change: str
+) -> None:
+    database_url, sample = l2_database
+    current_id = sample["tickets"][1]["id"]
+    pairs = setup_twelve_candidates(database_url)
+    calls: list[Any] = []
+    worker_under_test = worker(
+        database_url, run=choose_first_candidate(calls), settings=recent_settings()
+    )
+    worker_under_test.handle(current_id)
+    assert len(calls) == 3
+
+    with psycopg.connect(database_url) as conn:
+        if change == "dismissed":
+            conn.execute("UPDATE incidents SET status = 'dismissed' WHERE id = %s", (pairs[7][1],))
+        else:
+            extra = [new_id("tkt") for _ in range(9)]
+            conn.execute(
+                "UPDATE incidents SET ticket_ids = ticket_ids || %s WHERE id = %s",
+                (extra, pairs[7][1]),
+            )
+    calls.clear()
+    worker_under_test.handle(current_id)
+    status, branch = ticket_branch(database_url, current_id)
+    # 옛 진행(최종 후보 3건)을 이어 쓰면 1번만 부른다. 처음부터 다시 보면 초기 3번이다.
+    assert len(calls) == 3
+    assert status == "escalated"
+    assert pairs[7][1] not in branch["progress"]["pool"]
+
+
+def test_updated_at_change_during_model_run_does_not_restart_finish(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    database_url, sample = l2_database
+    target_id = prepare_graph_candidate(database_url, sample)
+    peer_id = sample["tickets"][0]["id"]
+    current_id = sample["tickets"][1]["id"]
+
+    def choose(_task: Any) -> AgentResult:
+        with psycopg.connect(database_url) as conn:
+            conn.execute("UPDATE incidents SET updated_at = now() WHERE id = %s", (target_id,))
+        return ok(
+            {
+                "decision": "existing",
+                "incident_id": target_id,
+                "confidence": 0.9,
+                "reason": "샘플",
+                "similar_ticket_ids": [peer_id],
+            }
+        )
+
+    worker(database_url, run=choose).handle(current_id)
+    status, branch = ticket_branch(database_url, current_id)
+    assert status == "linked"
+    assert branch["coverage"] == "complete"
+
+
+def test_candidate_closed_during_model_run_restarts_finish(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    database_url, sample = l2_database
+    target_id = prepare_graph_candidate(database_url, sample)
+    peer_id = sample["tickets"][0]["id"]
+    current_id = sample["tickets"][1]["id"]
+
+    def choose(_task: Any) -> AgentResult:
+        with psycopg.connect(database_url) as conn:
+            conn.execute("UPDATE incidents SET status = 'dismissed' WHERE id = %s", (target_id,))
+        return ok(
+            {
+                "decision": "existing",
+                "incident_id": target_id,
+                "confidence": 0.9,
+                "reason": "샘플",
+                "similar_ticket_ids": [peer_id],
+            }
+        )
+
+    worker(database_url, run=choose).handle(current_id)
+    status, branch = ticket_branch(database_url, current_id)
+    assert status == "escalated"
+    assert (branch["reason"], branch["progress"]) == ("candidates_changed", {})

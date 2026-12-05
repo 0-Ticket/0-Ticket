@@ -1,0 +1,81 @@
+{
+  "description": "유사 linked Ticket 한 건과 그 Alert·Incident 한 건의 손으로 만든 템플릿. 테스트가 ID만 바꿔 여러 건으로 복제한다. Alert의 raw_id는 branch.json의 raw 기록을 가리킨다. 주소는 문서용 192.0.2.0/24, 이름은 가짜다.",
+  "ticket": {
+    "title": "인공 분류 샘플 연결 Ticket",
+    "origin": "auto",
+    "status": "linked",
+    "alert_ids": [],
+    "hunt_id": null,
+    "entities": [
+      {
+        "type": "ip",
+        "value": "192.0.2.10",
+        "role": "src"
+      },
+      {
+        "type": "host",
+        "value": "Sample-Host",
+        "role": "target"
+      }
+    ],
+    "verdict": null,
+    "created_at": 1793764000000,
+    "updated_at": 1793764000000,
+    "details": {}
+  },
+  "incident": {
+    "title": "인공 분류 샘플 Incident",
+    "summary": null,
+    "status": "analyzing",
+    "entities": [
+      {
+        "type": "ip",
+        "value": "192.0.2.10",
+        "role": "src"
+      },
+      {
+        "type": "host",
+        "value": "Sample-Host",
+        "role": "target"
+      }
+    ],
+    "severity": 4,
+    "assessed_severity": null,
+    "analysis_round": 0,
+    "review_round": 0,
+    "created_at": 1793764000000,
+    "updated_at": 1793764000000,
+    "details": {}
+  },
+  "alert": {
+    "raw_id": "raw_01a19f93-1150-7000-8000-000000000101",
+    "time": 1793764100000,
+    "severity": 4,
+    "title": "인공 분류 샘플 Alert",
+    "rule_id": "test-rule",
+    "entities": [
+      {
+        "type": "ip",
+        "value": "192.0.2.10",
+        "role": "src"
+      },
+      {
+        "type": "host",
+        "value": "Sample-Host",
+        "role": "target"
+      }
+    ],
+    "assets": [],
+    "triage": null,
+    "ocsf": {
+      "class_uid": 2004,
+      "severity_id": 4,
+      "time": 1793764100000,
+      "finding_info": {
+        "uid": "sample-similar-1",
+        "title": "인공 분류 샘플 Alert"
+      }
+    },
+    "details": {}
+  }
+}
