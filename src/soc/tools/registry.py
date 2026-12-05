@@ -27,6 +27,12 @@ from typing import Any, Literal, Protocol
 
 from agents import FunctionTool
 
+from soc.unstorable import (
+    escape_unstorable_preserving_collisions,
+    escape_unstorable_text,
+    escape_unstorable_values,
+)
+
 # 취소로 버려진 도구 스레드 경고는 운영자가 보는 실행기 로그 한 곳에 모은다(#280)
 logger = logging.getLogger("soc.agent.executor")
 
@@ -441,7 +447,7 @@ class ToolSession:
         self._recorder.report_tool(
             tool_call_id, body if spec.result_kind == "records" else raw, None, False
         )
-        return _wrap(_dump(body))
+        return _wrap(_dump(body, escape_keys=spec.result_kind == "records"))
 
     def _fail(
         self,
@@ -458,8 +464,8 @@ class ToolSession:
         self._recorder.report_tool(tool_call_id, text, code, blocked, reason)
         return text
 
-    def _fits(self, body: dict[str, Any]) -> bool:
-        return dumped_len(body) <= self._max_chars
+    def _fits(self, body: dict[str, Any], *, escape_keys: bool = False) -> bool:
+        return len(_dump(body, escape_keys=escape_keys)) <= self._max_chars
 
     def _shape(self, spec: ToolSpec, call_id: str, raw: Any) -> tuple[dict[str, Any], list[str]]:
         """(모델에게 보낼 본문, 장부에 넣을 레코드 ID)."""
@@ -486,7 +492,7 @@ class ToolSession:
         body: dict[str, Any] = {"call_id": call_id, "records": shown, "truncated": False}
         body["omitted"] = 0
         # JSON 중간은 자르지 않는다. 뒤 레코드부터 뺀다.
-        while shown and not self._fits(body):
+        while shown and not self._fits(body, escape_keys=True):
             shown.pop()
             body["truncated"] = True
             body["omitted"] = total - len(shown)
@@ -510,7 +516,7 @@ class ToolSession:
                 "omitted": total - 1,
                 "truncated_fields": paths,
             }
-            return self._fits(body)
+            return self._fits(body, escape_keys=True)
 
         return fits
 
@@ -602,9 +608,15 @@ def dumped_len(value: Any) -> int:
     return len(_dump(value))
 
 
-def _dump(body: Any) -> str:
+def _dump(body: Any, *, escape_keys: bool = False) -> str:
     """모델에게 보낼 JSON 본문. '<'·'>'를 바꿔 구분자를 닫지 못하게 한다(wrap_data와 같다)."""
-    text = json.dumps(body, ensure_ascii=False)
+    safe = (
+        escape_unstorable_preserving_collisions(body)
+        if escape_keys
+        else escape_unstorable_values(body)
+    )
+    text = json.dumps(safe, ensure_ascii=False)
+    text = escape_unstorable_text(text)
     return text.replace("<", "\\u003c").replace(">", "\\u003e")
 
 

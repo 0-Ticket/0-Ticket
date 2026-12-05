@@ -30,6 +30,7 @@ from typing import Any
 from psycopg.conninfo import conninfo_to_dict
 
 from soc.ids import PREFIXES
+from soc.unstorable import escape_unstorable_text
 
 REDACTED = "[REDACTED]"
 
@@ -55,16 +56,25 @@ _SECRET_KEYS = frozenset(
 )
 
 # 근거 ID(접두사 + UUIDv7). split의 홀수 칸이 되도록 묶음 하나로 감싼다
-_ID = re.compile(
-    r"\b((?:" + "|".join(PREFIXES) + r")_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}"
-    r"-[89ab][0-9a-f]{3}-[0-9a-f]{12})\b"
-)
 # <태그>\nJSON\n</태그>. 태그 이름은 registry(tool_result)와 runner(data)가 정한다
 _ENVELOPE = re.compile(r"<(?P<tag>[a-z_]+)>\n(?P<body>.*)\n</(?P=tag)>", re.DOTALL)
 # 낱말 길이·개수를 제한한다. 제한이 없으면 -·_로 이어진 긴 글에서 이차 시간이 된다(#292 리뷰)
 _PREFIX_WORDS = r"(?:[A-Za-z0-9]{1,32}[_-]){0,4}"
+# D-049 escapes are printable, but stand in for control characters and must keep
+# the same word-boundary behavior when they sit immediately before a secret label.
+_UNSTORABLE_ESCAPE = r"(?:\\u0000|\\ud[89a-f][0-9a-f]{2})"
+_WORD_BOUNDARY = rf"(?:\b|(?<={_UNSTORABLE_ESCAPE}))"
+_ID = re.compile(
+    _WORD_BOUNDARY
+    + r"((?:"
+    + "|".join(PREFIXES)
+    + r")_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}"
+    + r"-[89ab][0-9a-f]{3}-[0-9a-f]{12})\b"
+)
 # 스킴 길이 제한도 같은 이유다
-_URL_PASSWORD = re.compile(r"(\b[a-z][a-z0-9+.-]{0,31}://[^\s:/@]+:)[^\s@/]+(?=@)", re.IGNORECASE)
+_URL_PASSWORD = re.compile(
+    rf"({_WORD_BOUNDARY}[a-z][a-z0-9+.-]{{0,31}}://[^\s:/@]+:)[^\s@/]+(?=@)", re.IGNORECASE
+)
 # "키": "값" 모양(JSON 문자열). 객체 키 규칙과 같은 이름의 값을 닫는 따옴표 앞까지 가린다.
 _JSON_SECRET_KEY = re.compile(
     r'("(?:' + "|".join(re.escape(k) for k in sorted(_SECRET_KEYS)) + r')"\s*:\s*")(?:[^"\\]|\\.)*',
@@ -73,11 +83,18 @@ _JSON_SECRET_KEY = re.compile(
 _ASSIGN = r"[\"']?\s*[:=]\s*[\"']?"
 _VALUE = r"[^\s\"',;&}]+"
 _KEY_VALUE = re.compile(
-    r"(\b(?:password|passwd|api[_-]?key)" + _ASSIGN + r")" + _VALUE, re.IGNORECASE
+    rf"({_WORD_BOUNDARY}(?:password|passwd|api[_-]?key)" + _ASSIGN + r")" + _VALUE,
+    re.IGNORECASE,
 )
 # 이름이 token·secret으로 끝나는 낱말(access_token, client_secret, refresh-token). tokenizer 제외
 _NAMED_SECRET = re.compile(
-    r"((?<![A-Za-z0-9])(?P<name>" + _PREFIX_WORDS + r"(?:token|secret))" + _ASSIGN + r")" + _VALUE,
+    rf"((?:(?<![A-Za-z0-9])(?!(?<=\\)u(?:0000|d[89a-f][0-9a-f]{{2}}))"
+    rf"|(?<={_UNSTORABLE_ESCAPE}))(?P<name>"
+    + _PREFIX_WORDS
+    + r"(?:token|secret))"
+    + _ASSIGN
+    + r")"
+    + _VALUE,
     re.IGNORECASE,
 )
 # 비밀이 아닌 페이지 이동 표지(next_token, page_token, next_page_token, continuation_token)
@@ -85,11 +102,13 @@ _CURSOR_NAME = re.compile(r"(?:next|prev|previous|continuation|page)(?:[_-]page)
 # sudo의 PWD=/home/alice처럼 /로 시작하는 경로 두 단계 이상이면 건너뛴다. /Secret99와 /a 한 단계는
 # 가리고, /a/b 모양 비밀번호는 못 가린다(한계, security.md)
 _PWD = re.compile(
-    r"(\bpwd" + _ASSIGN + r")(?!/[^/\s\"',;&}]+/[^/\s\"',;&}]+)" + _VALUE, re.IGNORECASE
+    rf"({_WORD_BOUNDARY}pwd" + _ASSIGN + r")(?!/[^/\s\"',;&}]+/[^/\s\"',;&}]+)" + _VALUE,
+    re.IGNORECASE,
 )
-_BEARER = re.compile(r"(\bBearer\s+)[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
+_BEARER = re.compile(rf"({_WORD_BOUNDARY}Bearer\s+)[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
 _AUTH_SCHEME = re.compile(
-    r"(\bAuthorization[\"']?\s*[:=]\s*[\"']?(?:Basic|ApiKey)\s+)[A-Za-z0-9._~+/=-]+",
+    rf"({_WORD_BOUNDARY}Authorization[\"']?\s*[:=]\s*[\"']?(?:Basic|ApiKey)\s+)"
+    r"[A-Za-z0-9._~+/=-]+",
     re.IGNORECASE,
 )
 # 순서가 있다: JSON 키 규칙이 값 전체를 먼저 가리고, 나머지는 남은 모양을 가린다
@@ -125,6 +144,10 @@ def build_redactor(
         if password and len(password) >= _MIN_SECRET_LENGTH:
             secrets.add(password)
     for secret in list(secrets):
+        escaped = escape_unstorable_text(secret)
+        if escaped != secret:
+            secrets.add(escaped)
+            secrets.update(_json_forms(escaped))
         secrets.update(_json_forms(secret))
     ordered = sorted(secrets, key=len, reverse=True)
 

@@ -14,6 +14,7 @@ from datetime import UTC
 from typing import Any
 
 import psycopg
+from psycopg.rows import tuple_row
 
 from soc.tools.siem import _MISSING, TARGET_FIELDS, _lookup  # 점 경로 읽기를 query_siem과 같게 쓴다
 
@@ -67,11 +68,12 @@ def evidence_excerpts(conn: psycopg.Connection, evidence_ids: list[str]) -> list
     """
     if not evidence_ids:
         return []
-    rows = conn.execute(
-        "SELECT e.id, r.siem_ref, e.time, r.original_text FROM events e"
-        " JOIN raw_records r ON r.id = e.raw_id WHERE e.id = ANY(%s)",
-        (evidence_ids,),
-    ).fetchall()
+    with conn.cursor(row_factory=tuple_row) as cursor:
+        rows = cursor.execute(
+            "SELECT e.id, r.siem_ref, e.time, r.original_text FROM events e"
+            " JOIN raw_records r ON r.id = e.raw_id WHERE e.id = ANY(%s)",
+            (evidence_ids,),
+        ).fetchall()
     by_id = {row[0]: row for row in rows}
     items: list[dict[str, Any]] = []
     for evidence_id in dict.fromkeys(evidence_ids):

@@ -1,0 +1,13 @@
+{
+  "text": "excerpt\u0000\ud800 end",
+  "api_key": "fake-agent-secret-7777",
+  "evidence": {
+    "evidence_id": "evt_01a19f93-1150-7000-8000-000000000001",
+    "siem_ref": "logs-web-000001/web-doc-0001",
+    "time": "2026-11-04T00:00:00Z",
+    "fields": {
+      "message": "excerpt\u0000\ud800 end",
+      "api_key": "fake-agent-secret-7777"
+    }
+  }
+}

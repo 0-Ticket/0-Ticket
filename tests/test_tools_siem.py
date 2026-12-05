@@ -353,6 +353,13 @@ def respond(elk: FakeElk, data: dict[str, Any]) -> None:
     elk.add(httpx.Response(200, json=data))
 
 
+def raw_fixture_response(name: str) -> httpx.Response:
+    """JSON fixture response that preserves escape sequences for lone surrogates."""
+    return httpx.Response(
+        200, content=(Path(__file__).parent / "fixtures" / "siem" / name).read_bytes()
+    )
+
+
 def walk_values(value: Any):
     if isinstance(value, dict):
         for item in value.values():
@@ -414,6 +421,21 @@ def test_short_non_ascii_value_is_not_cut(elk: FakeElk) -> None:
     hit = parse(call(caller(elk), "query_siem", query()))["hits"][0]
     assert hit["fields"]["url.query"] == value
     assert "truncated_fields" not in hit
+
+
+def test_query_values_are_escaped_before_the_field_length_cap(
+    elk: FakeElk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    elk.add(raw_fixture_response("search_unstorable.json"))
+    monkeypatch.setattr(siem_mod, "FIELD_MAX_CHARS", 12)
+
+    hit = parse(call(caller(elk), "query_siem", query()))["hits"][0]
+
+    assert hit["fields"]["url.query"] == "\\u0000xx…"
+    assert hit["fields"]["user_agent.original"] == "\\ud800xx…"
+    assert dlen(hit["fields"]["url.query"]) == 12
+    assert dlen(hit["fields"]["user_agent.original"]) == 12
+    assert {"url.query", "user_agent.original"} <= set(hit["truncated_fields"])
 
 
 def test_long_list_is_cut_to_field_max_items(elk: FakeElk) -> None:
@@ -541,6 +563,59 @@ def test_count_returns_top_values(elk: FakeElk) -> None:
     assert last["value_truncated"] is True
     assert out.count(RESULT_CLOSE) == 1
     assert c.session.evidence_ids == {body["call_id"]}
+
+
+def test_count_bucket_value_is_escaped_before_its_length_check(
+    elk: FakeElk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    elk.add(ok("terms_unstorable.json"))
+    monkeypatch.setattr(siem_mod, "VALUE_MAX_CHARS", 6)
+
+    bucket = parse(call(caller(elk), "count_siem", count()))["buckets"][0]
+
+    assert bucket == {"value": "\\u0000", "count": 1}
+
+
+def test_siem_values_match_the_safe_payload_seen_and_logged_by_the_model(elk: FakeElk) -> None:
+    elk.add(raw_fixture_response("search_unstorable.json"))
+
+    def cite_call(outputs: list[str]) -> dict[str, Any]:
+        return verdict(ALERT_ID, parse(outputs[0])["call_id"])
+
+    result, model, sink = run(elk, [siem_call(query()), {"final_fn": cite_call}])
+
+    assert result.ok is True, result.detail
+    shown = parse(tool_outputs(model.calls[-1]["input"])[0])
+    tool_row = next(row for row in sink.rows if row["kind"] == "tool")
+    assert tool_row["output"]["hits"] == shown["hits"]
+    fields = shown["hits"][0]["fields"]
+    assert fields["url.query"] == "\\u0000xxxx"
+    assert fields["user_agent.original"] == "\\ud800xxxxxxxxx Authorization: Basic [REDACTED]"
+    assert fields["url.path"] == "/search?api_key=[REDACTED]"
+    strings = [value for value in walk_values(fields) if isinstance(value, str)]
+    assert all("fake-siem-secret-5555" not in value for value in strings)
+    assert all("\x00" not in value for value in strings)
+    assert not any(0xD800 <= ord(char) <= 0xDFFF for value in strings for char in value)
+
+
+def test_preescaped_query_still_masks_a_secret_after_nul(elk: FakeElk) -> None:
+    elk.add(raw_fixture_response("search_redaction_boundary.json"))
+
+    def cite_call(outputs: list[str]) -> dict[str, Any]:
+        return verdict(ALERT_ID, parse(outputs[0])["call_id"])
+
+    result, model, sink = run(elk, [siem_call(query()), {"final_fn": cite_call}])
+
+    assert result.ok is True, result.detail
+    shown = parse(tool_outputs(model.calls[-1]["input"])[0])
+    tool_row = next(row for row in sink.rows if row["kind"] == "tool")
+    expected = "\\u0000password=[REDACTED]"
+    assert shown["hits"][0]["fields"]["url.query"] == expected
+    assert tool_row["output"]["hits"][0]["fields"]["url.query"] == expected
+    assert "fake-siem-boundary-5555" not in json.dumps(
+        [tool_outputs(call["input"]) for call in model.calls], ensure_ascii=False
+    )
+    assert "fake-siem-boundary-5555" not in json.dumps(sink.rows, ensure_ascii=False)
 
 
 def test_count_drops_smallest_buckets_to_fit(elk: FakeElk) -> None:

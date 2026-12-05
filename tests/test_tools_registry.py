@@ -24,6 +24,7 @@ from soc.tools import (
     default_registry,
     tool_error_text,
 )
+from soc.tools.registry import _dump, dumped_len
 
 OTHER_ALERT = "alt_01a19f93-1150-7000-8000-00000000ffff"
 SECRET_MESSAGE = "boom postgresql://reader:fake-agent-pass-6666@db.example.com/soc SELECT 1"
@@ -466,6 +467,16 @@ def test_untruncated_result_shape() -> None:
     assert set(out) == {"call_id", "records", "truncated", "omitted"}
     assert out["truncated"] is False and out["omitted"] == 0
     assert out["call_id"] == caller.rows[-1]["id"]
+
+
+def test_dump_and_dumped_len_share_the_safe_utf8_json_representation() -> None:
+    body = {"nul": "a\x00b", "surrogate": "x\ud800y"}
+
+    serialized = _dump(body)
+
+    assert len(serialized) == dumped_len(body)
+    assert json.loads(serialized) == {"nul": "a\\u0000b", "surrogate": "x\\ud800y"}
+    serialized.encode("utf-8")
 
 
 def test_single_oversized_record_has_long_strings_shortened() -> None:
