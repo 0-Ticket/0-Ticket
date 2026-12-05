@@ -26,11 +26,15 @@ class VectorCandidate:
 
 
 def index_ready(conn: psycopg.Connection, service: BranchService) -> bool:
-    """백필·미처리·컬렉션 재생성·누락 point를 후보 0건과 구분한다."""
+    """연결 Ticket의 대기·실패·point 없음을 후보 0건과 구분한다(D-013).
+
+    분류 검색 대상은 연결 Ticket뿐이므로 비연결 Ticket의 색인 상태는 보지 않는다.
+    """
     row = conn.execute(
         """SELECT count(*), count(*) FILTER (WHERE j.ticket_id IS NULL OR
         j.revision > j.indexed_revision), count(*) FILTER (WHERE j.failed_revision = j.revision)
-        FROM tickets t LEFT JOIN l2_ticket_index_jobs j ON j.ticket_id = t.id"""
+        FROM tickets t LEFT JOIN l2_ticket_index_jobs j ON j.ticket_id = t.id
+        WHERE t.status = 'linked'"""
     ).fetchone()
     assert row is not None
     total, pending, failed = row
@@ -38,7 +42,7 @@ def index_ready(conn: psycopg.Connection, service: BranchService) -> bool:
         raise RuntimeError("ticket_index_write_failed")
     if pending or not service.store.exists():
         return False
-    return service.store.count() == total
+    return service.store.count({"linked": True}) == total
 
 
 def find_candidates(
@@ -69,9 +73,9 @@ def find_candidates(
                       AND i.status = ANY(%s) AND cardinality(i.ticket_ids) < %s""",
                     (ids, list(_OPEN), max_incident_tickets),
                 ).fetchall()
-            hits = {f"tkt_{hit.point_id}": hit for hit in page}
+            by_ticket_id = {f"tkt_{hit.point_id}": hit for hit in page}
             for row in rows:
-                hit = hits[row["ticket_id"]]
+                hit = by_ticket_id[row["ticket_id"]]
                 if row["indexed_revision"] != row["revision"]:
                     continue
                 if (

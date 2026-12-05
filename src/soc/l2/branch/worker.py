@@ -40,6 +40,21 @@ def _snapshot(vectors: Any) -> list[dict[str, Any]]:
     ]
 
 
+def _same_candidates(previous: list[dict[str, Any]] | None, current: list[dict[str, Any]]) -> bool:
+    """후보 Incident·대표 Ticket·점수가 같으면 같은 후보다. updated_at 변화는 무시한다.
+
+    Incident 내용이 바뀌어도 후보 집합이 같으면 진행을 이어 간다. 종료·상한·소속 변경은
+    후보 재조회와 저장 직전 검증이 따로 잡는다.
+    """
+    if previous is None:
+        return False
+    return [_candidate_key(item) for item in previous] == [_candidate_key(item) for item in current]
+
+
+def _candidate_key(item: dict[str, Any]) -> tuple[Any, Any, Any]:
+    return (item.get("incident_id"), item.get("ticket_id"), item.get("score"))
+
+
 @dataclass(frozen=True)
 class L2BranchWorker:
     database_url: str
@@ -78,7 +93,7 @@ class L2BranchWorker:
             try:
                 service = self.service or get_service(self.store_settings)  # type: ignore[arg-type]
                 if not index_ready(conn, service):
-                    _record(conn, ticket_id, {"coverage": "incomplete", "reason": "index_pending"})
+                    _mark_index_pending(conn, ticket_id)
                     return
                 context = build_branch(conn, ticket_id)
                 vectors = find_candidates(
@@ -129,7 +144,9 @@ class L2BranchWorker:
                 snapshot = _snapshot(vectors)
                 previous = context.ticket["details"].get("l2_branch", {})
                 progress = (
-                    previous.get("progress", {}) if previous.get("snapshot") == snapshot else {}
+                    previous.get("progress", {})
+                    if _same_candidates(previous.get("snapshot"), snapshot)
+                    else {}
                 )
                 state = {
                     "coverage": "complete",
@@ -240,8 +257,10 @@ class L2BranchWorker:
         snapshot: list[dict[str, Any]],
     ) -> None:
         if not index_ready(conn, service):
+            # 색인이 끝날 때까지 기다린 진행은 믿지 않고 다음 주기에 처음부터 다시 분류한다.
             state["coverage"] = "incomplete"
             state["reason"] = "index_pending"
+            state["progress"] = {}
             _record(conn, context.ticket["id"], state)
             return
         fresh = find_candidates(
@@ -252,7 +271,7 @@ class L2BranchWorker:
             min_score=self.settings.min_score,
             max_incident_tickets=self.settings.max_incident_tickets,
         )
-        if _snapshot(fresh) != snapshot:
+        if not _same_candidates(snapshot, _snapshot(fresh)):
             state["reason"] = "candidates_changed"
             state["progress"] = {}
             _record(conn, context.ticket["id"], state)
@@ -280,6 +299,16 @@ def _record(conn: psycopg.Connection, ticket_id: str, state: dict[str, Any]) -> 
         """UPDATE tickets SET details = jsonb_set(details, '{l2_branch}', %s),
         updated_at = now() WHERE id = %s AND status = 'escalated'""",
         (Jsonb(state), ticket_id),
+    )
+
+
+def _mark_index_pending(conn: psycopg.Connection, ticket_id: str) -> None:
+    """이전 진행·실패 횟수를 지우지 않고 색인 대기 사유만 덮어쓴다."""
+    conn.execute(
+        """UPDATE tickets SET details = jsonb_set(details, '{l2_branch}',
+        COALESCE(details->'l2_branch', '{}'::jsonb) || %s), updated_at = now()
+        WHERE id = %s AND status = 'escalated'""",
+        (Jsonb({"coverage": "incomplete", "reason": "index_pending"}), ticket_id),
     )
 
 

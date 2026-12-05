@@ -291,8 +291,12 @@ class NoMatchStore:
     def exists(self) -> bool:
         return True
 
-    def count(self) -> int:
-        return len(self.points)
+    def count(self, filters: dict[str, Any] | None = None) -> int:
+        # 필터가 있으면 payload가 모든 조건과 같은 point만 센다. 비연결 point도 담겨 있다.
+        return sum(
+            all(point.get(key) == value for key, value in (filters or {}).items())
+            for point in self.points.values()
+        )
 
     def upsert(self, point_id: str, _vector: list[float], payload: dict[str, Any]) -> None:
         self.points[point_id] = payload

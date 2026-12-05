@@ -186,6 +186,20 @@ def test_search_reads_all_threshold_pages_and_point_payload(store: VectorStore) 
 
 
 @pytest.mark.qdrant
+def test_count_with_filters_counts_only_matching_points(store: VectorStore) -> None:
+    embedder = FakeEmbedder()
+    points = load_points()
+    for n, point in enumerate(points):
+        store.upsert(point["id"], embedder.embed(point["text"]), {"linked": n % 2 == 0})
+
+    linked = sum(1 for n in range(len(points)) if n % 2 == 0)
+    assert store.count() == len(points)
+    assert store.count({"linked": True}) == linked
+    assert store.count({"linked": False}) == len(points) - linked
+    assert store.count({}) == len(points)
+
+
+@pytest.mark.qdrant
 def test_upsert_overwrites_the_same_point_id(store: VectorStore) -> None:
     embedder = FakeEmbedder()
     point = load_points()[0]

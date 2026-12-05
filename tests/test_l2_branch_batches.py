@@ -43,7 +43,7 @@ def test_tied_score_pages_are_reloaded_without_missing_hits(monkeypatch) -> None
                 return hits
             return (hits[0], hits[1]) if offset == 0 else (hits[1], hits[2]) if offset == 2 else ()
 
-        def count(self):
+        def count(self, _filters=None):
             return 3
 
     found = candidate_module._search_all(SimpleNamespace(store=Store()), [1.0], 0.8)
