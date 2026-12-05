@@ -22,6 +22,7 @@ supersedes: []
 
 - `layer1.py`에 `--long-repeat`(긴 스크립트 반복 횟수)를 두었다. 실제 서버가 어느 길이부터 작업 ID를 주는지 몰라서, 작업 응답이 안 오면 늘려 다시 본다.
 - `record_replay.py`는 읽기가 아닌 호출, 등록 리전 밖 호출, 거부 목록 호출을 다시 부르지 않는다. 재호출도 같은 세션 이름으로 CloudTrail에 남아 3층 대조에 섞이기 때문이다.
+- **오류 분류 수정(`src/soc/tools/aws_mcp.py`).** MCP SDK는 세션을 열 때 서버 알림용 GET 스트림을 시도하고, AWS 서버는 매번 405로 답한다(실제 상태 코드 순서: 200, 202, 405, 405, 이어서 도구 호출). `_Recording`이 이 405를 적어 두어서 `_mapped`가 전송 예외보다 상태 코드를 먼저 보고 읽기 제한·연결 실패를 `failed`(`server`)로 분류했다. GET 405만 기록에서 빼서 이제 `timeout`(`network`)·`unavailable`(`connection`)이 나온다. POST의 405는 그대로 `failed`(`server`)다. 계획 "바뀐 점"(2026-12-05)에 적었다. 테스트는 `test_get_stream_405_does_not_hide_transport_errors`(샘플 `tests/fixtures/aws_mcp/http_sequences.json`).
 - `audit.py`는 `readOnly`가 없는 CloudTrail 이벤트를 이름이 읽기 모양(`Describe`·`Get`·`List` 등)이 아니면 쓰기로 센다. Lambda의 `eventName`에 붙는 API 버전 꼬리(`GetFunction20150331v2`)는 떼고 거부 목록·Agent Log와 맞춘다.
 
 ## 다음 사람이 알아야 할 것
@@ -119,8 +120,9 @@ Kibana 룰 이름은 Elastic 기본 룰에서 고른 후보다. 팀 테스트 EL
 
 막혀야 할 호출이 성공한 건은 0이다.
 
-- **작업 폴링:** API 21개짜리 스크립트도 작업 ID 없이 바로 결과로 끝났다. 바로 끝나는 응답의 키는 `status`·`stdout`·`return_value`·`api_calls`(항목 `service`·`operation`·`status`·`n_items`)로 #414 기록과 같다. 작업 응답(`task_id`)과 `get_tasks` 응답 모양은 아직 보지 못했다.
-- **호출 시간:** API 1개짜리 5회 10.1~11.8초(중앙값 10.9초), API 21개짜리 2회 21.3~21.9초. timeout 0. 고정 비용이 약 11초이고 API 하나에 약 0.5초가 더 붙는다. 이 비율이면 API 약 35개를 넘는 스크립트는 `read_timeout_seconds`(30)에, 약 95개를 넘으면 `deadline_seconds`(60)에 닿는다(추정).
+- **작업 폴링:** 서버는 작업 ID를 주지 않고 응답을 끝까지 붙잡았다. API 21개(약 22초)와 140개(76초, 읽기 제한을 120초로 늘린 진단) 모두 `task_id` 없이 바로 결과였다. 응답 키는 `status`·`stdout`·`return_value`·`api_calls`(항목 `service`·`operation`·`status`·`n_items`)로 #414 기록과 같다. 우리 마감(60초)이 76초보다 먼저 끊으므로 지금 설정에서는 폴링 경로를 탈 일이 사실상 없고, `_find_task`가 짐작한 작업 응답 모양은 확인하지 못했다.
+- **읽기 제한:** 같은 140개 스크립트는 기본 설정(읽기 30초)에서 30.4초에 `ReadTimeout`으로 끊겼다. 도구는 이것을 `timeout`이 아니라 `failed`(`server`)로 냈다. 원인과 수정은 "계획과 달라진 점".
+- **호출 시간:** API 1개짜리 5회 10.1~11.8초(중앙값 10.9초), API 21개짜리 2회 21.3~21.9초, API 140개짜리 1회 76.1초. 고정 비용이 약 11초이고 API 하나에 약 0.46초가 더 붙는다. 이 비율이면 API 약 40개를 넘는 스크립트는 `read_timeout_seconds`(30)에 닿는다(140개로 확인).
 - **거부 목록(`DENIED_ACTIONS` 펼친 41개 + API 키 경로 1개 = 42개):**
   - 우리 세션 거부 정책이 막음 11개. `SecurityAudit`가 허용하는 API라 거부 정책이 실제로 필요한 곳이다(UserData·Launch Template, Lambda 설정·목록, ECS 태스크 정의, CodeBuild, RDS 로그, CloudFormation 템플릿, Batch, SageMaker).
   - 역할 정책에 허용이 없어 막힘 24개(오류 문구 "no identity-based policy allows"). 우리 거부 정책도 걸려 있지만 AWS 오류에는 앞서 실패한 이유 하나만 나온다.
@@ -157,7 +159,8 @@ Kibana 룰 이름은 Elastic 기본 룰에서 고른 후보다. 팀 테스트 EL
 
 ### 아직 확인하지 못한 것
 
-- 작업 폴링 응답 모양(`task_id`·`get_tasks`). API 21개까지는 작업으로 바뀌지 않았다.
+- 작업 폴링 응답 모양(`task_id`·`get_tasks`). 76초까지는 작업으로 바뀌지 않았고 그보다 긴 호출은 우리 마감이 먼저 끊는다.
+- 읽기 제한(30초)·마감(60초)이 실제 조사에서 얼마나 걸리는지. 2층에서 센 뒤 기본값을 새 이슈로 정한다.
 - `kms:Decrypt`·`logs:GetQueryResults`가 실제 대상에서 막히는지(가짜 인자라 형식 오류가 먼저 났다). 두 정책 모두 허용하지 않는 API라 역할 정책에서 막힐 것으로 보지만 확인하지 않았다.
 - 2층·3층.
 
@@ -173,3 +176,10 @@ Kibana 룰 이름은 Elastic 기본 룰에서 고른 후보다. 팀 테스트 EL
 - `record_replay.py --dry-run`: 호출 5개 중 기록 대상 1, 건너뜀 4(거부 대상·리터럴 아님·읽기 아님·리전 밖 각 1)
 - `layer1.py`를 재생 서버(`tests/fixtures/aws_mcp/replay.json`)에 붙여 `all` 실행: 종료 코드 0. 재생 서버는 권한을 판정하지 않아 분류는 모두 `other`, 샌드박스 4건은 `script_error`(기대대로)
 - 검증 중 고친 것: `audit.py`가 결과 저장에서 `datetime` 직렬화로 죽던 것, Lambda 이름 꼬리 때문에 짝짓기가 빗나가던 것
+
+오류 분류 수정 뒤(2026-12-05, Windows 개발 PC):
+
+- `uv run ruff format --check .`·`uv run ruff check .`: 통과
+- `uv run pytest tests/test_tools_aws.py`: 110 통과(새 테스트 4개 포함, 수정 전에는 새 테스트 2개 실패)
+- `PYTHONUTF8=1 uv run pytest`: 3,394 통과, 1 실패(`test_mcp_replay.py::test_script_is_never_executed`). `local.toml`이 있을 때와 없을 때 같다
+- Windows에서만 나는 기존 실패 두 가지는 이 브랜치가 건드리지 않은 파일이고 고치지 않았다. ① `PYTHONUTF8` 없이 돌리면 `tests/test_api_ui.py`가 한글 샘플을 인코딩 없이 `read_text()`로 읽어 수집 단계에서 `cp949` 오류(7개 파일). ② `test_script_is_never_executed`가 임시 경로를 raw가 아닌 문자열에 넣어 Windows 경로의 `\U`가 이스케이프로 읽힌다. CI(`ubuntu-latest`)에서는 둘 다 나지 않는다
