@@ -43,5 +43,5 @@ supersedes: []
 - 검토 뒤 추가: 색인 job 행이 없는 연결 Ticket은 준비되지 않은 것으로 보는 테스트(`test_linked_ticket_without_index_job_is_not_ready`), `details`에 `l2_branch`가 없을 때 시작 시 대기 기록이 정확히 `coverage`·`reason`만 남는 테스트(`test_start_index_pending_records_reason_without_previous_branch`)를 넣었다. 12건 재시작 테스트는 바뀐 뒤 후보 전부를 한 번씩 보았는지 본다.
 - 최종 `uv run ruff format --check .`, `uv run ruff check .` 통과.
 - 최종 `uv run pytest -q -m "db or qdrant"`: 927건 통과, 실패 0건(exit 0, 10분 42초).
-- 최종 `uv run pytest -q`(기본): 3386건 통과, 1건 실패(exit 1, 1분 13초).. 실패한 `tests/test_mcp_replay.py::test_script_is_never_executed`는 origin/main에서도 같은 `ReplayError`로 실패하는 기존 문제다. 테스트 문자열 안의 Windows 경로가 Python 이스케이프(`\U`)로 잘못 해석된다. 이 변경과 무관하고 고치지 않았다.
+- 최종 `uv run pytest -q`(기본): 3386건 통과, 1건 실패(exit 1, 1분 13초). 실패한 `tests/test_mcp_replay.py::test_script_is_never_executed`는 origin/main에서도 같은 `ReplayError`로 실패하는 기존 문제다. 테스트 문자열 안의 Windows 경로가 Python 이스케이프(`\U`)로 잘못 해석된다. 이 변경과 무관하고 고치지 않았다.
 - 실행 환경: Windows에서 `set -a; . ./.env; set +a`로 환경변수를 읽고 `PYTHONUTF8=1`을 켠 뒤 실행했다. 환경변수 값은 기록하지 않았다.
