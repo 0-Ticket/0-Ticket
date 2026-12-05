@@ -44,4 +44,5 @@ supersedes: []
 - 최종 `uv run ruff format --check .`, `uv run ruff check .` 통과.
 - 최종 `uv run pytest -q -m "db or qdrant"`: 927건 통과, 실패 0건(exit 0, 10분 42초).
 - 최종 `uv run pytest -q`(기본): 3386건 통과, 1건 실패(exit 1, 1분 13초). 실패한 `tests/test_mcp_replay.py::test_script_is_never_executed`는 origin/main에서도 같은 `ReplayError`로 실패하는 기존 문제다. 테스트 문자열 안의 Windows 경로가 Python 이스케이프(`\U`)로 잘못 해석된다. 이 변경과 무관하고 고치지 않았다.
+- 변경 전·후 비교(`origin/main` `fc46add` 작업 트리 대 이 브랜치): 기본 실행은 양쪽 3386건 통과·1건 실패(`test_mcp_replay`)이고 미선택만 933→946건. `-m "db or qdrant"` 전체는 914→927건 통과, 실패 0건. 새 테스트 13건은 변경 전 코드에서 5건 통과·8건 실패, 변경 후 13건 통과.
 - 실행 환경: Windows에서 `set -a; . ./.env; set +a`로 환경변수를 읽고 `PYTHONUTF8=1`을 켠 뒤 실행했다. 환경변수 값은 기록하지 않았다.
