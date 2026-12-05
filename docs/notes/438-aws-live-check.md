@@ -1,6 +1,6 @@
 ---
 issue: 438
-date: 2026-12-05
+date: 2026-12-06
 owner: uptime-zero
 plan: 438-aws-live-check.md
 supersedes: []
@@ -219,4 +219,5 @@ Kibana 룰 4개는 팀 테스트 ELK에 시험용으로 설치하고 켰다. 첫
 - `uv run ruff format --check .`·`uv run ruff check .`: 통과
 - `uv run pytest tests/test_tools_aws.py`: 110 통과(새 테스트 4개 포함, 수정 전에는 새 테스트 2개 실패)
 - `PYTHONUTF8=1 uv run pytest`: 3,394 통과, 1 실패(`test_mcp_replay.py::test_script_is_never_executed`). `local.toml`이 있을 때와 없을 때 같다
+- 마무리 검사(2026-12-06): `ruff format`·`ruff check` 통과, `PYTHONUTF8=1 uv run pytest` 3,394 통과 1 실패(아래 ②). 같은 테스트는 `origin/main`에서도 Windows에서 같은 이유로 실패해 이 브랜치와 무관함을 확인했다
 - Windows에서만 나는 기존 실패 두 가지는 이 브랜치가 건드리지 않은 파일이고 고치지 않았다. ① `PYTHONUTF8` 없이 돌리면 `tests/test_api_ui.py`가 한글 샘플을 인코딩 없이 `read_text()`로 읽어 수집 단계에서 `cp949` 오류(7개 파일). ② `test_script_is_never_executed`가 임시 경로를 raw가 아닌 문자열에 넣어 Windows 경로의 `\U`가 이스케이프로 읽힌다. CI(`ubuntu-latest`)에서는 둘 다 나지 않는다
