@@ -17,6 +17,10 @@ _OPEN = ("analyzing", "awaiting_review", "human_handling", "held")
 _PAGE = 100
 
 
+class IndexWriteFailed(RuntimeError):
+    """연결 Ticket의 현재 색인 revision을 기록하지 못했다."""
+
+
 @dataclass(frozen=True)
 class VectorCandidate:
     incident: dict[str, Any]
@@ -39,7 +43,7 @@ def index_ready(conn: psycopg.Connection, service: BranchService) -> bool:
     assert row is not None
     total, pending, failed = row
     if failed:
-        raise RuntimeError("ticket_index_write_failed")
+        raise IndexWriteFailed("ticket_index_write_failed")
     if pending or not service.store.exists():
         return False
     return service.store.count({"linked": True}) == total

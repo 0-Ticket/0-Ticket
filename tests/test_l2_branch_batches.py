@@ -4,6 +4,8 @@ from copy import deepcopy
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+import pytest
+
 from soc.agent import AgentResult
 from soc.l2.branch import candidates as candidate_module
 from soc.l2.branch import index as index_module
@@ -30,6 +32,24 @@ def test_index_cli_reports_failures_without_connection_details(monkeypatch, caps
         index_module, "reindex", lambda *_args, **_kwargs: {"processed": 1, "failed": 1}
     )
     assert index_module.main(["reindex"]) == 1
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        [],
+        ["tkt_example", "--all"],
+        ["tkt_example", "--dry-run"],
+        ["tkt_example", "--reason", "format_error"],
+    ],
+)
+def test_resume_cli_rejects_conflicting_modes_and_bulk_options_on_single(
+    args: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", "unused")
+    with pytest.raises(SystemExit) as exc:
+        index_module.main(["resume", *args])
+    assert exc.value.code == 2
 
 
 def test_tied_score_pages_are_reloaded_without_missing_hits(monkeypatch) -> None:

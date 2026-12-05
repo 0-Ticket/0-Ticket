@@ -9,13 +9,16 @@ from typing import Any
 
 import psycopg
 import pytest
+from fake_model import FakeModel
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from soc.agent import AgentResult
+from soc.agent.agent_log import PostgresLogSink
 from soc.agent.compose import compose_instructions
+from soc.agent.config import load_config as load_agent_config
 from soc.agent.llm import input_chars
-from soc.agent.runner import wrap_data
+from soc.agent.runner import run_task, wrap_data
 from soc.asset_lookup import AssetLookupError
 from soc.contracts import to_datetime, validate_contract
 from soc.db.migrate import MIGRATIONS_DIR, migrate
@@ -26,13 +29,14 @@ from soc.l2.analyze.worker import L2AnalyzeWorker
 from soc.l2.branch import build_branch
 from soc.l2.branch.candidates import find_candidates, index_ready
 from soc.l2.branch.embed import embedding_text
-from soc.l2.branch.index import check, index_one, reindex, resume
+from soc.l2.branch.index import L2IndexWorker, check, index_one, reindex, resume
+from soc.l2.branch.index import main as index_main
 from soc.l2.branch.outbox import enqueue
 from soc.l2.branch.read import read_branch_data
 from soc.l2.branch.runtime import BranchService
 from soc.l2.branch.worker import L2BranchWorker
 from soc.l2.config import AnalyzeSettings, BranchSettings
-from soc.store import VectorStore
+from soc.store import StoreError, VectorStore
 from soc.store.config import load_config as load_store_config
 from soc.store.config import read_settings as read_store_settings
 from soc.store.qdrant import SearchHit
@@ -41,6 +45,7 @@ from soc.ticketing import FALLBACK_TITLE
 pytestmark = pytest.mark.db
 
 FIXTURE = Path(__file__).parent / "fixtures" / "l2" / "branch.json"
+RETRY_FIXTURE = FIXTURE.with_name("branch_retry.json")
 SETTINGS = BranchSettings(
     candidate_window_ms=86_400_000,
     max_candidates=5,
@@ -73,6 +78,11 @@ JSON_FIELDS = {
 
 def load_sample() -> dict[str, Any]:
     return json.loads(FIXTURE.read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def retry_sample() -> dict[str, Any]:
+    return json.loads(RETRY_FIXTURE.read_text(encoding="utf-8"))
 
 
 def insert(conn: psycopg.Connection, table: str, data: dict[str, Any]) -> None:
@@ -927,14 +937,23 @@ def test_candidate_limit_reviews_all_batches_before_new_incident(
     assert len(calls) == 2
 
 
-def test_agent_failure_keeps_ticket_for_retry(
+def test_provider_wait_uses_failure_time_and_logs_retry(
     l2_database: tuple[str, dict[str, Any]],
+    retry_sample: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     database_url, sample = l2_database
     prepare_graph_candidate(database_url, sample)
     current_id = sample["tickets"][1]["id"]
 
-    worker(database_url, run=lambda _: failed("provider_error")).handle(current_id)
+    now = [sample["now"]]
+
+    def run(_task: Any) -> AgentResult:
+        now[0] += retry_sample["review_delay_ms"]
+        return failed("provider_error")
+
+    branch = worker(database_url, run=run, now=now)
+    branch.handle(current_id)
 
     with psycopg.connect(database_url, row_factory=psycopg.rows.dict_row) as conn:
         ticket = conn.execute("SELECT * FROM tickets WHERE id = %s", (current_id,)).fetchone()
@@ -942,13 +961,23 @@ def test_agent_failure_keeps_ticket_for_retry(
             "SELECT * FROM incidents WHERE %s = ANY(ticket_ids)", (current_id,)
         ).fetchone()
     assert ticket["status"] == "escalated"
-    assert ticket["details"]["l2_branch"]["reason"] == "provider_error"
-    assert ticket["details"]["l2_branch"]["failures"] == 1
+    retry_at = now[0] + branch.settings.failure_retry_delay_ms
+    state = ticket["details"]["l2_branch"]
+    assert state["next_retry_at"] == retry_at
+    assert state["reason"] == "provider_error"
+    assert state.get("failures", 0) == 0
+    assert state["coverage"] == "incomplete"
     assert incident is None
+    assert current_id not in branch.poll(10)
+    assert any(
+        all(value in record.getMessage() for value in ("provider_error", current_id, str(retry_at)))
+        for record in caplog.records
+        if record.levelname == "WARNING"
+    )
 
 
-def test_three_failures_wait_five_minutes_then_hold_and_operator_resumes_only_l2(
-    l2_database: tuple[str, dict[str, Any]],
+def test_three_format_failures_wait_from_failure_time_then_hold_and_resume_only_l2(
+    l2_database: tuple[str, dict[str, Any]], retry_sample: dict[str, Any]
 ) -> None:
     database_url, sample = l2_database
     prepare_graph_candidate(database_url, sample)
@@ -967,29 +996,25 @@ def test_three_failures_wait_five_minutes_then_hold_and_operator_resumes_only_l2
                 "alert_ids": [alert["id"]],
             },
         )
-    now = [1793764800000]
-    branch = worker(database_url, run=lambda _: failed("format_error"), now=now)
-    branch.handle(ticket_id)
-    assert ticket_id not in branch.poll(10)
-    branch.handle(ticket_id)
-    with psycopg.connect(database_url) as conn:
-        assert (
-            conn.execute(
-                "SELECT details->'l2_branch'->>'failures' FROM tickets WHERE id = %s",
-                (ticket_id,),
-            ).fetchone()[0]
-            == "1"
-        )
-    now[0] += 300_000
-    branch.handle(ticket_id)
-    now[0] += 300_000
-    branch.handle(ticket_id)
-    with psycopg.connect(database_url) as conn:
-        status, details = conn.execute(
-            "SELECT status, details->'l2_branch' FROM tickets WHERE id = %s",
-            (ticket_id,),
-        ).fetchone()
-    assert status == "held" and details["failures"] == 3
+    now = [sample["now"]]
+
+    def run(_task: Any) -> AgentResult:
+        now[0] += retry_sample["review_delay_ms"]
+        return failed("format_error")
+
+    branch = worker(database_url, run=run, now=now)
+    for failures in range(1, 4):
+        branch.handle(ticket_id)
+        status, details = ticket_branch(database_url, ticket_id)
+        assert status == ("escalated" if failures < 3 else "held")
+        assert details["failures"] == failures
+        retry_at = now[0] + 300_000
+        assert details["next_retry_at"] == retry_at
+        now[0] = retry_at - 1
+        assert ticket_id not in branch.poll(10)
+        branch.handle(ticket_id)
+        assert ticket_branch(database_url, ticket_id) == (status, details)
+        now[0] = retry_at
     assert details["held_by"] == "l2_branch"
     assert not resume(database_url, other_id)
     assert resume(database_url, ticket_id)
@@ -1080,6 +1105,40 @@ def test_worker_poll_orders_escalated_ticket_ids(l2_database: tuple[str, dict[st
     database_url, sample = l2_database
     found = worker(database_url, run=lambda _: failed("cancelled")).poll(1)
     assert found == [min(ticket["id"] for ticket in sample["tickets"])]
+
+
+def test_poll_orders_initial_and_due_tickets_before_future_retries(
+    l2_database: tuple[str, dict[str, Any]], retry_sample: dict[str, Any]
+) -> None:
+    database_url, sample = l2_database
+    now = [sample["now"]]
+    with psycopg.connect(database_url) as conn:
+        conn.execute("UPDATE tickets SET status = 'closed'")
+        ids = []
+        for item in retry_sample["poll_queue"]:
+            offset = item["retry_offset_ms"]
+            ids.append(
+                add_branch_ticket(
+                    conn,
+                    sample,
+                    branch={"next_retry_at": now[0] + offset} if offset is not None else None,
+                    updated_at=now[0] + item["updated_offset_ms"],
+                )
+            )
+        conn.execute(
+            "UPDATE tickets SET updated_at = updated_at + interval '0.999 milliseconds' "
+            "WHERE id = %s",
+            (ids[2],),
+        )
+
+    branch = worker(database_url, run=lambda _: pytest.fail("Unexpected model call"), now=now)
+    for expected in (sorted([ids[2], ids[3]]), [ids[4], ids[1]]):
+        assert branch.poll(2) == expected
+        with psycopg.connect(database_url) as conn:
+            conn.execute("UPDATE tickets SET status = 'closed' WHERE id = ANY(%s)", (expected,))
+    assert branch.poll(2) == []
+    now[0] += retry_sample["poll_queue"][0]["retry_offset_ms"]
+    assert branch.poll(2) == [ids[0]]
 
 
 def test_existing_incident_severity_uses_max_of_old_and_current_ticket(
@@ -2038,6 +2097,96 @@ def ticket_branch(database_url: str, ticket_id: str) -> tuple[str, dict[str, Any
     return status, details.get("l2_branch", {})
 
 
+def add_branch_ticket(
+    conn: psycopg.Connection,
+    sample: dict[str, Any],
+    *,
+    status: str = "escalated",
+    branch: dict[str, Any] | None = None,
+    updated_at: int | None = None,
+) -> str:
+    alert = {**sample["alerts"][0], "id": new_id("alt")}
+    ticket_id = new_id("tkt")
+    insert(conn, "alerts", alert)
+    insert(
+        conn,
+        "tickets",
+        {
+            **sample["tickets"][0],
+            "id": ticket_id,
+            "status": status,
+            "alert_ids": [alert["id"]],
+            "updated_at": sample["now"] if updated_at is None else updated_at,
+            "details": {"l2_branch": branch} if branch is not None else {},
+        },
+    )
+    return ticket_id
+
+
+def test_resume_all_filters_held_tickets_and_dry_run_leaves_rows_untouched(
+    l2_database: tuple[str, dict[str, Any]],
+    retry_sample: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database_url, sample = l2_database
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    with psycopg.connect(database_url) as conn:
+        ids = []
+        for hold in retry_sample["holds"]:
+            branch = None
+            if "held_by" in hold:
+                branch = {
+                    "held_by": hold["held_by"],
+                    "reason": hold["reason"],
+                    "coverage": "incomplete",
+                    "failures": 3,
+                    "next_retry_at": sample["now"],
+                    "progress": {"phase": "initial", "cursor": 1},
+                }
+            ids.append(add_branch_ticket(conn, sample, status=hold["status"], branch=branch))
+
+    def rows() -> list[tuple[str, dict[str, Any], datetime]]:
+        with psycopg.connect(database_url) as conn:
+            return conn.execute(
+                "SELECT status, details, updated_at FROM tickets WHERE id = ANY(%s) "
+                "ORDER BY array_position(%s, id)",
+                (ids, ids),
+            ).fetchall()
+
+    before = rows()
+    filtered = ["resume", "--all", "--reason", "format_error"]
+    assert index_main([*filtered, "--dry-run"]) == 0
+    preview = json.loads(capsys.readouterr().out)
+    assert preview == {"count": 2, "ticket_ids": sorted(ids[:2])}
+    assert index_main(["resume", "--all", "--reason", "format", "--dry-run"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"count": 0, "ticket_ids": []}
+    assert rows() == before
+
+    assert index_main(filtered) == 0
+    assert json.loads(capsys.readouterr().out) == preview
+    after = rows()
+    assert [row[:2] for row in after[:2]] == [
+        (
+            "escalated",
+            {"l2_branch": {"reason": "format_error", "coverage": "incomplete", "failures": 0}},
+        )
+    ] * 2
+    assert after[2:] == before[2:]
+
+    assert index_main(["resume", ids[2]]) == 0
+    assert capsys.readouterr().out == "not_l2_held\n"
+    assert index_main(["resume", ids[3]]) == 0
+    assert capsys.readouterr().out == "resumed\n"
+    assert ticket_branch(database_url, ids[3]) == (
+        "escalated",
+        {"reason": "not_in_candidates", "coverage": "incomplete", "failures": 0},
+    )
+    assert index_main(["resume", "--all"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"count": 1, "ticket_ids": [ids[5]]}
+    assert ticket_branch(database_url, ids[5])[0] == "escalated"
+
+
 def choose_first_candidate(calls: list[Any]) -> Any:
     def run(task: Any) -> AgentResult:
         calls.append(task)
@@ -2059,6 +2208,104 @@ def setup_twelve_candidates(database_url: str) -> list[tuple[str, str]]:
     with psycopg.connect(database_url) as conn:
         conn.execute("DELETE FROM incidents")
         return add_similar_linked(conn, 12)
+
+
+@pytest.mark.parametrize("reason", ["provider_error", "rate_limited", "log_error", "StoreError"])
+def test_repeated_dependency_waits_keep_saved_progress_and_resume(
+    l2_database: tuple[str, dict[str, Any]],
+    retry_sample: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    reason: str,
+) -> None:
+    database_url, sample = l2_database
+    ticket_id = sample["tickets"][1]["id"]
+    setup_twelve_candidates(database_url)
+    previous_failures = retry_sample["previous_failures"]
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "UPDATE tickets SET details = %s WHERE id = %s",
+            (Jsonb({"l2_branch": {"failures": previous_failures}}), ticket_id),
+        )
+    calls: list[Any] = []
+    choose = choose_first_candidate(calls)
+    config = load_agent_config()
+    config["llm"]["rate_limit_retries"] = 0
+    now = [sample["now"]]
+    outage = False
+
+    def run(task: Any) -> AgentResult:
+        accepted = choose(task)
+        if not outage:
+            return accepted
+        step = {"final": accepted.output} if reason == "log_error" else {"raise": reason}
+        result = run_task(
+            task,
+            model=FakeModel({"steps": [step]}),
+            model_name="sample-classifier",
+            log_sink=PostgresLogSink(database_url),
+            config=config,
+        )
+        assert result.failure == reason
+        return result
+
+    branch = worker(database_url, run=run, now=now, settings=recent_settings(max_calls_per_cycle=1))
+    branch.handle(ticket_id)
+    status, saved = ticket_branch(database_url, ticket_id)
+    assert status == "escalated"
+    assert saved["progress"]["cursor"] == 5
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "UPDATE incidents SET updated_at = updated_at + interval '1 second' WHERE id = %s",
+            (saved["progress"]["pool"][0],),
+        )
+
+    def unavailable() -> bool:
+        raise StoreError("sample store unavailable")
+
+    with monkeypatch.context() as patch:
+        if reason == "StoreError":
+            patch.setattr(branch.service.store, "exists", unavailable)
+        else:
+            outage = True
+        if reason == "log_error":
+            with psycopg.connect(database_url) as conn:
+                conn.execute(
+                    "ALTER TABLE agent_logs ADD CONSTRAINT sample_log_outage CHECK (stage <> 'l2')"
+                )
+        for _ in range(3):
+            branch.handle(ticket_id)
+            status, state = ticket_branch(database_url, ticket_id)
+            assert status == "escalated"
+            assert state["coverage"] == "incomplete"
+            assert state["reason"] == reason
+            assert state["failures"] == previous_failures
+            assert state["progress"] == saved["progress"]
+            assert state["snapshot"] == saved["snapshot"]
+            assert state["next_retry_at"] == now[0] + branch.settings.failure_retry_delay_ms
+            assert ticket_id not in branch.poll(10)
+            now[0] = state["next_retry_at"]
+        if reason == "log_error":
+            with psycopg.connect(database_url) as conn:
+                conn.execute("ALTER TABLE agent_logs DROP CONSTRAINT sample_log_outage")
+
+    with psycopg.connect(database_url) as conn:
+        assert (
+            conn.execute(
+                "SELECT id FROM incidents WHERE %s = ANY(ticket_ids)", (ticket_id,)
+            ).fetchone()
+            is None
+        )
+    outage = False
+    calls.clear()
+    for _ in range(3):
+        branch.handle(ticket_id)
+    status, state = ticket_branch(database_url, ticket_id)
+    assert status == "linked"
+    assert state["coverage"] == "complete"
+    assert len(calls) == 3
+    assert [item["incident_id"] for item in calls[0].data["candidates"]] == saved["progress"][
+        "pool"
+    ][5:10]
 
 
 def test_hundred_and_one_similar_linked_tickets_do_not_break_candidates(
@@ -2105,60 +2352,117 @@ def test_hundred_and_one_similar_linked_tickets_do_not_break_candidates(
     assert len(branch["candidates"]) == 101
 
 
-def test_index_pending_at_finish_waits_for_next_cycle_then_links(
+@pytest.mark.parametrize("reason", ["index_pending", "index_failed", "StoreError"])
+def test_finish_wait_clears_completed_progress_and_rechecks_candidates(
     l2_database: tuple[str, dict[str, Any]],
+    retry_sample: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    reason: str,
 ) -> None:
     database_url, sample = l2_database
     target_id = prepare_graph_candidate(database_url, sample)
     peer_id = sample["tickets"][0]["id"]
     current_id = sample["tickets"][1]["id"]
-    calls: list[int] = []
-
-    def choose(_task: Any) -> AgentResult:
-        calls.append(1)
-        if len(calls) == 1:
-            # 모델 실행 중 연결 Ticket의 색인 버전이 올라가 마무리 시점에 대기가 생긴다.
-            with psycopg.connect(database_url) as conn:
-                enqueue(conn, peer_id)
-        return ok(
-            {
-                "decision": "existing",
-                "incident_id": target_id,
-                "confidence": 0.9,
-                "reason": "샘플",
-                "similar_ticket_ids": [peer_id],
-            }
-        )
-
-    worker_under_test = worker(database_url, run=choose)
-    worker_under_test.handle(current_id)
-    status, branch = ticket_branch(database_url, current_id)
-    assert status == "escalated"
-    assert (branch["coverage"], branch["reason"], branch["progress"]) == (
-        "incomplete",
-        "index_pending",
-        {},
-    )
-    assert branch["failures"] == 0
-
+    now = [sample["now"]]
+    previous_failures = retry_sample["previous_failures"]
+    snapshot = [
+        {
+            "incident_id": target_id,
+            "ticket_id": peer_id,
+            "score": 0.9,
+            "updated_at": sample["incidents"][0]["updated_at"] - 1,
+        }
+    ]
+    calls: list[Any] = []
+    choose = choose_first_candidate(calls)
+    branch = worker(database_url, run=choose, now=now)
     with psycopg.connect(database_url) as conn:
+        revision = conn.execute(
+            "SELECT revision FROM l2_ticket_index_jobs WHERE ticket_id = %s", (peer_id,)
+        ).fetchone()[0]
         conn.execute(
-            "UPDATE l2_ticket_index_jobs SET indexed_revision = revision WHERE ticket_id = %s",
-            (peer_id,),
+            "UPDATE tickets SET details = %s WHERE id = %s",
+            (
+                Jsonb(
+                    {
+                        "l2_branch": {
+                            "failures": previous_failures,
+                            "snapshot": snapshot,
+                            "progress": {
+                                "phase": "initial",
+                                "pool": [target_id],
+                                "cursor": 0,
+                                "winners": [],
+                            },
+                        }
+                    }
+                ),
+                current_id,
+            ),
         )
-    worker_under_test.handle(current_id)
-    status, branch = ticket_branch(database_url, current_id)
+    store = PointStore({peer_id.removeprefix("tkt_"): {"linked": True, "revision": revision}})
+    service = BranchService(branch.service.embedder, store)
+    index_worker = L2IndexWorker(database_url, None, service)
+
+    def unavailable(*_args: Any, **_kwargs: Any) -> None:
+        raise StoreError("sample store unavailable")
+
+    with monkeypatch.context() as patch:
+
+        def choose_then_interrupt(task: Any) -> AgentResult:
+            decision = choose(task)
+            if reason == "StoreError":
+                patch.setattr(store, "search", unavailable)
+            else:
+                with psycopg.connect(database_url) as conn:
+                    enqueue(conn, peer_id)
+                if reason == "index_failed":
+                    with monkeypatch.context() as failed_write:
+                        failed_write.setattr(store, "upsert", unavailable)
+                        with pytest.raises(StoreError):
+                            index_worker.handle(peer_id)
+            return decision
+
+        replace(branch, run=choose_then_interrupt, service=service).handle(current_id)
+    status, state = ticket_branch(database_url, current_id)
+    assert status == "escalated"
+    assert (state["coverage"], state["reason"], state["progress"]) == ("incomplete", reason, {})
+    assert state["failures"] == previous_failures
+    if reason == "index_pending":
+        assert state["snapshot"][0]["incident_id"] == target_id
+    else:
+        assert state["snapshot"] == snapshot
+    assert incident_row(database_url, target_id)["ticket_ids"] == [peer_id]
+
+    if reason != "StoreError":
+        assert peer_id in index_worker.poll(10)
+        index_worker.handle(peer_id)
+        with psycopg.connect(database_url) as conn:
+            assert conn.execute(
+                "SELECT indexed_revision = revision, failed_revision FROM l2_ticket_index_jobs "
+                "WHERE ticket_id = %s",
+                (peer_id,),
+            ).fetchone() == (True, None)
+    if reason != "index_pending":
+        assert state["next_retry_at"] == now[0] + branch.settings.failure_retry_delay_ms
+        assert current_id not in branch.poll(10)
+        now[0] = state["next_retry_at"]
+    replace(branch, service=service).handle(current_id)
+    status, state = ticket_branch(database_url, current_id)
     assert status == "linked"
-    assert (branch["coverage"], branch["reason"], branch["failures"]) == (
+    assert (state["coverage"], state["reason"], state["failures"]) == (
         "complete",
         "paths_found",
-        0,
+        previous_failures,
     )
     assert len(calls) == 2
+    assert set(incident_row(database_url, target_id)["ticket_ids"]) == {peer_id, current_id}
 
 
-def test_index_pending_at_start_keeps_progress_and_failures(
+@pytest.mark.parametrize("reason", ["index_pending", "index_failed"])
+def test_index_wait_at_start_keeps_progress_and_failures(
     l2_database: tuple[str, dict[str, Any]],
+    reason: str,
 ) -> None:
     database_url, sample = l2_database
     target_id = prepare_graph_candidate(database_url, sample)
@@ -2183,14 +2487,21 @@ def test_index_pending_at_start_keeps_progress_and_failures(
             (Jsonb(saved), current_id),
         )
         enqueue(conn, peer_id)
+        if reason == "index_failed":
+            conn.execute(
+                "UPDATE l2_ticket_index_jobs SET failed_revision = revision WHERE ticket_id = %s",
+                (peer_id,),
+            )
 
     worker_under_test.handle(current_id)
     status, branch = ticket_branch(database_url, current_id)
     assert status == "escalated"
-    assert (branch["coverage"], branch["reason"]) == ("incomplete", "index_pending")
+    assert (branch["coverage"], branch["reason"]) == ("incomplete", reason)
     assert branch["progress"] == saved["progress"]
     assert branch["snapshot"] == saved["snapshot"]
     assert branch["failures"] == 2
+    if reason == "index_failed":
+        assert branch["next_retry_at"] == sample["now"] + 300_000
 
 
 class PointStore:
@@ -2210,6 +2521,40 @@ class PointStore:
 
     def upsert(self, point_id: str, _vector: list[float], payload: dict[str, Any]) -> None:
         self.points[point_id] = payload
+
+    def search(self, _vector, limit, filters, *, offset=0, score_threshold=None):
+        hits = [
+            SearchHit(point_id, 0.9, payload)
+            for point_id, payload in sorted(self.points.items())
+            if all(payload.get(key) == value for key, value in filters.items())
+        ]
+        return tuple(hits[offset : offset + limit])
+
+
+def test_failed_nonlinked_index_without_point_does_not_block_branch(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    database_url, sample = l2_database
+    target_id = prepare_graph_candidate(database_url, sample)
+    linked_id, current_id = (ticket["id"] for ticket in sample["tickets"])
+    branch = worker(database_url, run=choose_first_candidate([]))
+    with psycopg.connect(database_url) as conn:
+        enqueue(conn, current_id)
+        conn.execute(
+            "UPDATE l2_ticket_index_jobs SET failed_revision = revision WHERE ticket_id = %s",
+            (current_id,),
+        )
+        revision = conn.execute(
+            "SELECT revision FROM l2_ticket_index_jobs WHERE ticket_id = %s", (linked_id,)
+        ).fetchone()[0]
+    store = PointStore({linked_id.removeprefix("tkt_"): {"linked": True, "revision": revision}})
+    service = BranchService(branch.service.embedder, store)
+
+    replace(branch, service=service).handle(current_id)
+    status, state = ticket_branch(database_url, current_id)
+    assert status == "linked"
+    assert state["coverage"] == "complete"
+    assert set(incident_row(database_url, target_id)["ticket_ids"]) == {linked_id, current_id}
 
 
 def test_index_ready_counts_only_linked_tickets(l2_database: tuple[str, dict[str, Any]]) -> None:

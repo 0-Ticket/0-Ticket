@@ -1,5 +1,6 @@
 """모든 유사 Ticket 후보를 이어서 검토하고 Incident 분류를 저장하는 L2 워커."""
 
+import logging
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -11,21 +12,31 @@ from psycopg.types.json import Jsonb
 
 from soc.agent import AgentResult, AgentTask, run_agent
 from soc.l2.branch import build_branch
-from soc.l2.branch.candidates import find_candidates, index_ready
+from soc.l2.branch.candidates import IndexWriteFailed, find_candidates, index_ready
 from soc.l2.branch.decide import Candidate, Decision, make_task, resolve_decision
 from soc.l2.branch.embed import embedding_text
 from soc.l2.branch.graph import read_graph
 from soc.l2.branch.runtime import BranchService, get_service
 from soc.l2.branch.store import save_branch
 from soc.l2.config import BranchSettings, read_settings
+from soc.store import StoreError
 from soc.store.config import StoreSettings
 from soc.store.config import read_settings as read_store_settings
 
 Run = Callable[[AgentTask], AgentResult]
+_RETRYABLE_DEPENDENCY_FAILURES = {"provider_error", "rate_limited", "log_error"}
+_LOGGER = logging.getLogger(__name__)
 
 
 class BranchFailure(Exception):
     pass
+
+
+class _BranchDependencyWait(Exception):
+    def __init__(self, reason: str, *, clear_progress: bool = False) -> None:
+        self.reason = reason
+        self.clear_progress = clear_progress
+        super().__init__(reason)
 
 
 def _snapshot(vectors: Any) -> list[dict[str, Any]]:
@@ -75,7 +86,8 @@ class L2BranchWorker:
             rows = conn.execute(
                 """SELECT id FROM tickets WHERE status = 'escalated'
                 AND COALESCE((details #>> '{l2_branch,next_retry_at}')::bigint, 0) <= %s
-                ORDER BY id LIMIT %s""",
+                ORDER BY COALESCE((details #>> '{l2_branch,next_retry_at}')::bigint,
+                    floor(extract(epoch FROM updated_at) * 1000)::bigint), id LIMIT %s""",
                 (now_ms, limit),
             ).fetchall()
         return [row[0] for row in rows]
@@ -169,10 +181,30 @@ class L2BranchWorker:
                     )
                     return
                 self._classify(conn, context, candidates, state, now_ms, service, snapshot)
+            except _BranchDependencyWait as exc:
+                self._wait_for_dependency(
+                    conn, ticket_id, exc.reason, clear_progress=exc.clear_progress
+                )
+            except IndexWriteFailed:
+                self._wait_for_dependency(conn, ticket_id, "index_failed")
+            except StoreError:
+                self._wait_for_dependency(conn, ticket_id, StoreError.__name__)
             except BranchFailure as exc:
-                _failure(conn, ticket_id, str(exc), now_ms, self.settings)
+                _failure(
+                    conn,
+                    ticket_id,
+                    str(exc),
+                    int(self.clock().timestamp() * 1000),
+                    self.settings,
+                )
             except Exception as exc:
-                _failure(conn, ticket_id, type(exc).__name__, now_ms, self.settings)
+                _failure(
+                    conn,
+                    ticket_id,
+                    type(exc).__name__,
+                    int(self.clock().timestamp() * 1000),
+                    self.settings,
+                )
 
     def _classify(
         self,
@@ -220,6 +252,8 @@ class L2BranchWorker:
                 return
             decision = resolve_decision(result, batch)
             if decision.source == "error":
+                if decision.fallback in _RETRYABLE_DEPENDENCY_FAILURES:
+                    raise _BranchDependencyWait(decision.fallback)
                 raise BranchFailure(decision.fallback or "model_error")
             calls += 1
             if decision.incident_id is not None:
@@ -256,21 +290,27 @@ class L2BranchWorker:
         service: BranchService,
         snapshot: list[dict[str, Any]],
     ) -> None:
-        if not index_ready(conn, service):
-            # 색인이 끝날 때까지 기다린 진행은 믿지 않고 다음 주기에 처음부터 다시 분류한다.
-            state["coverage"] = "incomplete"
-            state["reason"] = "index_pending"
-            state["progress"] = {}
-            _record(conn, context.ticket["id"], state)
-            return
-        fresh = find_candidates(
-            conn,
-            service,
-            embedding_text(context),
-            context.ticket["id"],
-            min_score=self.settings.min_score,
-            max_incident_tickets=self.settings.max_incident_tickets,
-        )
+        try:
+            if not index_ready(conn, service):
+                # 색인이 끝날 때까지 기다린 진행은 믿지 않고 다음 주기에 처음부터 다시 분류한다.
+                state["coverage"] = "incomplete"
+                state["reason"] = "index_pending"
+                state["progress"] = {}
+                _record(conn, context.ticket["id"], state)
+                return
+            fresh = find_candidates(
+                conn,
+                service,
+                embedding_text(context),
+                context.ticket["id"],
+                min_score=self.settings.min_score,
+                max_incident_tickets=self.settings.max_incident_tickets,
+            )
+        except IndexWriteFailed:
+            raise _BranchDependencyWait("index_failed", clear_progress=True) from None
+        except StoreError:
+            # 마무리 검증에 실패한 진행은 복구 뒤 처음부터 다시 검토한다.
+            raise _BranchDependencyWait(StoreError.__name__, clear_progress=True) from None
         if not _same_candidates(snapshot, _snapshot(fresh)):
             state["reason"] = "candidates_changed"
             state["progress"] = {}
@@ -293,6 +333,30 @@ class L2BranchWorker:
         if not saved.saved and saved.reason:
             raise BranchFailure(saved.reason)
 
+    def _wait_for_dependency(
+        self,
+        conn: psycopg.Connection,
+        ticket_id: str,
+        reason: str,
+        *,
+        clear_progress: bool = False,
+    ) -> None:
+        next_retry_at = int(self.clock().timestamp() * 1000) + self.settings.failure_retry_delay_ms
+        patch: dict[str, Any] = {
+            "coverage": "incomplete",
+            "reason": reason,
+            "next_retry_at": next_retry_at,
+        }
+        if clear_progress:
+            patch["progress"] = {}
+        if _patch_branch_state(conn, ticket_id, patch):
+            _LOGGER.warning(
+                "L2 branch dependency wait reason=%s ticket_id=%s next_retry_at=%s",
+                reason,
+                ticket_id,
+                next_retry_at,
+            )
+
 
 def _record(conn: psycopg.Connection, ticket_id: str, state: dict[str, Any]) -> None:
     conn.execute(
@@ -304,12 +368,21 @@ def _record(conn: psycopg.Connection, ticket_id: str, state: dict[str, Any]) -> 
 
 def _mark_index_pending(conn: psycopg.Connection, ticket_id: str) -> None:
     """이전 진행·실패 횟수를 지우지 않고 색인 대기 사유만 덮어쓴다."""
-    conn.execute(
+    _patch_branch_state(
+        conn,
+        ticket_id,
+        {"coverage": "incomplete", "reason": "index_pending"},
+    )
+
+
+def _patch_branch_state(conn: psycopg.Connection, ticket_id: str, patch: dict[str, Any]) -> bool:
+    updated = conn.execute(
         """UPDATE tickets SET details = jsonb_set(details, '{l2_branch}',
         COALESCE(details->'l2_branch', '{}'::jsonb) || %s), updated_at = now()
-        WHERE id = %s AND status = 'escalated'""",
-        (Jsonb({"coverage": "incomplete", "reason": "index_pending"}), ticket_id),
-    )
+        WHERE id = %s AND status = 'escalated' RETURNING id""",
+        (Jsonb(patch), ticket_id),
+    ).fetchone()
+    return updated is not None
 
 
 def _failure(

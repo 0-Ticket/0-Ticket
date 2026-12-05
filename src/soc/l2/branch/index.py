@@ -1,6 +1,7 @@
 """Ticket별 대기 버전을 Qdrant 분류 색인에 반영한다."""
 
 import argparse
+import json
 import os
 import sys
 from dataclasses import dataclass
@@ -14,6 +15,21 @@ from soc.l2.branch.read import read_branch_data
 from soc.l2.branch.runtime import BranchService, get_service
 from soc.store import CollectionMissing
 from soc.store.config import read_settings
+
+_L2_HELD_PREDICATE = "status = 'held' AND details->'l2_branch'->>'held_by' = 'l2_branch'"
+_L2_RESUME_UPDATE = """UPDATE tickets SET status = 'escalated',
+    details = jsonb_set(details, '{l2_branch}',
+        (details->'l2_branch') - 'next_retry_at' - 'progress' - 'held_by'
+        || '{"failures": 0}'::jsonb)"""
+
+
+def _resume_predicate(reason: str | None = None) -> tuple[str, tuple[str, ...]]:
+    predicate = _L2_HELD_PREDICATE
+    params: tuple[str, ...] = ()
+    if reason is not None:
+        predicate += " AND details->'l2_branch'->>'reason' = %s"
+        params = (reason,)
+    return predicate, params
 
 
 def index_one(conn: psycopg.Connection, ticket_id: str, service: BranchService) -> bool:
@@ -138,16 +154,30 @@ def resume(database_url: str, ticket_id: str) -> bool:
     """L2 분류 오류로 보류된 Ticket 하나만 재개한다."""
     with psycopg.connect(database_url) as conn:
         row = conn.execute(
-            """UPDATE tickets SET status = 'escalated',
-            details = jsonb_set(details, '{l2_branch}',
-                (details->'l2_branch') - 'next_retry_at' - 'progress' - 'held_by'
-                || '{"failures": 0}'::jsonb)
-            WHERE id = %s AND status = 'held'
-              AND details->'l2_branch'->>'held_by' = 'l2_branch'
+            f"""{_L2_RESUME_UPDATE}
+            WHERE id = %s AND {_L2_HELD_PREDICATE}
             RETURNING id""",
             (ticket_id,),
         ).fetchone()
     return row is not None
+
+
+def resume_all(
+    database_url: str, *, reason: str | None = None, dry_run: bool = False
+) -> dict[str, Any]:
+    """재개할 L2 분류 보류 Ticket을 모두 찾거나 재개한다."""
+    predicate, params = _resume_predicate(reason)
+    if dry_run:
+        query = f"SELECT id FROM tickets WHERE {predicate}"
+    else:
+        query = f"""{_L2_RESUME_UPDATE}
+            WHERE {predicate}
+            RETURNING id"""
+    with psycopg.connect(database_url) as conn:
+        rows = conn.execute(query, params).fetchall()
+    ticket_ids = [row[0] for row in rows]
+    ticket_ids.sort()
+    return {"count": len(ticket_ids), "ticket_ids": ticket_ids}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -156,14 +186,29 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("check")
     reindex_cmd = sub.add_parser("reindex")
     reindex_cmd.add_argument("--recreate", action="store_true")
-    sub.add_parser("resume").add_argument("ticket_id")
+    resume_cmd = sub.add_parser("resume")
+    resume_cmd.add_argument("ticket_id", nargs="?")
+    resume_cmd.add_argument("--all", dest="resume_all", action="store_true")
+    resume_cmd.add_argument("--reason")
+    resume_cmd.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    if args.command == "resume":
+        if args.resume_all and args.ticket_id is not None:
+            resume_cmd.error("ticket_id와 --all은 함께 사용할 수 없다")
+        if not args.resume_all and args.ticket_id is None:
+            resume_cmd.error("resume에는 ticket_id 또는 --all이 필요하다")
+        if not args.resume_all and (args.reason is not None or args.dry_run):
+            resume_cmd.error("--reason과 --dry-run은 --all과 함께 사용해야 한다")
     database_url = os.environ.get("DATABASE_URL")
     if not database_url:
         parser.error("DATABASE_URL이 필요하다")
     try:
         if args.command == "resume":
-            print("resumed" if resume(database_url, args.ticket_id) else "not_l2_held")
+            if args.resume_all:
+                result = resume_all(database_url, reason=args.reason, dry_run=args.dry_run)
+                print(json.dumps(result, ensure_ascii=False))
+            else:
+                print("resumed" if resume(database_url, args.ticket_id) else "not_l2_held")
             return 0
         from soc.store.config import load_config
 

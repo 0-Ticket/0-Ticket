@@ -1,0 +1,19 @@
+{
+  "review_delay_ms": 600000,
+  "previous_failures": 1,
+  "poll_queue": [
+    {"updated_offset_ms": -1000, "retry_offset_ms": 1000},
+    {"updated_offset_ms": -500, "retry_offset_ms": -100},
+    {"updated_offset_ms": -300, "retry_offset_ms": null},
+    {"updated_offset_ms": -900, "retry_offset_ms": -300},
+    {"updated_offset_ms": -200, "retry_offset_ms": null}
+  ],
+  "holds": [
+    {"status": "held", "held_by": "l2_branch", "reason": "format_error"},
+    {"status": "held", "held_by": "l2_branch", "reason": "format_error"},
+    {"status": "held"},
+    {"status": "held", "held_by": "l2_branch", "reason": "not_in_candidates"},
+    {"status": "escalated", "held_by": "l2_branch", "reason": "format_error"},
+    {"status": "held", "held_by": "l2_branch", "reason": "not_in_candidates"}
+  ]
+}
