@@ -238,10 +238,22 @@ class VectorStore:
             for p in found
         )
 
-    def count(self) -> int:
-        """분류 색인 준비 확인에 쓰는 전체 point 수."""
+    def count(self, filters: dict[str, FilterValue] | None = None) -> int:
+        """point 수. filters가 있으면 payload 동등 조건 AND로 좁혀 센다(분류 색인 준비 확인).
+
+        인자:
+            filters: search와 같은 동등 조건. None이거나 비었으면 전체를 센다.
+
+        발생:
+            ValueError: 필터가 올바르지 않을 때.
+            CollectionMissing: 컬렉션이 없을 때.
+            StoreError: 그 밖의 Qdrant 실패.
+        """
+        condition = build_filter(filters) if filters else None
         with _wrapped("point 수를 확인하지 못했다", self._collection):
-            return int(self._client.count(self._collection, exact=True).count)
+            return int(
+                self._client.count(self._collection, count_filter=condition, exact=True).count
+            )
 
     def point_payload(self, point_id: str) -> dict[str, Any] | None:
         """정합성 점검용 point payload. 없으면 None."""
