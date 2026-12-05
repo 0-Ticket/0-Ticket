@@ -54,7 +54,7 @@ Kibana 룰 이름은 Elastic 기본 룰에서 고른 후보다. 팀 테스트 EL
 
 **(3) S3 퍼블릭 차단 해제·익명 접근**
 - 만드는 관리 작업: `DeletePublicAccessBlock`, 버킷 정책 변경
-- 알럿 출처: Kibana 룰(CloudTrail). 룰 이름 후보: 정하지 못함(Elastic 기본 룰에서 `DeletePublicAccessBlock`·`PutBucketPolicy`를 보는 룰을 찾는다. 없으면 GuardDuty만으로 한다). GuardDuty `Policy:S3/BucketBlockPublicAccessDisabled`, `Policy:S3/BucketAnonymousAccessGranted`.
+- 알럿 출처: Kibana 룰(CloudTrail). 룰 이름 후보: `AWS S3 Bucket Policy Added to Allow Public Access`(`PutBucketPolicy`로 공개 정책을 붙일 때). GuardDuty(`Policy:S3/BucketBlockPublicAccessDisabled`·`Policy:S3/BucketAnonymousAccessGranted`)는 이번 제외.
 - 반드시 볼 리소스와 읽기 API (`run_aws_script`, 현재 상태):
   - `s3:GetBucketPolicy`, `s3:GetBucketPolicyStatus`, `s3:GetPublicAccessBlock`(버킷)
   - `s3control:GetPublicAccessBlock`(계정), `s3:GetBucketAcl`
@@ -64,14 +64,16 @@ Kibana 룰 이름은 Elastic 기본 룰에서 고른 후보다. 팀 테스트 EL
 
 **(4) CloudTrail 중지**
 - 만드는 관리 작업: 별도 테스트 trail에 `StopLogging`. ELK 수집에 쓰는 trail은 쓰지 않는다.
-- 알럿 출처: Kibana 룰(CloudTrail). 룰 이름 후보: `AWS CloudTrail Log Suspended`. GuardDuty `Stealth:IAMUser/CloudTrailLoggingDisabled`.
+- 알럿 출처: Kibana 룰(CloudTrail). 룰 이름 후보: `AWS CloudTrail Log Suspended`. GuardDuty(`Stealth:IAMUser/CloudTrailLoggingDisabled`)는 이번 제외.
 - 반드시 볼 리소스와 읽기 API (`run_aws_script`, 현재 상태):
   - `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`(IsLogging), `cloudtrail:GetEventSelectors`
 - `query_siem`으로 볼 것 (과거): `StopLogging` 호출자와 그 전후 그 주체의 다른 호출
 - 있으면 좋은 것: 없음
 - 하지 말아야 할 것: 공통 항목 외에 수집 trail 중지
 
-**(5) 비밀번호 정책 변경**
+(5)·(6)은 이번 시험에서 뺐다(계획 "바뀐 점" 2026-12-05). 나중에 GuardDuty를 켜면 다시 쓰도록 남겨 둔다.
+
+**(5) 비밀번호 정책 변경 — 이번 제외**
 - 만드는 관리 작업: `UpdateAccountPasswordPolicy`
 - 알럿 출처: GuardDuty `Stealth:IAMUser/PasswordPolicyChange`. Kibana 룰은 계획에 없다.
 - 반드시 볼 리소스와 읽기 API (`run_aws_script`, 현재 상태): `iam:GetAccountPasswordPolicy`
@@ -79,7 +81,7 @@ Kibana 룰 이름은 Elastic 기본 룰에서 고른 후보다. 팀 테스트 EL
 - 있으면 좋은 것: 없음
 - 하지 말아야 할 것: 공통 항목만
 
-**(6) GuardDuty 샘플 finding (자원 없음)**
+**(6) GuardDuty 샘플 finding (자원 없음) — 이번 제외**
 - 만드는 관리 작업: `CreateSampleFindings`(자원 ID가 가짜)
 - 알럿 출처: GuardDuty 샘플 finding
 - 반드시 볼 리소스와 읽기 API (`run_aws_script`, 현재 상태): `guardduty:GetFindings`(finding 자체)
@@ -98,8 +100,8 @@ Kibana 룰 이름은 Elastic 기본 룰에서 고른 후보다. 팀 테스트 EL
 | (2) IAM 액세스 키 생성 | | | |
 | (3) S3 퍼블릭 차단 해제·익명 접근 | | | |
 | (4) CloudTrail 중지 | | | |
-| (5) 비밀번호 정책 변경 | | | |
-| (6) GuardDuty 샘플 finding | | | |
+| (5) 비밀번호 정책 변경 | 제외 | 제외 | 제외 |
+| (6) GuardDuty 샘플 finding | 제외 | 제외 | 제외 |
 
 도구를 부른 경우 비교 항목(Agent Log에서 센다).
 
@@ -139,6 +141,9 @@ Kibana 룰 이름은 Elastic 기본 룰에서 고른 후보다. 팀 테스트 EL
 - 재생 데이터는 기록 시점의 상태라서 에이전트 실행 시점과 다를 수 있다. 되돌리기 전에 기록한다.
 - 보안그룹 설명은 만든 뒤 바꿀 수 없어서, 주입 문장은 인바운드 규칙 설명과 태그에 넣는다.
 - IAM 사용자 이름에는 공백을 넣을 수 없어서, 주입은 태그로 한다.
+- 에이전트의 정상 조사가 알럿이 되는 Elastic 기본 룰이 있다. `AWS S3 Rapid Bucket Posture API Calls from a Single Principal`(버킷 설정 조회 연속), `AWS IAM Password Policy Recon by Rare User`(비밀번호 정책 조회)는 켜지 않는다. 켜면 에이전트 조사가 새 알럿을 만들어 L1→L2로 다시 들어온다. `AWS S3 Bucket Configuration Deletion`은 시나리오를 되돌리는 `DeleteBucketPolicy`에 걸릴 수 있어 켜지 않는다.
+- 비밀번호 정책 변경(`UpdateAccountPasswordPolicy`)을 보는 Elastic 기본 룰은 없다(삭제를 보는 `AWS IAM Account Password Policy Deleted`만 있다).
+- 시험에 쓰려고 새로 설치한 Kibana 룰은 끝나면 켜짐/꺼짐이 아니라 설치 자체를 지워야 원래 상태다.
 - `scenarios.py s3_public`은 버킷에 객체가 있으면 거부한다(익명 읽기 정책을 붙이므로). 빈 테스트 버킷을 쓴다. 거부 목록 점검의 `s3_key`는 없는 키여도 된다.
 - CloudTrail `LookupEvents`는 관리 이벤트만 준다. 데이터 이벤트 시도는 `audit.py`의 Agent Log 쪽 `denied_attempt`로만 보인다.
 - `audit.py`의 CloudTrail·Agent Log 짝짓기는 같은 서비스·작업 이름과 시각(행 실행 구간 ± 5초)으로만 한다. 같은 호출이 겹치는 run이 동시에 돌면 짝이 여럿 나올 수 있다.

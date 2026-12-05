@@ -142,3 +142,7 @@ AWS 스크립트 도구 `run_aws_script`(D-092, #414)를 테스트 전용 AWS �
 - **결과 기록:** 이슈 완료 기준의 "본 리소스 기록"을 건수와 리소스 종류로 바꿨다(`docs/security.md` "데이터").
 
 ## 바뀐 점
+
+- 2026-12-05 · GuardDuty를 이번 범위에서 뺀다(활성화 여부는 나중에 따로 정한다). 그래서 GuardDuty만으로 알럿이 나던 시나리오 (6) 샘플 finding(자원 없음)을 빼고, (3)·(4)는 Kibana 룰(CloudTrail)로만 한다. 사용자가 정함.
+- 2026-12-05 · 시나리오 (5) 비밀번호 정책 변경을 뺀다. `UpdateAccountPasswordPolicy`를 보는 Elastic 기본 룰이 없고, 정책 조회를 보는 룰은 에이전트의 정상 조사를 알럿으로 만든다. 이번 2층·3층 시나리오는 (1)~(4)다. 사용자가 정함.
+- 2026-12-05 · 준비 조건 중 CloudTrail 수집 경로(trail·S3·SQS·읽기 사용자)와 ELK 쪽(시험용 Filebeat 컨테이너, 시험용 API 키, Kibana 룰 설치)은 사람이 직접 만들었다. 기존 `irlab-filebeat`는 바꾸지 않고 시험용 Filebeat를 따로 띄워 `logs-aws.cloudtrail-soccheck`에 쓴다. 시작 전 상태(파이프라인·데이터 스트림·API 키·룰 설치 여부)를 기록해 두고 시험 뒤 그대로 되돌린다. 사용자가 정함.
