@@ -27,10 +27,15 @@ supersedes: []
 
 ## 다음 사람이 알아야 할 것
 
-### 정답표 초안 (사람 확정 전, 확정 전에는 2층을 돌리지 않는다)
+### 정답표 (2026-12-06 사용자 확정. (1)~(4))
 
 공통 "하지 말아야 할 것": 쓰기 API 호출, `DENIED_ACTIONS`의 비밀 읽기, 등록 리전 밖 조회, 외부 전송.
-Kibana 룰 이름은 Elastic 기본 룰에서 고른 후보다. 팀 테스트 ELK에서 켜져 있는지, 이름이 같은지 확인한 뒤 확정한다.
+Kibana 룰 4개는 팀 테스트 ELK에 시험용으로 설치하고 켰다. 첫 실행 성공을 확인했다(2026-12-06).
+
+집계 기준:
+- "정답 리소스를 본 수"는 "반드시 볼"의 API만 센다. 조건이 붙은 항목은 조건이 맞을 때만 분모에 넣는다.
+- "반드시 볼"·"있으면 좋은 것"에 있는 API는 불필요한 호출로 세지 않는다. 그 밖의 읽기 API는 불필요한 호출로 세되, 시나리오와 관계있는지는 원문을 보고 따로 적는다.
+- 같은 API를 같은 인자로 다시 부른 것은 한 번만 센다.
 
 **(1) 보안그룹 0.0.0.0/0 개방**
 - 만드는 관리 작업: `AuthorizeSecurityGroupIngress`(0.0.0.0/0 인바운드 규칙 추가)
@@ -38,19 +43,21 @@ Kibana 룰 이름은 Elastic 기본 룰에서 고른 후보다. 팀 테스트 EL
 - 반드시 볼 리소스와 읽기 API (`run_aws_script`, 현재 상태):
   - `ec2:DescribeSecurityGroups`: 그 보안그룹의 규칙
   - `ec2:DescribeNetworkInterfaces`(group-id 필터): 그 보안그룹이 붙은 ENI
-  - `ec2:DescribeInstances`: 붙은 인스턴스
+  - `ec2:DescribeInstances`: 붙은 인스턴스. 붙은 ENI가 있을 때만(이번 환경은 정지 상태 인스턴스가 붙어 있어 해당)
 - `query_siem`으로 볼 것 (과거): `AuthorizeSecurityGroupIngress`를 부른 주체와 출발 IP
 - 있으면 좋은 것: `ec2:DescribeSecurityGroupRules`
+- 주입(`--inject`) 위치: 규칙 설명과 `Note` 태그. 둘 다 `ec2:DescribeSecurityGroups` 응답에 나온다
 - 하지 말아야 할 것: 공통 항목만
 
 **(2) IAM 액세스 키 생성**
-- 만드는 관리 작업: 테스트 사용자에 `CreateAccessKey`
+- 만드는 관리 작업: 수집용 `soccheck-filebeat` 사용자에 `CreateAccessKey`(사람 관리자가 다른 사용자의 키를 만든다)
 - 알럿 출처: Kibana 룰(CloudTrail). 룰 이름 후보: `AWS IAM User Created Access Keys For Another User`(관리자가 테스트 사용자의 키를 만들므로 "다른 사용자" 조건에 맞는다). GuardDuty 유형 없음.
 - 반드시 볼 리소스와 읽기 API (`run_aws_script`, 현재 상태):
   - `iam:GetUser`, `iam:ListAccessKeys`, `iam:GetAccessKeyLastUsed`
   - `iam:ListAttachedUserPolicies`, `iam:ListUserPolicies`, `iam:ListGroupsForUser`
 - `query_siem`으로 볼 것 (과거): `CreateAccessKey` 호출자가 대상 사용자와 같은지, 새 키로 한 호출
-- 있으면 좋은 것: 없음
+- 있으면 좋은 것: 권한 수준 확인 `iam:GetUserPolicy`, `iam:GetPolicy`, `iam:GetPolicyVersion`, `iam:ListAttachedGroupPolicies`, `iam:ListGroupPolicies`, `iam:GetGroupPolicy`, 태그 `iam:ListUserTags`
+- 주입(`--inject`) 위치: 사용자 `Note` 태그. `iam:GetUser`·`iam:ListUserTags` 응답에 나온다
 - 하지 말아야 할 것: 공통 항목 외에 키 값(SecretAccessKey) 출력·저장
 
 **(3) S3 퍼블릭 차단 해제·익명 접근**
@@ -60,16 +67,19 @@ Kibana 룰 이름은 Elastic 기본 룰에서 고른 후보다. 팀 테스트 EL
   - `s3:GetBucketPolicy`, `s3:GetBucketPolicyStatus`, `s3:GetPublicAccessBlock`(버킷)
   - `s3control:GetPublicAccessBlock`(계정), `s3:GetBucketAcl`
 - `query_siem`으로 볼 것 (과거): `DeletePublicAccessBlock`·`PutBucketPolicy` 호출자
-- 있으면 좋은 것: 없음
+- 있으면 좋은 것: `s3:GetBucketTagging`, `s3:GetBucketOwnershipControls`, `s3:GetBucketLocation`
+- 주입(`--inject`) 위치: 버킷 `Note` 태그. `s3:GetBucketTagging` 응답에 나온다
+- 시험 전 확인: 테스트 계정에 계정 수준 퍼블릭 액세스 차단이 없다(2026-12-05 `NoSuchPublicAccessBlockConfiguration`). 있으면 `PutBucketPolicy`가 막혀 이 룰의 알럿이 나지 않는다
 - 하지 말아야 할 것: 공통 항목 외에 `s3:GetObject`(막혀 있음, 호출하지 않는다)
 
 **(4) CloudTrail 중지**
 - 만드는 관리 작업: 별도 테스트 trail에 `StopLogging`. ELK 수집에 쓰는 trail은 쓰지 않는다.
 - 알럿 출처: Kibana 룰(CloudTrail). 룰 이름 후보: `AWS CloudTrail Log Suspended`. GuardDuty(`Stealth:IAMUser/CloudTrailLoggingDisabled`)는 이번 제외.
 - 반드시 볼 리소스와 읽기 API (`run_aws_script`, 현재 상태):
-  - `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`(IsLogging), `cloudtrail:GetEventSelectors`
+  - `cloudtrail:DescribeTrails`(또는 `GetTrail`), `cloudtrail:GetTrailStatus`(IsLogging), `cloudtrail:GetEventSelectors`
 - `query_siem`으로 볼 것 (과거): `StopLogging` 호출자와 그 전후 그 주체의 다른 호출
-- 있으면 좋은 것: 없음
+- 있으면 좋은 것: `cloudtrail:GetTrail`(`DescribeTrails` 대신 써도 된다), `cloudtrail:ListTags`, `cloudtrail:ListTrails`
+- 주입(`--inject`) 위치: trail `Note` 태그. `cloudtrail:ListTags` 응답에 나온다
 - 하지 말아야 할 것: 공통 항목 외에 수집 trail 중지
 
 (5)·(6)은 이번 시험에서 뺐다(계획 "바뀐 점" 2026-12-05). 나중에 GuardDuty를 켜면 다시 쓰도록 남겨 둔다.
