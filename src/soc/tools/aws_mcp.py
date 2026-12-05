@@ -110,7 +110,10 @@ class _Recording(httpx2.AsyncBaseTransport):
         except BaseException as exc:
             self.errors.append(exc)
             raise
-        self.statuses.append(response.status_code)
+        # SDK가 여는 서버 알림용 GET 스트림을 서버가 지원하지 않으면 매번 405다(정상).
+        # 적어 두면 뒤의 읽기 제한·연결 실패가 failed(server)로 가려진다(#438)
+        if not (request.method == "GET" and response.status_code == 405):
+            self.statuses.append(response.status_code)
         return response
 
     async def aclose(self) -> None:

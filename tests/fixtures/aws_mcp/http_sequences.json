@@ -1,0 +1,34 @@
+{
+  "_comment": "손으로 만든 HTTP 순서(#438). 실제 AWS MCP 서버에서 관찰한 순서를 본떴다: SDK가 initialize(POST 200) → 알림(POST 202) 뒤 서버 알림용 GET 스트림을 열려다 405를 받고, 도구 호출 POST가 읽기 제한에 걸린다. GET 405는 서버가 GET 스트림을 지원하지 않는다는 뜻이라 매번 난다.",
+  "read_timeout_after_get_405": {
+    "steps": [
+      {"method": "POST", "status": 200},
+      {"method": "POST", "status": 202},
+      {"method": "GET", "status": 405},
+      {"method": "GET", "status": 405},
+      {"method": "POST", "error": "ReadTimeout"}
+    ],
+    "expect": {"code": "timeout", "reason": "network"}
+  },
+  "connect_error_after_get_405": {
+    "steps": [
+      {"method": "POST", "status": 200},
+      {"method": "GET", "status": 405},
+      {"method": "POST", "error": "ConnectError"}
+    ],
+    "expect": {"code": "unavailable", "reason": "connection"}
+  },
+  "post_405_is_still_a_server_failure": {
+    "steps": [
+      {"method": "POST", "status": 405}
+    ],
+    "expect": {"code": "failed", "reason": "server"}
+  },
+  "post_403_after_get_405_is_auth": {
+    "steps": [
+      {"method": "GET", "status": 405},
+      {"method": "POST", "status": 403}
+    ],
+    "expect": {"code": "failed", "reason": "auth"}
+  }
+}
