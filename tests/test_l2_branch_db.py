@@ -2338,7 +2338,9 @@ def test_candidate_closed_or_full_restarts_twelve_candidate_review(
     # 옛 진행(최종 후보 3건)을 이어 쓰면 1번만 부른다. 처음부터 다시 보면 초기 3번이다.
     assert len(calls) == 3
     assert status == "escalated"
-    assert pairs[7][1] not in branch["progress"]["pool"]
+    # 처음부터 다시 보면 바뀐 뒤의 후보 전부를 한 번씩 본다(옛 진행이면 최종 후보 3건만 본다).
+    seen = {item["incident_id"] for call in calls for item in call.data["candidates"]}
+    assert seen == {incident for n, (_, incident) in enumerate(pairs) if n != 7}
 
 
 def test_updated_at_change_during_model_run_does_not_restart_finish(
@@ -2393,3 +2395,37 @@ def test_candidate_closed_during_model_run_restarts_finish(
     status, branch = ticket_branch(database_url, current_id)
     assert status == "escalated"
     assert (branch["reason"], branch["progress"]) == ("candidates_changed", {})
+
+
+def test_linked_ticket_without_index_job_is_not_ready(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    database_url, sample = l2_database
+    linked_id = sample["tickets"][0]["id"]
+    with psycopg.connect(database_url) as conn:
+        conn.execute("UPDATE tickets SET status = 'linked' WHERE id = %s", (linked_id,))
+        conn.execute("DELETE FROM l2_ticket_index_jobs WHERE ticket_id = %s", (linked_id,))
+    # point는 있어도 job 행이 없으면 연결 Ticket의 색인 상태를 알 수 없으니 준비되지 않은 것이다.
+    service = BranchService(None, PointStore({linked_id.removeprefix("tkt_"): {"linked": True}}))
+    with psycopg.connect(database_url) as conn:
+        assert not index_ready(conn, service)
+
+
+def test_start_index_pending_records_reason_without_previous_branch(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    database_url, sample = l2_database
+    peer_id = sample["tickets"][0]["id"]
+    current_id = sample["tickets"][1]["id"]
+    with psycopg.connect(database_url) as conn:
+        conn.execute("UPDATE tickets SET status = 'linked' WHERE id = %s", (peer_id,))
+    # worker()는 생성 때 색인 대기를 모두 끝내므로 대기는 생성 뒤에 만든다.
+    worker_under_test = worker(database_url, run=lambda _: pytest.fail("모델을 부르면 안 된다"))
+    with psycopg.connect(database_url) as conn:
+        conn.execute("UPDATE tickets SET details = '{}'::jsonb WHERE id = %s", (current_id,))
+        enqueue(conn, peer_id)
+
+    worker_under_test.handle(current_id)
+    status, branch = ticket_branch(database_url, current_id)
+    assert status == "escalated"
+    assert branch == {"coverage": "incomplete", "reason": "index_pending"}
