@@ -1,0 +1,60 @@
+{
+  "description": "후보 Incident 문맥 계산용 손제작 샘플. 시각은 epoch 밀리초, 주소는 문서용 대역과 example.com만 쓴다.",
+  "signatures": [
+    {
+      "id": "alt_01a19f93-1150-7000-8000-000000000a01",
+      "time": 1793764300000,
+      "title": "ET SCAN Sample Suricata alert title",
+      "entities": [
+        {"type": "ip", "value": "198.51.100.7", "role": "src"},
+        {"type": "ip", "value": "192.0.2.50", "role": "dst"},
+        {"type": "domain", "value": "Update.Example.com", "role": "dst"}
+      ],
+      "types": ["Attempted Information Leak"],
+      "analytics": [
+        {"uid": "2100498", "name": "ET SCAN Sample Rule", "category": "Attempted Information Leak"}
+      ]
+    },
+    {
+      "id": "alt_01a19f93-1150-7000-8000-000000000a02",
+      "time": 1793764200000,
+      "title": "ModSecurity sample title",
+      "entities": [
+        {"type": "host", "value": "WEB-01", "role": "target"},
+        {"type": "url", "value": "https://user:secret@Cdn.Example.com:8443/path/x?token=abc#frag", "role": "dst"}
+      ],
+      "types": ["attack-sqli"],
+      "analytics": null
+    },
+    {
+      "id": "alt_01a19f93-1150-7000-8000-000000000a03",
+      "time": 1793764100000,
+      "title": "Only analytics present",
+      "entities": [{"type": "host", "value": "web-01", "role": "target"}],
+      "types": null,
+      "analytics": [{"uid": "920350", "name": "Host header is a numeric IP address"}]
+    },
+    {
+      "id": "alt_01a19f93-1150-7000-8000-000000000a04",
+      "time": 1793764000000,
+      "title": "Fallback title used",
+      "entities": [],
+      "types": [],
+      "analytics": []
+    },
+    {
+      "id": "alt_01a19f93-1150-7000-8000-000000000a05",
+      "time": 1793763900000,
+      "title": "Only types present",
+      "entities": [{"type": "domain", "value": "web-01", "role": "dst"}],
+      "types": ["attack-xss"],
+      "analytics": null
+    }
+  ],
+  "incident_entities": [
+    {"type": "domain", "value": "late.example.com", "role": "dst"},
+    {"type": "url", "value": "http://203.0.113.9/payload", "role": "dst"},
+    {"type": "domain", "value": "cdn.example.com", "role": "dst"},
+    {"type": "ip", "value": "192.0.2.50", "role": "dst"}
+  ]
+}
