@@ -62,8 +62,8 @@ def read_settings(l2: dict[str, Any]) -> BranchSettings:
             raise ConfigError("L2 branch 설정 키가 올바르지 않다")
         candidate_window_ms = _positive_int(branch["candidate_window_ms"])
         max_candidates = _positive_int(branch["max_candidates"])
-        if max_candidates > 5:
-            raise ConfigError("L2 branch max_candidates는 5 이하여야 한다")
+        if not 2 <= max_candidates <= 5:
+            raise ConfigError("L2 branch max_candidates는 2 이상 5 이하여야 한다")
         max_incident_tickets = _positive_int(branch["max_incident_tickets"])
         min_score = branch["min_score"]
         if (

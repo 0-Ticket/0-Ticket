@@ -27,6 +27,7 @@ from soc.l2.analyze import context as analyze_context
 from soc.l2.analyze.tasks import make_investigate_task
 from soc.l2.analyze.worker import L2AnalyzeWorker
 from soc.l2.branch import build_branch
+from soc.l2.branch import candidates as candidate_module
 from soc.l2.branch.candidates import find_candidates, index_ready
 from soc.l2.branch.embed import embedding_text
 from soc.l2.branch.index import L2IndexWorker, check, index_one, reindex, resume
@@ -755,9 +756,12 @@ def test_full_incident_is_excluded_before_candidate_limit(
     available_id = sample["incidents"][1]["id"]
     fill_incident(database_url, sample, full_id)
     current_id = sample["tickets"][1]["id"]
+    with psycopg.connect(database_url) as conn:
+        ((_, extra_id),) = add_similar_linked(conn, 1)
 
     def choose(task: Any) -> AgentResult:
-        assert [item["incident_id"] for item in task.data["candidates"]] == [available_id]
+        # 가득 찬 후보가 먼저 빠져야 묶음 크기 2에 남은 두 후보가 함께 들어간다
+        assert {item["incident_id"] for item in task.data["candidates"]} == {available_id, extra_id}
         return ok(
             {
                 "decision": "existing",
@@ -768,7 +772,7 @@ def test_full_incident_is_excluded_before_candidate_limit(
             }
         )
 
-    worker(database_url, run=choose, settings=recent_settings(max_candidates=1)).handle(current_id)
+    worker(database_url, run=choose, settings=recent_settings(max_candidates=2)).handle(current_id)
 
     with psycopg.connect(database_url) as conn:
         full = conn.execute(
@@ -833,6 +837,8 @@ def test_non_src_match_is_excluded_before_candidate_limit(
             ([bad_ticket["id"]], invalid_id),
         )
 
+    with psycopg.connect(database_url) as conn:
+        ((_, filler_id),) = add_similar_linked(conn, 1)
     current_id = sample["tickets"][1]["id"]
 
     seen = []
@@ -855,7 +861,8 @@ def test_non_src_match_is_excluded_before_candidate_limit(
             }
         )
 
-    worker(database_url, run=choose, settings=recent_settings(max_candidates=1)).handle(current_id)
+    # 후보 셋을 묶음 크기 2로 두 번에 나눠 본다
+    worker(database_url, run=choose, settings=recent_settings(max_candidates=2)).handle(current_id)
 
     with psycopg.connect(database_url) as conn:
         valid = conn.execute(
@@ -866,7 +873,7 @@ def test_non_src_match_is_excluded_before_candidate_limit(
         ).fetchone()[0]
     assert current_id in valid
     assert current_id not in invalid
-    assert set(seen) == {valid_id, invalid_id}
+    assert set(seen) == {valid_id, invalid_id, filler_id}
 
 
 def test_save_rechecks_incident_ticket_limit_after_model_run(
@@ -908,8 +915,10 @@ def test_candidate_limit_reviews_all_batches_before_new_incident(
 ) -> None:
     database_url, sample = l2_database
     prepare_graph_candidate(database_url, sample, duplicate_candidate=True)
+    with psycopg.connect(database_url) as conn:
+        add_similar_linked(conn, 1)
     settings = BranchSettings(
-        candidate_window_ms=86_400_000, max_candidates=1, max_incident_tickets=10
+        candidate_window_ms=86_400_000, max_candidates=2, max_incident_tickets=10
     )
     current_id = sample["tickets"][1]["id"]
 
@@ -2774,3 +2783,207 @@ def test_start_index_pending_records_reason_without_previous_branch(
     status, branch = ticket_branch(database_url, current_id)
     assert status == "escalated"
     assert branch == {"coverage": "incomplete", "reason": "index_pending"}
+
+
+# 샘플 Alert보다 늦은 시각에서 시작해 새 Alert가 가장 최근이 되게 한다
+SIGNATURE_START = 1_793_765_000_000
+
+
+def add_signature_alerts(
+    database_url: str, sample: dict[str, Any], incident_id: str, count: int
+) -> None:
+    """Incident에 시나리오 Ticket을 붙이고 시각이 다른 Alert를 count개 넣는다(Ticket당 9개).
+
+    마지막 Alert만 고유한 목적지(URL)를 가진다.
+    """
+    base = sample["alerts"][0]
+    tickets = []
+    with psycopg.connect(database_url) as conn:
+        for start in range(0, count, 9):
+            alert_ids = []
+            for number in range(start, min(start + 9, count)):
+                last = number == count - 1
+                alert_id = new_id("alt")
+                url = "https://user:pw@late-dest.example.com:8443/x?q=1"
+                insert(
+                    conn,
+                    "alerts",
+                    {
+                        **base,
+                        "id": alert_id,
+                        "time": SIGNATURE_START + number * 1000,
+                        "title": f"제목 {number}",
+                        "entities": [
+                            {"type": "host", "value": f"HOST-{number:02d}", "role": "target"},
+                            {
+                                "type": "url" if last else "domain",
+                                "value": url if last else "common.example.com",
+                                "role": "dst",
+                            },
+                            {"type": "ip", "value": "192.0.2.77", "role": "dst"},
+                        ],
+                        "ocsf": {
+                            **base["ocsf"],
+                            "finding_info": {
+                                "uid": f"sig-{number}",
+                                "title": f"제목 {number}",
+                                "types": [f"attack-{number}"],
+                                "related_analytics": [
+                                    {"uid": str(number), "name": f"Rule {number}"}
+                                ],
+                            },
+                        },
+                    },
+                )
+                alert_ids.append(alert_id)
+            ticket_id = new_id("tkt")
+            insert(
+                conn,
+                "tickets",
+                {
+                    **sample["tickets"][0],
+                    "id": ticket_id,
+                    "origin": "scenario",
+                    "status": "linked",
+                    "alert_ids": alert_ids,
+                },
+            )
+            tickets.append(ticket_id)
+        conn.execute(
+            "UPDATE incidents SET ticket_ids = ticket_ids || %s WHERE id = %s",
+            (tickets, incident_id),
+        )
+
+
+def test_candidate_context_reads_all_linked_alerts(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    database_url, sample = l2_database
+    target_id = prepare_graph_candidate(database_url, sample)
+    current_id = sample["tickets"][1]["id"]
+    add_signature_alerts(database_url, sample, target_id, 25)
+    under_test = worker(database_url, run=lambda _: ok({}))
+
+    with psycopg.connect(database_url) as conn:
+        text = embedding_text(build_branch(conn, current_id))
+        found = find_candidates(
+            conn,
+            under_test.service,
+            text,
+            current_id,
+            min_score=0.7725,
+            max_incident_tickets=10,
+        )
+        bare = find_candidates(
+            conn,
+            under_test.service,
+            text,
+            current_id,
+            min_score=0.7725,
+            max_incident_tickets=10,
+            with_context=False,
+        )
+
+    item = next(item for item in found if item.incident["id"] == target_id)
+    # 21번째 이후 Alert(가장 늦은 25번째)의 시각과 목적지가 반영된다
+    assert item.last_seen_at >= SIGNATURE_START + 24 * 1000
+    assert item.first_seen_at <= sample["alerts"][0]["time"]
+    assert item.destinations[0] == "late-dest.example.com"
+    assert "192.0.2.77" not in item.destinations
+    assert item.destinations[1] == "common.example.com"
+    assert item.attack_types[0] == "attack-24"
+    assert item.detection_names[0] == "Rule 24"
+    assert len(item.target_hosts) == 10
+    bare_item = next(item for item in bare if item.incident["id"] == target_id)
+    assert bare_item.last_seen_at is None
+    assert bare_item.destinations == ()
+
+
+def test_worker_gives_the_model_context_without_summary_or_ticket_details(
+    l2_database: tuple[str, dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database_url, sample = l2_database
+    target_id = prepare_graph_candidate(database_url, sample)
+    peer_id = sample["tickets"][0]["id"]
+    current_id = sample["tickets"][1]["id"]
+    add_signature_alerts(database_url, sample, target_id, 25)
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            """UPDATE tickets SET details = %s WHERE id = %s""",
+            (Jsonb({"scenario": {"memo": "L1 메모"}, "l2_branch": {"failures": 1}}), current_id),
+        )
+    tasks: list[Any] = []
+    context_calls: list[str] = []
+    original = candidate_module.candidate_context
+
+    def counted(conn: Any, incident: dict[str, Any]) -> dict[str, Any]:
+        context_calls.append(incident["id"])
+        return original(conn, incident)
+
+    monkeypatch.setattr(candidate_module, "candidate_context", counted)
+
+    def choose(task: Any) -> AgentResult:
+        tasks.append(task)
+        return ok(
+            {
+                "decision": "existing",
+                "incident_id": target_id,
+                "confidence": 0.9,
+                "reason": "문맥 비교",
+                "similar_ticket_ids": [peer_id, peer_id],
+            }
+        )
+
+    worker(database_url, run=choose).handle(current_id)
+
+    assert len(tasks) == 1
+    # 후보마다 한 번만 계산하고 저장 직전 재검증에서는 다시 계산하지 않는다
+    assert context_calls == [item["incident_id"] for item in tasks[0].data["candidates"]]
+    data = tasks[0].data
+    assert "details" not in data["context"]["ticket"]
+    assert set(data["graph"]) == {"coverage", "reason", "phase"}
+    candidate = next(item for item in data["candidates"] if item["incident_id"] == target_id)
+    assert candidate["last_seen_at"] >= SIGNATURE_START + 24 * 1000
+    assert candidate["destinations"][0] == "late-dest.example.com"
+    assert len(candidate["paths"]) <= 5
+    _, branch = ticket_branch(database_url, current_id)
+    assert branch["decision_source"] == "agent"
+    with psycopg.connect(database_url) as conn:
+        joined = conn.execute("SELECT ticket_ids FROM incidents WHERE id = %s", (target_id,))
+        assert current_id in joined.fetchone()[0]
+
+
+@pytest.mark.parametrize("change", ["no_version", "other_batch_size"])
+def test_progress_from_another_classification_restarts_and_keeps_failures(
+    l2_database: tuple[str, dict[str, Any]], change: str
+) -> None:
+    database_url, sample = l2_database
+    current_id = sample["tickets"][1]["id"]
+    setup_twelve_candidates(database_url)
+    calls: list[Any] = []
+    first = worker(database_url, run=choose_first_candidate(calls), settings=recent_settings())
+    first.handle(current_id)
+    assert len(calls) == 3
+    with psycopg.connect(database_url) as conn:
+        details = conn.execute(
+            "SELECT details FROM tickets WHERE id = %s", (current_id,)
+        ).fetchone()[0]
+        branch = details["l2_branch"]
+        assert branch["progress"]["version"]
+        if change == "no_version":
+            del branch["progress"]["version"]
+        else:
+            branch["progress"]["batch_size"] = 3
+        branch["failures"] = 2
+        conn.execute("UPDATE tickets SET details = %s WHERE id = %s", (Jsonb(details), current_id))
+
+    calls.clear()
+    first.handle(current_id)
+
+    # 저장된 진행(최종 비교 단계)을 쓰지 않고 첫 묶음부터 다시 3회 검토한다
+    assert len(calls) == 3
+    assert calls[0].data["graph"]["phase"] == "initial"
+    status, branch = ticket_branch(database_url, current_id)
+    assert status == "escalated"
+    assert branch["failures"] == 2
+    assert branch["progress"]["phase"] == "final"

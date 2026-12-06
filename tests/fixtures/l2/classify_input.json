@@ -1,0 +1,26 @@
+{
+  "description": "분류 입력 크기·중복 확인용 손제작 샘플. 후보 5개에 경로 5개씩, 새 목록은 상한까지 채운다. 주소는 문서용 대역과 example.com만 쓴다.",
+  "ticket": {
+    "id": "tkt_01a19f93-1150-7000-8000-000000000301",
+    "verdict": null,
+    "details": {
+      "scenario": {"label": "L1 시나리오 메모", "note": "분류 입력으로 보내지 않는다"},
+      "l2_branch": {
+        "coverage": "complete",
+        "reason": "paths_found",
+        "failures": 1,
+        "paths": "50개의 경로 요약이 여기에 쌓인다",
+        "progress": {"phase": "initial", "cursor": 5}
+      }
+    }
+  },
+  "path_template": {
+    "shared": {"type": "ip", "value": "203.0.113.50"},
+    "marker": "PATH-MARKER"
+  },
+  "lists": {
+    "destinations": ["a.example.com", "b.example.com", "c.example.com", "d.example.com", "e.example.com"],
+    "attack_types": ["attack-sqli", "attack-xss", "attack-rce", "attack-lfi", "attack-rfi"],
+    "detection_names": ["ET SCAN Rule 1", "ET SCAN Rule 2", "ET SCAN Rule 3", "ET SCAN Rule 4", "ET SCAN Rule 5"]
+  }
+}

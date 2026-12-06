@@ -26,6 +26,8 @@ from soc.store.config import read_settings as read_store_settings
 Run = Callable[[AgentTask], AgentResult]
 _RETRYABLE_DEPENDENCY_FAILURES = {"provider_error", "rate_limited", "log_error"}
 _LOGGER = logging.getLogger(__name__)
+# 분류 방식(묶음 비교·승자 종료 규칙)이 바뀌면 올린다. 다른 버전이 저장한 진행은 이어 가지 않는다.
+CLASSIFY_VERSION = 2
 
 
 class BranchFailure(Exception):
@@ -150,6 +152,11 @@ class L2BranchWorker:
                         item.target_hosts,
                         item.ticket_id,
                         item.score,
+                        item.first_seen_at,
+                        item.last_seen_at,
+                        item.destinations,
+                        item.attack_types,
+                        item.detection_names,
                     )
                     for item in vectors
                 )
@@ -217,12 +224,14 @@ class L2BranchWorker:
         snapshot: list[dict[str, Any]],
     ) -> None:
         by_id = {candidate.incident["id"]: candidate for candidate in candidates}
-        progress = state["progress"] or {
-            "phase": "initial",
-            "pool": list(by_id),
-            "cursor": 0,
-            "winners": [],
-        }
+        progress = state["progress"]
+        if progress and (
+            progress.get("version") != CLASSIFY_VERSION
+            or progress.get("batch_size") != self.settings.max_candidates
+        ):
+            # 다른 방식·묶음 크기로 저장한 진행은 앞 묶음의 승자가 맞지 않을 수 있어 처음부터 한다.
+            progress = {}
+        progress = progress or self._new_progress("initial", list(by_id))
         calls = 0
         while calls < self.settings.max_calls_per_cycle:
             pool = progress["pool"]
@@ -243,7 +252,6 @@ class L2BranchWorker:
                         "reason": "paths_found"
                         if any(item.paths for item in batch)
                         else "vector_only",
-                        "paths": [path for item in batch for path in item.paths[:5]],
                         "phase": progress["phase"],
                     },
                 )
@@ -263,22 +271,26 @@ class L2BranchWorker:
             if progress["cursor"] < len(pool):
                 _record(conn, context.ticket["id"], state)
                 continue
-            if progress["phase"] == "initial" and len(pool) <= self.settings.max_candidates:
-                self._finish(conn, context, decision, state, now_ms, service, snapshot)
-                return
             winners = list(dict.fromkeys(progress["winners"]))
-            if not winners:
-                self._finish(
-                    conn, context, Decision(None, "agent", None), state, now_ms, service, snapshot
-                )
+            if len(winners) <= 1:
+                # 승자가 없으면 새 Incident, 한 명이면 마지막 묶음이 new여도 그 승자를 쓴다
+                winner = Decision(winners[0] if winners else None, "agent", None)
+                self._finish(conn, context, winner, state, now_ms, service, snapshot)
                 return
-            if progress["phase"] == "final" and len(pool) <= self.settings.max_candidates:
-                self._finish(conn, context, decision, state, now_ms, service, snapshot)
-                return
-            progress = {"phase": "final", "pool": winners, "cursor": 0, "winners": []}
+            progress = self._new_progress("final", winners)
             state["progress"] = progress
             _record(conn, context.ticket["id"], state)
         _record(conn, context.ticket["id"], state)
+
+    def _new_progress(self, phase: str, pool: list[str]) -> dict[str, Any]:
+        return {
+            "version": CLASSIFY_VERSION,
+            "batch_size": self.settings.max_candidates,
+            "phase": phase,
+            "pool": pool,
+            "cursor": 0,
+            "winners": [],
+        }
 
     def _finish(
         self,
@@ -305,6 +317,7 @@ class L2BranchWorker:
                 context.ticket["id"],
                 min_score=self.settings.min_score,
                 max_incident_tickets=self.settings.max_incident_tickets,
+                with_context=False,
             )
         except IndexWriteFailed:
             raise _BranchDependencyWait("index_failed", clear_progress=True) from None

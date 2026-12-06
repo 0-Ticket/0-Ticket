@@ -142,6 +142,33 @@ def test_candidate_summary_has_paths_but_no_entity_roles() -> None:
     assert all("role" not in node for node in entity_nodes)
 
 
+def test_candidate_summary_adds_context_lists_only_when_there_are_values() -> None:
+    candidate = candidate_for()
+    rich = Candidate(
+        candidate.incident,
+        candidate.paths,
+        first_seen_at=1000,
+        last_seen_at=2000,
+        destinations=("update.example.com",),
+        attack_types=("attack-xss",),
+        detection_names=("ET SCAN Sample Rule",),
+    )
+
+    task = make_task(
+        BranchContext({"id": TICKET, "verdict": None}, (), (), None, (), 0),
+        (rich, candidate),
+        {"coverage": "complete", "reason": "paths_found", "phase": "initial"},
+    )
+
+    first, second = task.data["candidates"]
+    assert first["first_seen_at"] == 1000
+    assert first["last_seen_at"] == 2000
+    assert first["destinations"] == ["update.example.com"]
+    assert first["attack_types"] == ["attack-xss"]
+    assert first["detection_names"] == ["ET SCAN Sample Rule"]
+    assert not {"first_seen_at", "destinations", "attack_types", "detection_names"} & set(second)
+
+
 def test_candidate_summary_adds_target_hosts_only_when_there_are_values() -> None:
     candidate = candidate_for()
     with_hosts = Candidate(candidate.incident, candidate.paths, ("111111111111", "i-0aaa"))
@@ -163,11 +190,6 @@ def test_candidate_summary_adds_target_hosts_only_when_there_are_values() -> Non
         (None, "timeout", "timeout"),
         ({"decision": "existing", "incident_id": "inc_other"}, None, "not_in_candidates"),
         ({"decision": "new", "incident_id": INCIDENT}, None, "decision_mismatch"),
-        (
-            {"decision": "existing", "incident_id": INCIDENT, "similar_ticket_ids": ["tkt_none"]},
-            None,
-            "similar_ticket_mismatch",
-        ),
     ],
 )
 def test_bad_agent_answers_are_errors_for_retry(
