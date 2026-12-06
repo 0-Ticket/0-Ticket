@@ -21,7 +21,7 @@ export type BranchDecision = {
    */
   reason: string;
   /**
-   * 입력에 보인 비슷한 Ticket ID의 부분집합. 실제 부분집합인지는 코드가 확인한다
+   * 참고한 Ticket ID. 형식만 검사한다. existing이면 코드가 입력에 보인 ID만 남기고 중복을 뺀다. new는 빈 배열이 정상이고, 값이 있어도 판정을 버리지 않는다
    */
   similar_ticket_ids: string[];
 };

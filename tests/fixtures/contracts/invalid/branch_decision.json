@@ -1,7 +1,12 @@
 [
   {
     "case": "new_with_incident",
-    "violations": [{"path": "incident_id", "rule": "type"}],
+    "violations": [
+      {
+        "path": "incident_id",
+        "rule": "type"
+      }
+    ],
     "data": {
       "decision": "new",
       "incident_id": "inc_01a19f93-1150-7000-8000-000000000001",
@@ -11,19 +16,13 @@
     }
   },
   {
-    "case": "new_with_similar_ticket",
-    "violations": [{"path": "similar_ticket_ids", "rule": "maxItems"}],
-    "data": {
-      "decision": "new",
-      "incident_id": null,
-      "confidence": 0.8,
-      "reason": "새 사고다",
-      "similar_ticket_ids": ["tkt_01a19f93-1150-7000-8000-000000000001"]
-    }
-  },
-  {
     "case": "existing_without_incident",
-    "violations": [{"path": "incident_id", "rule": "type"}],
+    "violations": [
+      {
+        "path": "incident_id",
+        "rule": "type"
+      }
+    ],
     "data": {
       "decision": "existing",
       "incident_id": null,
@@ -33,16 +32,20 @@
     }
   },
   {
-    "case": "duplicate_similar_ticket",
-    "violations": [{"path": "similar_ticket_ids", "rule": "uniqueItems"}],
+    "case": "similar_ticket_bad_format",
+    "violations": [
+      {
+        "path": "similar_ticket_ids[0]",
+        "rule": "pattern"
+      }
+    ],
     "data": {
       "decision": "existing",
       "incident_id": "inc_01a19f93-1150-7000-8000-000000000001",
       "confidence": 0.8,
       "reason": "기존 사고다",
       "similar_ticket_ids": [
-        "tkt_01a19f93-1150-7000-8000-000000000001",
-        "tkt_01a19f93-1150-7000-8000-000000000001"
+        "tkt_bad"
       ]
     }
   }
