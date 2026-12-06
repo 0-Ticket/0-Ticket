@@ -1,7 +1,9 @@
 """L2 분류 입력을 PostgreSQL에서 읽는 경계를 확인한다(db 마커)."""
 
 import json
+import logging
 import threading
+import tomllib
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -9,6 +11,7 @@ from typing import Any
 
 import psycopg
 import pytest
+from fake_embedder import FakeEmbedder
 from fake_model import FakeModel
 from psycopg import sql
 from psycopg.types.json import Jsonb
@@ -17,9 +20,11 @@ from soc.agent import AgentResult
 from soc.agent.agent_log import PostgresLogSink
 from soc.agent.compose import compose_instructions
 from soc.agent.config import load_config as load_agent_config
+from soc.agent.executor import Executor
 from soc.agent.llm import input_chars
 from soc.agent.runner import run_task, wrap_data
 from soc.asset_lookup import AssetLookupError
+from soc.case_index.index import CaseIndexWorker
 from soc.contracts import to_datetime, validate_contract
 from soc.db.migrate import MIGRATIONS_DIR, migrate
 from soc.ids import new_id
@@ -37,6 +42,7 @@ from soc.l2.branch.read import read_branch_data
 from soc.l2.branch.runtime import BranchService
 from soc.l2.branch.worker import L2BranchWorker
 from soc.l2.config import AnalyzeSettings, BranchSettings
+from soc.l2.config import read_settings as read_branch_settings
 from soc.store import StoreError, VectorStore
 from soc.store.config import load_config as load_store_config
 from soc.store.config import read_settings as read_store_settings
@@ -2987,3 +2993,283 @@ def test_progress_from_another_classification_restarts_and_keeps_failures(
     assert status == "escalated"
     assert branch["failures"] == 2
     assert branch["progress"]["phase"] == "final"
+
+
+# #442: 분류 워커가 연결한 Ticket을 바로 색인해 같은 바퀴의 Ticket이 이어서 분류된다.
+# 워커 handle()을 따로 부르지 않고 config/default.toml의 [executor.l2] 순서로
+# 실행기 _round()를 돌린다.
+
+BURST = Path(__file__).parent / "fixtures" / "l2" / "same_attack_burst.json"
+
+
+@pytest.fixture
+def burst(temp_database: str) -> tuple[str, dict[str, Any]]:
+    """빈 DB와 같은 공격 escalated Ticket 5건 샘플. Ticket은 테스트가 add_burst_tickets로 넣는다."""
+    migrate(temp_database)
+    return temp_database, json.loads(BURST.read_text(encoding="utf-8"))
+
+
+def add_burst_tickets(
+    database_url: str, sample: dict[str, Any], rows: list[dict[str, Any]]
+) -> list[str]:
+    """샘플 줄마다 raw 기록·Alert·escalated Ticket을 넣는다. 색인은 L1이 남긴 대기 상태로 둔다."""
+    alert, ticket = sample["alert"], sample["ticket"]
+    with psycopg.connect(database_url) as conn:
+        for row in rows:
+            insert(
+                conn,
+                "raw_records",
+                {**sample["raw_record"], "id": row["raw_id"], "siem_ref": row["raw_id"]},
+            )
+            ocsf = {
+                "class_uid": 2004,
+                "severity_id": alert["severity"],
+                "time": row["time"],
+                "finding_info": {"uid": row["alert_id"], "title": alert["title"]},
+            }
+            insert(
+                conn,
+                "alerts",
+                {
+                    **alert,
+                    "id": row["alert_id"],
+                    "raw_id": row["raw_id"],
+                    "time": row["time"],
+                    "ocsf": ocsf,
+                },
+            )
+            decided_at = row["time"] + 1000
+            insert(
+                conn,
+                "tickets",
+                {
+                    **ticket,
+                    "id": row["id"],
+                    "alert_ids": [row["alert_id"]],
+                    "verdict": {
+                        **ticket["verdict"],
+                        "evidence_ids": [row["alert_id"]],
+                        "decided_at": decided_at,
+                    },
+                    "created_at": decided_at,
+                    "updated_at": decided_at,
+                },
+            )
+            conn.execute(
+                "UPDATE l2_ticket_index_jobs SET indexed_revision = 0 WHERE ticket_id = %s",
+                (row["id"],),
+            )
+    return [row["id"] for row in rows]
+
+
+class BurstRound:
+    """[executor.l2] 한 바퀴. 벡터 저장소는 store이고, 모델 호출은 샘플대로 답하는 가짜로
+    호출을 센다."""
+
+    def __init__(
+        self,
+        database_url: str,
+        sample: dict[str, Any],
+        config_dir: Path,
+        store: Any,
+        now: list[int],
+    ) -> None:
+        config = tomllib.loads((config_dir / "default.toml").read_text(encoding="utf-8"))
+        self.database_url = database_url
+        self.sample = sample
+        self.now = now
+        self.settings = read_branch_settings(config["l2"])
+        self.classified: list[str] = []
+        self.investigated: list[tuple[str, list[str]]] = []
+        service = BranchService(FakeEmbedder(), store)
+        workers = {
+            "soc.l2.branch.index:build_worker": L2IndexWorker(database_url, None, service),
+            "soc.l2.branch:build_worker": L2BranchWorker(
+                database_url,
+                self.settings,
+                run=self._classify,
+                clock=lambda: to_datetime(now[0]),
+                service=service,
+            ),
+            "soc.l2.analyze:build_worker": analyze_worker(database_url, self._analyze, now),
+            "soc.case_index:build_worker": CaseIndexWorker(database_url, None),
+        }
+        executor = Executor(
+            {
+                "executor": {
+                    "shutdown_timeout_seconds": config["executor"]["shutdown_timeout_seconds"],
+                    "l2": config["executor"]["l2"],
+                }
+            },
+            resolve=lambda path: lambda _config: workers[path],
+        )
+        (stage,) = executor._threads
+        self._round = stage._round
+
+    def __call__(self) -> None:
+        self._round()
+
+    def _classify(self, task: Any) -> AgentResult:
+        self.classified.append(task.subject_id)
+        planned = self.sample["classify"][task.subject_id]
+        with psycopg.connect(self.database_url) as conn:
+            (incident_id,) = conn.execute(
+                "SELECT id FROM incidents WHERE %s = ANY(ticket_ids)", (planned["incident_of"],)
+            ).fetchone()
+        return ok(
+            {
+                "decision": planned["decision"],
+                "incident_id": incident_id,
+                "confidence": planned["confidence"],
+                "reason": planned["reason"],
+                "similar_ticket_ids": [],
+            }
+        )
+
+    def _analyze(self, task: Any) -> AgentResult:
+        alert_id = next(i for i in task.allowed_evidence_ids if i.startswith("alt_"))
+        if task.task != "l2_investigate":
+            return ok({**self.sample["report"], "evidence_ids": [alert_id]})
+        with psycopg.connect(self.database_url) as conn:
+            self.investigated.append(
+                conn.execute(
+                    "SELECT status, ticket_ids FROM incidents WHERE id = %s", (task.subject_id,)
+                ).fetchone()
+            )
+        return ok(
+            {
+                "timeline": [
+                    {
+                        "time": self.now[0] - 600_000,
+                        "summary": self.sample["investigate"]["summary"],
+                        "evidence_ids": [alert_id],
+                    }
+                ],
+                "entities": [],
+                "evidence_ids": [alert_id],
+                "siem_refs": [],
+            }
+        )
+
+
+def incidents_of(database_url: str) -> list[tuple[str, list[str], int]]:
+    with psycopg.connect(database_url) as conn:
+        return conn.execute(
+            "SELECT status, ticket_ids, analysis_round FROM incidents ORDER BY id"
+        ).fetchall()
+
+
+def index_job(database_url: str, ticket_id: str) -> tuple[int, int, int | None]:
+    with psycopg.connect(database_url) as conn:
+        return conn.execute(
+            "SELECT revision, indexed_revision, failed_revision FROM l2_ticket_index_jobs "
+            "WHERE ticket_id = %s",
+            (ticket_id,),
+        ).fetchone()
+
+
+def test_one_l2_round_links_same_attack_burst_and_analyzes_once(
+    burst: tuple[str, dict[str, Any]], default_config_dir: Path
+) -> None:
+    database_url, sample = burst
+    ids = add_burst_tickets(database_url, sample, sample["tickets"])
+    run_round = BurstRound(
+        database_url, sample, default_config_dir, PointStore({}), [sample["now"]]
+    )
+
+    run_round()
+
+    branches = [ticket_branch(database_url, ticket_id) for ticket_id in ids]
+    assert [status for status, _ in branches] == ["linked"] * 5
+    assert all(state["reason"] != "index_pending" for _, state in branches)
+    assert incidents_of(database_url) == [("awaiting_review", ids, 1)]
+    assert run_round.classified == ids[1:]
+    # 분석은 다섯 Ticket이 모두 붙은 뒤 한 번만 돈다.
+    assert run_round.investigated == [("analyzing", ids)]
+    # 연결 Ticket은 분류 워커가 바로 색인했으므로 색인 워커에 남은 일이 없다(두 번 색인하지 않는다).
+    for ticket_id in ids:
+        revision, indexed, failed = index_job(database_url, ticket_id)
+        assert (indexed, failed) == (revision, None)
+
+
+def test_inline_index_failure_keeps_link_and_next_tickets_wait_without_failures(
+    burst: tuple[str, dict[str, Any]],
+    default_config_dir: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    database_url, sample = burst
+    ids = add_burst_tickets(database_url, sample, sample["tickets"])
+    first, rest = ids[0], ids[1:]
+    now = [sample["now"]]
+    store = PointStore({})
+    write = store.upsert
+    broken = [True]
+    secret = "sample upsert refused 198.51.100.99"  # 예외 메시지는 로그에 남으면 안 된다
+
+    def upsert(point_id: str, vector: list[float], payload: dict[str, Any]) -> None:
+        if broken[0] and payload["linked"]:
+            raise StoreError(secret)
+        write(point_id, vector, payload)
+
+    store.upsert = upsert  # type: ignore[method-assign]
+    run_round = BurstRound(database_url, sample, default_config_dir, store, now)
+    caplog.set_level(logging.WARNING)
+
+    run_round()
+
+    assert ticket_branch(database_url, first)[0] == "linked"
+    revision, indexed, failed = index_job(database_url, first)
+    assert failed == revision > indexed
+    retry_at = now[0] + run_round.settings.failure_retry_delay_ms
+    for ticket_id in rest:
+        status, state = ticket_branch(database_url, ticket_id)
+        assert (status, state["reason"], state.get("failures", 0)) == (
+            "escalated",
+            "index_failed",
+            0,
+        )
+        assert state["next_retry_at"] == retry_at
+    assert run_round.classified == []
+    assert incidents_of(database_url) == [("awaiting_review", [first], 1)]
+    inline = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == "soc.l2.branch.worker" and "inline index" in record.getMessage()
+    ]
+    assert len(inline) == 1
+    assert first in inline[0] and "StoreError" in inline[0]
+    assert secret not in caplog.text
+
+    # Qdrant가 돌아오면 다음 바퀴의 색인 워커가 실패한 색인을 다시 쓰고 나머지가 분류된다.
+    broken[0] = False
+    now[0] = retry_at
+    run_round()
+
+    assert index_job(database_url, first)[1:] == (revision, None)
+    branches = [ticket_branch(database_url, ticket_id) for ticket_id in ids]
+    assert [status for status, _ in branches] == ["linked"] * 5
+    assert all(state["failures"] == 0 for _, state in branches[1:])
+    assert run_round.classified == rest
+    assert incidents_of(database_url) == [("awaiting_review", ids, 2)]
+    assert run_round.investigated == [("analyzing", [first]), ("analyzing", ids)]
+
+
+def test_ticket_linked_after_review_ready_sends_incident_back_to_analysis(
+    burst: tuple[str, dict[str, Any]], default_config_dir: Path
+) -> None:
+    # D-028 회귀 방지. 바로 하는 색인 전후 모두 통과해야 한다.
+    database_url, sample = burst
+    run_round = BurstRound(
+        database_url, sample, default_config_dir, PointStore({}), [sample["now"]]
+    )
+    (first,) = add_burst_tickets(database_url, sample, sample["tickets"][:1])
+    run_round()
+    assert incidents_of(database_url) == [("awaiting_review", [first], 1)]
+
+    (second,) = add_burst_tickets(database_url, sample, sample["tickets"][1:2])
+    run_round()
+
+    assert ticket_branch(database_url, second)[0] == "linked"
+    # 새 Ticket이 붙어 awaiting_review가 analyzing으로 돌아갔고, 두 Ticket으로 다시 분석했다.
+    assert run_round.investigated == [("analyzing", [first]), ("analyzing", [first, second])]
+    assert incidents_of(database_url) == [("awaiting_review", [first, second], 2)]

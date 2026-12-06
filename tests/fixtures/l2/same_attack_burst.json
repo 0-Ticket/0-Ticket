@@ -1,0 +1,125 @@
+{
+  "description": "#442 손으로 만든 샘플. 같은 출발지가 같은 웹 서버를 다섯 번 두드려 L1이 escalated Ticket 5건을 한꺼번에 넘긴 상황이다. tickets의 각 줄은 raw 기록·Alert·Ticket 한 벌이고 raw_record·alert·ticket 템플릿에 ID와 시각만 바꿔 넣는다. 1번 Ticket은 후보가 없어 새 Incident가 되고, classify는 2~5번 Ticket을 1번 Ticket의 Incident에 붙이는 가짜 분류 결과다. investigate·report는 가짜 분석 결과다. 주소는 문서용 198.51.100.0/24, 이름은 가짜다.",
+  "now": 1793764800000,
+  "raw_record": {
+    "kind": "alert",
+    "siem_profile": "test",
+    "fetched_at": 1793764000000,
+    "original_text": "{\"sample\": true}"
+  },
+  "alert": {
+    "severity": 4,
+    "title": "인공 반복 공격 샘플 Alert",
+    "rule_id": "test-rule-burst",
+    "entities": [
+      {"type": "ip", "value": "198.51.100.23", "role": "src"},
+      {"type": "host", "value": "Sample-Web", "role": "target"}
+    ],
+    "assets": [],
+    "triage": null,
+    "details": {}
+  },
+  "ticket": {
+    "title": "인공 반복 공격 샘플 Ticket",
+    "origin": "auto",
+    "status": "escalated",
+    "hunt_id": null,
+    "entities": [
+      {"type": "ip", "value": "198.51.100.23", "role": "src"},
+      {"type": "host", "value": "Sample-Web", "role": "target"}
+    ],
+    "verdict": {
+      "decision": "malicious",
+      "confidence": 0.9,
+      "reason": "인공 샘플: 같은 출발지가 같은 서버에 반복 요청했다"
+    },
+    "details": {}
+  },
+  "tickets": [
+    {
+      "id": "tkt_01a19f93-1150-7000-8000-000000044201",
+      "alert_id": "alt_01a19f93-1150-7000-8000-000000044201",
+      "raw_id": "raw_01a19f93-1150-7000-8000-000000044201",
+      "time": 1793764100000
+    },
+    {
+      "id": "tkt_01a19f93-1150-7000-8000-000000044202",
+      "alert_id": "alt_01a19f93-1150-7000-8000-000000044202",
+      "raw_id": "raw_01a19f93-1150-7000-8000-000000044202",
+      "time": 1793764110000
+    },
+    {
+      "id": "tkt_01a19f93-1150-7000-8000-000000044203",
+      "alert_id": "alt_01a19f93-1150-7000-8000-000000044203",
+      "raw_id": "raw_01a19f93-1150-7000-8000-000000044203",
+      "time": 1793764120000
+    },
+    {
+      "id": "tkt_01a19f93-1150-7000-8000-000000044204",
+      "alert_id": "alt_01a19f93-1150-7000-8000-000000044204",
+      "raw_id": "raw_01a19f93-1150-7000-8000-000000044204",
+      "time": 1793764130000
+    },
+    {
+      "id": "tkt_01a19f93-1150-7000-8000-000000044205",
+      "alert_id": "alt_01a19f93-1150-7000-8000-000000044205",
+      "raw_id": "raw_01a19f93-1150-7000-8000-000000044205",
+      "time": 1793764140000
+    }
+  ],
+  "classify": {
+    "tkt_01a19f93-1150-7000-8000-000000044202": {
+      "decision": "existing",
+      "incident_of": "tkt_01a19f93-1150-7000-8000-000000044201",
+      "confidence": 0.9,
+      "reason": "인공 샘플: 1번 Ticket과 같은 공격이다"
+    },
+    "tkt_01a19f93-1150-7000-8000-000000044203": {
+      "decision": "existing",
+      "incident_of": "tkt_01a19f93-1150-7000-8000-000000044201",
+      "confidence": 0.9,
+      "reason": "인공 샘플: 1번 Ticket과 같은 공격이다"
+    },
+    "tkt_01a19f93-1150-7000-8000-000000044204": {
+      "decision": "existing",
+      "incident_of": "tkt_01a19f93-1150-7000-8000-000000044201",
+      "confidence": 0.9,
+      "reason": "인공 샘플: 1번 Ticket과 같은 공격이다"
+    },
+    "tkt_01a19f93-1150-7000-8000-000000044205": {
+      "decision": "existing",
+      "incident_of": "tkt_01a19f93-1150-7000-8000-000000044201",
+      "confidence": 0.9,
+      "reason": "인공 샘플: 1번 Ticket과 같은 공격이다"
+    }
+  },
+  "investigate": {
+    "summary": "인공 샘플: 같은 출발지의 요청이 웹 서버에 반복해 도달했다"
+  },
+  "report": {
+    "verdict": "attempted",
+    "title": "Sample-Web 대상 반복 공격 시도",
+    "summary": "인공 샘플: 같은 출발지의 반복 시도",
+    "assessed_severity": 4,
+    "techniques": [],
+    "impact": "확인된 피해 없음",
+    "cause": "공개된 웹 서버",
+    "further_risk": "같은 출발지의 반복 시도",
+    "recommendations": [
+      {
+        "kind": "detection",
+        "priority": "medium",
+        "title": "반복 요청 탐지",
+        "detail": "같은 출발지의 반복 요청을 탐지한다",
+        "rationale": "같은 출발지가 반복해 요청했다"
+      },
+      {
+        "kind": "response",
+        "priority": "low",
+        "title": "출발지 확인",
+        "detail": "담당자가 출발지 차단 여부를 검토한다",
+        "rationale": "시도가 반복됐다"
+      }
+    ]
+  }
+}
