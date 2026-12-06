@@ -80,6 +80,7 @@ def test_local_overrides_default_and_only_l2_is_returned(tmp_path: Path) -> None
         lambda c: c["branch"].update(candidate_window_ms=0),
         lambda c: c["branch"].update(candidate_window_ms=True),
         lambda c: c["branch"].update(max_candidates=0),
+        lambda c: c["branch"].update(max_candidates=1),
         lambda c: c["branch"].update(max_candidates="5"),
         lambda c: c["branch"].update(max_candidates=6),
         lambda c: c["branch"].update(max_incident_tickets=0),
