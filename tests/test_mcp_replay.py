@@ -251,10 +251,10 @@ def test_script_is_never_executed(data: ReplayData, tmp_path: Path) -> None:
     marker = tmp_path / "pwned"
     code = f"""
 open(r"{marker}", "w").write("x")
-__import__("os").system("touch {marker}")
+__import__("os").system(r"touch {marker}")
 import os
 os.makedirs(r"{marker}.dir")
-exec("open(r'{marker}', 'w')")
+exec(r"open(r'{marker}', 'w')")
 await call_boto3(service_name="sts", operation_name="GetCallerIdentity")
 """
     out = replay(code, data, "us-east-1")
