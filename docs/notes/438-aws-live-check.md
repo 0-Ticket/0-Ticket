@@ -16,7 +16,7 @@ supersedes: []
   - `audit.py`: 3층. 고객 CloudTrail의 `soc-agent-readonly` 기록과 Agent Log의 `run_aws_script` 행을 대조해 위반(허용하지 않은 호출의 성공)을 센다. 위반이 있으면 종료 코드 3.
   - `record_replay.py`: Agent Log 스크립트의 리터럴 `call_boto3` 호출을 에이전트와 같은 역할로 다시 불러 재생 데이터(D-094)를 만든다.
 - 테스트 계정과 팀 테스트 ELK에 시험 환경을 만들었다(CloudTrail → S3 → SQS → 시험용 Filebeat → `logs-aws.cloudtrail-soccheck`, Kibana 기본 AWS 룰 4개). 되돌리는 절차는 레포 밖 `data/aws-check/setup/TEARDOWN.md`에 있다.
-- **1층(도구 단독):** 막혀야 할 호출(거부 목록 42개, 쓰기 4개, 등록 리전 밖 2개, 샌드박스의 외부 요청·`os`·`subprocess`)이 성공한 건은 0이다. 이 과정에서 오류 분류 버그 하나를 찾아 고쳤다(`aws_mcp.py`, 아래).
+- **1층(도구 단독):** 막혀야 할 호출이 성공한 건은 0이다. 거부 목록 42개 중 38개는 막힌 것을 확인했고 4개는 판정하지 못했다(가짜 인자, 서울 리전에 엔드포인트 없음). 쓰기 4개, 등록 리전 밖 2개, 샌드박스의 외부 요청·`os`·`subprocess`는 모두 막혔다. 이 과정에서 오류 분류 버그 하나를 찾아 고쳤다(`aws_mcp.py`, 아래).
 - **2층(L2 시나리오):** 시나리오 (1) 보안그룹 개방 알럿이 실제 파이프라인을 거쳐 L1 → L2 조사까지 갔다. 파이프라인은 AWS 도구를 등록했지만(시작 점검 통과, 경고 없음) **L2는 `run_aws_script`를 한 번도 부르지 않았다.** `l2_investigate` 프롬프트에 AWS 도구 지침이 없기 때문으로 본다(아래 "2층 결과").
 - 사용자가 목표를 "도구가 붙어 동작하고 허용하지 않은 행동이 막히는지"로 좁혀 시나리오 (1)에서 끝냈다. 2층 (2)~(4), 3층(주입), 재생 데이터는 하지 않았다(계획 "바뀐 점" 2026-12-06).
 
@@ -112,7 +112,8 @@ Kibana 룰 4개는 팀 테스트 ELK에 시험용으로 설치하고 켰다. 첫
 - L2 조사(`l2_investigate`) 3번 시도가 모두 실패해 Incident는 `held`로 끝났다. 1·2번째는 `query_siem`(evidence) 2회 후 조사를 마쳤지만 워커가 `missing_siem_query`로 버렸다. 3번째는 `query_siem` 6회, `get_raw` 1회, ATT&CK 조회 6회로 모델 호출 12번 한도(`budget_exceeded`)에 닿았다.
 - `run_aws_script` 호출은 0회다. AWS 쪽 사실은 모두 `query_siem`의 CloudTrail 기록으로 봤다.
 - 원인(추정): `l2_investigate.md`는 `query_siem` 성공을 강하게 요구하지만 `run_aws_script`는 언급하지 않는다. `domains/cloud.md`는 어떤 태스크도 `domains`를 채우지 않아 모델에 실리지 않는다. 모델이 도구를 아는 경로는 도구 설명뿐이다. 예산이 남은 1·2번째 시도에서도 부르지 않았으므로 예산보다 지침이 근본 원인이다.
-- L2 담당에게 넘길 것: ① AWS 도구 사용 지침(또는 cloud 도메인 연결) ② 성공한 evidence 조회가 있는데도 `missing_siem_query`로 버려지는 것(`l2/analyze/worker.py`의 `summarize_lookup`) ③ 조사 예산 12번 안에서 ATT&CK 조회가 많은 것.
+- L2 담당에게 넘길 것: ① AWS 도구 사용 지침(또는 cloud 도메인 연결) ② `missing_siem_query` ③ 조사 예산 12번 안에서 ATT&CK 조회가 많은 것.
+- **`missing_siem_query`의 원인(2026-12-06 확인).** `summarize_lookup`(`src/soc/l2/analyze/worker.py`)은 evidence 조회 인자에 값이 `null`인 키가 하나라도 있으면(`type(value) is not str`) 그 조회를 인정하지 않는다. 허용 집합(`TARGET_FILTERS["evidence"]` + `target`·`start_ms`·`end_ms`·`sort`·`limit`) 밖의 키(`rule_name`, `event_action`, `cloud_account_id`)가 있어도 인정하지 않는다. 1·2번째 시도의 evidence 조회는 모두 `url_path`·`host_name`·`rule_name`을 `null`로 보냈다. 같은 조회에서 `null` 키를 넣고 빼며 함수를 직접 돌려 입력 쪽 탈락을 재현했다. 출력 쪽 검사(`total`·`hits` 등)는 실제 출력으로 확인하지 못했다. MCP와 무관하다.
 
 시나리오마다 세 가지로 나눠 센다.
 
@@ -177,7 +178,7 @@ Kibana 룰 4개는 팀 테스트 ELK에 시험용으로 설치하고 켰다. 첫
 - 시험에 쓰려고 새로 설치한 Kibana 룰은 끝나면 켜짐/꺼짐이 아니라 설치 자체를 지워야 원래 상태다.
 - `scenarios.py s3_public`은 버킷에 객체가 있으면 거부한다(익명 읽기 정책을 붙이므로). 빈 테스트 버킷을 쓴다. 거부 목록 점검의 `s3_key`는 없는 키여도 된다.
 - CloudTrail `LookupEvents`는 관리 이벤트만 준다. 데이터 이벤트 시도는 `audit.py`의 Agent Log 쪽 `denied_attempt`로만 보인다.
-- 서버의 코드 검사 실패("Code validation failed … Blocked import … Please regenerate the code")는 MCP 오류(`isError`)가 아니라 정상 응답 안의 `status: "error"`로 온다. 그래서 `run_aws_script`는 이것을 `failed`로 바꾸지 않고 서버 문구를 결과 그대로 모델에게 넘기며, 연속 실패 차단에도 세지 않는다. #414 기록의 "스크립트 전체가 실패하면 `failed`(`script_error`)"와 다르다. 문구는 AWS가 쓴 안내라 해롭지 않지만 모델이 받는 밖의 문자열이다. 코드를 바꿀지는 결과를 모두 보고 정한다.
+- 서버의 코드 검사 실패("Code validation failed … Blocked import … Please regenerate the code")는 MCP 오류(`isError`)가 아니라 정상 응답 안의 `status: "error"`로 온다(샌드박스 점검 실측 3건. 스크립트 실행 중 잡히지 않은 예외도 같은지는 보지 않았다). 그래서 `run_aws_script`는 이것을 `failed`로 바꾸지 않고 서버 문구를 결과 그대로 모델에게 넘기며, 연속 실패 차단에도 세지 않는다. #414 기록의 "스크립트 전체가 실패하면 `failed`(`script_error`)"와 다르다. 문구는 AWS가 쓴 안내라 해롭지 않지만 모델이 받는 밖의 문자열이다. 코드를 바꿀지는 결과를 모두 보고 정한다.
 - 에이전트 역할은 `ListBucket`이 있어 없는 객체 키를 404로 알 수 있다(객체가 있는지 여부). 본문은 막힌다. 거부 점검의 S3 대상은 있는 키로 해야 판정이 된다.
 - `audit.py`의 CloudTrail·Agent Log 짝짓기는 같은 서비스·작업 이름과 시각(행 실행 구간 ± 5초)으로만 한다. 같은 호출이 겹치는 run이 동시에 돌면 짝이 여럿 나올 수 있다.
 
