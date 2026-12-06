@@ -1195,3 +1195,40 @@ def test_executor_main_installs_the_aws_service_before_workers(
     threading.Timer(0.1, stop.set).start()
     assert executor_module.main([], config_dir=tmp_path, stop_event=stop, resolve=resolve) == 0
     assert "aws" in seen[0]
+
+
+HTTP_SEQUENCES = json.loads(
+    (FIXTURES / "aws_mcp" / "http_sequences.json").read_text(encoding="utf-8")
+)
+_TRANSPORT_ERRORS = {"ReadTimeout": httpx2.ReadTimeout, "ConnectError": httpx2.ConnectError}
+
+
+@pytest.mark.parametrize("name", [key for key in HTTP_SEQUENCES if not key.startswith("_")])
+def test_get_stream_405_does_not_hide_transport_errors(name: str) -> None:
+    """서버 알림용 GET 스트림의 405는 매번 나는 정상 응답이다. 그 뒤의 읽기 제한·연결 실패를
+    failed(server)로 가리지 않는다(#438, 실제 서버에서 ReadTimeout이 failed/server로 보였다)."""
+    case = HTTP_SEQUENCES[name]
+    steps = iter(case["steps"])
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        step = next(steps)
+        assert request.method == step["method"]
+        if "error" in step:
+            raise _TRANSPORT_ERRORS[step["error"]]("x", request=request)
+        return httpx2.Response(step["status"])
+
+    recording = aws_mcp._Recording(httpx2.MockTransport(handler))
+    last: BaseException = RuntimeError("no error")
+
+    async def run() -> None:
+        nonlocal last
+        for step in case["steps"]:
+            request = httpx2.Request(step["method"], "https://aws-mcp.example.com/mcp")
+            try:
+                await recording.handle_async_request(request)
+            except httpx2.TransportError as exc:
+                last = exc
+
+    asyncio.run(run())
+    error = aws_mcp._mapped(last, recording)
+    assert (error.code, error.reason) == (case["expect"]["code"], case["expect"]["reason"])
