@@ -41,4 +41,15 @@ supersedes: []
 - `uv run pytest`: 3,423 passed, 960 deselected, 1 failed(`test_mcp_replay`, 위 기존 실패).
 - `uv run pytest -m db tests/test_l2_branch_db.py tests/test_l2_scenarios_db.py`: 통과(새 DB 테스트 3개 포함: 25개 Alert 문맥, 모델 입력·재검증 무조회, 진행 초기화와 실패 횟수 유지).
 - `uv run python scripts/generate_contracts.py`로 Python·TS 생성 결과를 갱신. `tests/test_contracts*.py` 429 passed.
+- 전체 `uv run pytest -m db`: 915 passed(구현 전 911). `-m qdrant`: 35 passed(변화 없음). `generate_contracts.py --check`: 통과.
+- 구현 전·후 측정(가짜 LLM, 로컬 스크립트, 커밋하지 않음):
+
+  | 항목 | 전 | 후 |
+  |---|---|---|
+  | 재시도 샘플(후보 5 × 경로 5, 이전 기록 포함, 후에는 새 목록을 5개 × 120자로 채움)의 `first_call_size()` | 74,043자 | 38,907자 |
+  | 같은 경로가 입력에 나오는 횟수 | 9 | 3(후보 경로 안의 노드·엣지) |
+  | 참고 ID 응답 8가지 중 기대와 같은 처리 | 5/8 | 8/8 |
+  | 후보 6개, 첫 묶음만 승자일 때 `_finish()`까지 분류 호출 | 3 | 2 |
+  | 묶음 크기 1로 저장한 진행을 5로 재개 | 앞 승자 누락, `new` | 처음부터 검토, 승자 유지 |
+  | 21~25번째 Alert에만 있는 host·목적지 | 반영 안 됨 | 반영 |
 - 주요 테스트: `tests/test_l2_candidate_context.py`, `tests/test_l2_decide.py`(실제 `run_task()` 계약 검증 경로 포함), `tests/test_l2_branch_batches.py`(6개 후보 두 주기·진행 초기화).
