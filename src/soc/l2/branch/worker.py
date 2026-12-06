@@ -16,6 +16,7 @@ from soc.l2.branch.candidates import IndexWriteFailed, find_candidates, index_re
 from soc.l2.branch.decide import Candidate, Decision, make_task, resolve_decision
 from soc.l2.branch.embed import embedding_text
 from soc.l2.branch.graph import read_graph
+from soc.l2.branch.index import index_one
 from soc.l2.branch.runtime import BranchService, get_service
 from soc.l2.branch.store import save_branch
 from soc.l2.config import BranchSettings, read_settings
@@ -345,6 +346,17 @@ class L2BranchWorker:
         )
         if not saved.saved and saved.reason:
             raise BranchFailure(saved.reason)
+        if saved.saved:
+            # save_branch의 트랜잭션은 이미 커밋됐다. 색인 실패는 failed_revision에 남고
+            # 다음 Ticket의 index_ready()가 index_failed 대기로 처리한다.
+            try:
+                index_one(conn, context.ticket["id"], service)
+            except Exception as exc:
+                _LOGGER.warning(
+                    "L2 branch inline index failed ticket_id=%s error=%s",
+                    context.ticket["id"],
+                    type(exc).__name__,
+                )
 
     def _wait_for_dependency(
         self,
