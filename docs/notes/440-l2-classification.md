@@ -31,7 +31,7 @@ supersedes: []
 - 후보마다 SQL이 한 번씩 나간다. 후보 수가 많으면(테스트에서 101건) 후보 수만큼 조회한다. 후보 간 일괄 조회는 계획의 범위 밖이다.
 - `time` 컬럼은 `start_time`에서 파생된 값이라 현재 Alert 입력의 `time`과 같은 기준이다. 연결 Alert가 없는 후보(Incident에 Ticket이 있지만 Alert 행이 없는 경우)는 시각 키가 생략된다.
 - `detection_names`에 제목이 들어가는 조건은 "types와 related_analytics가 둘 다 없거나 빈 목록"이다. 한쪽에 값이 있으면 제목은 넣지 않는다. 두 필드의 항목이 문자열·`name`이 아니어서 걸러지면 목록이 비어도 제목으로 보충하지 않는다.
-- Windows(CRLF 자동 변환) 작업 트리에서는 `frontend/`의 `pnpm contracts:check`가 모든 생성 파일 줄바꿈 차이로 실패한다(이 이슈와 무관한 기존 현상). `--ignore-cr-at-eol` 기준 차이는 `contract-branch_decision.ts` 한 줄뿐이었고 그 파일만 다시 생성해 커밋했다. CI(Linux)에서 확인한다.
+- Windows(CRLF 자동 변환) 작업 트리에서는 `frontend/`의 `pnpm contracts:check`가 모든 생성 파일 줄바꿈 차이로 실패한다(이 이슈와 무관한 기존 현상). `--ignore-cr-at-eol` 기준 차이는 `contract-branch_decision.ts` 한 줄뿐이었고 그 파일만 다시 생성해 커밋했다. CI(Linux)에서 확인한다. 같은 이유로 `pnpm lint`(Prettier)도 109개 파일에서 실패하지만 `contract-branch_decision.ts`는 목록에 없다. `pnpm test`(262 passed)와 `pnpm build`는 통과했다.
 - `tests/test_mcp_replay.py::test_script_is_never_executed`는 Windows 경로 이스케이프 때문에 이 브랜치와 무관하게 실패한다.
 - 실제 모델의 분류 정확도는 측정하지 않았다. 자동 검사는 모델에 전달한 데이터와 분류 흐름만 본다.
 
