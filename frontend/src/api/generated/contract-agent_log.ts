@@ -6,13 +6,13 @@
 export type AgentLog = {
   id: string;
   run_id: string;
-  stage: "l1" | "l2" | "l3";
+  stage: "l1" | "l2" | "l3" | "norm";
   /**
    * alert는 L1 1차 판정
    */
-  subject_type: "alert" | "ticket" | "incident" | "hunt";
+  subject_type: "alert" | "ticket" | "incident" | "hunt" | "raw";
   /**
-   * 대상 ID. alert는 alt_, ticket은 tkt_, incident는 inc_, hunt는 hrn_(가설 생성 run) 또는 hnt_(검증 run) ID
+   * 대상 ID. alert는 alt_, ticket은 tkt_, incident는 inc_, hunt는 hrn_(가설 생성 run) 또는 hnt_(검증 run), raw는 raw_(이벤트 LLM 정규화 run) ID
    */
   subject_id: string;
   /**

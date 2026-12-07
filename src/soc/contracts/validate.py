@@ -31,6 +31,7 @@ from soc.contracts.generated import (
     alert_schema,
     branch_decision_schema,
     case_schema,
+    event_mapping_schema,
     event_schema,
     hunt_hypotheses_schema,
     hunt_schema,
@@ -105,6 +106,8 @@ _CONTRACTS: dict[str, tuple[str, type[BaseModel]]] = {
     "verdict": ("common/verdict.schema.json", verdict_schema.Verdict),
     # L1 판정 모델의 출력. 저장하는 Verdict에 siem_refs를 더한 모양이다(#382)
     "l1_verdict": ("l1_verdict.schema.json", l1_verdict_schema.L1Verdict),
+    # 이벤트 LLM 정규화 run의 출력. OCSF 값이 아니라 매핑이다(#424)
+    "event_mapping": ("event_mapping.schema.json", event_mapping_schema.EventMapping),
 }
 
 CONTRACT_NAMES = tuple(_CONTRACTS)

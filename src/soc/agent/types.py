@@ -7,8 +7,8 @@ from typing import Any, Literal, Protocol
 
 from soc.contracts import CONTRACT_NAMES
 
-Stage = Literal["l1", "l2", "l3"]
-SubjectType = Literal["alert", "ticket", "incident", "hunt"]
+Stage = Literal["l1", "l2", "l3", "norm"]
+SubjectType = Literal["alert", "ticket", "incident", "hunt", "raw"]
 Failure = Literal[
     "format_error",
     "evidence_id_error",
@@ -19,7 +19,9 @@ Failure = Literal[
     "log_error",
 ]
 
-STAGES: tuple[str, ...] = ("l1", "l2", "l3")
+# norm은 룰이 못 다룬 이벤트의 LLM 정규화(#424)다. 태스크 이름의 첫 `_` 앞이 단계라서 단계 이름에는
+# `_`를 쓰지 않는다. 실행기의 알럿 정규화 단계(normalize)와 겹치지 않는 이름이다.
+STAGES: tuple[str, ...] = ("l1", "l2", "l3", "norm")
 # 도구 허용 목록의 키(#382, D-086). AgentTask.task가 이 중 하나일 때만 그 태스크의 목록을 쓴다.
 # 배포 설정([tools.allowed])은 이 이름만 키로 둔다. 새 태스크를 만들면 여기와 설정에 함께 더한다.
 TASK_NAMES: tuple[str, ...] = (
@@ -30,8 +32,9 @@ TASK_NAMES: tuple[str, ...] = (
     "l2_report",
     "l3_hypothesize",
     "l3_verify",
+    "norm_event",
 )
-SUBJECT_TYPES: tuple[str, ...] = ("alert", "ticket", "incident", "hunt")
+SUBJECT_TYPES: tuple[str, ...] = ("alert", "ticket", "incident", "hunt", "raw")
 DOMAINS: tuple[str, ...] = ("web", "cloud")
 FAILURES: tuple[str, ...] = (
     "format_error",
@@ -69,6 +72,7 @@ _SUBJECT_ID = {
     "ticket": re.compile(rf"tkt_{_UUID7}\Z"),
     "incident": re.compile(rf"inc_{_UUID7}\Z"),
     "hunt": re.compile(rf"(hnt|hrn)_{_UUID7}\Z"),
+    "raw": re.compile(rf"raw_{_UUID7}\Z"),
 }
 
 

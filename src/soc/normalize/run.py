@@ -15,9 +15,18 @@ from soc.contracts import ContractError, validate_contract
 from soc.contracts.alert import contract_data
 from soc.normalize.config import Settings
 from soc.normalize.errors import NormalizeError
+from soc.normalize.llm_mapping import LlmMappings
 from soc.normalize.mapping import RawRow, Result, fallback_alert, fallback_event, normalize
 from soc.normalize.ocsf_schema import validate_ocsf
-from soc.normalize.store import claim_failed_batch, claim_pending_batch, save_failure, save_success
+from soc.normalize.store import (
+    claim_failed_batch,
+    claim_pending_batch,
+    flush_mapping_failures,
+    load_active_mappings,
+    record_mapping_use,
+    save_failure,
+    save_success,
+)
 from soc.normalize.tables import load_tables
 from soc.unstorable import EscapeCollisionError as EscapeCollisionError
 from soc.unstorable import escape_unstorable as escape_unstorable
@@ -76,11 +85,14 @@ def _run_batch(
         MappingTableError: 매핑표가 틀렸다. 원본을 맡기 전에 나므로 처리 중간에 터지지 않는다.
     """
     load_tables()
+    mappings = load_active_mappings(
+        conn
+    )  # normalize()는 DB를 읽지 않으므로 배치 시작 때 읽는다(#424)
     result = RunResult()
     for raw in claim(conn, owner, settings.batch_size, settings.lease_seconds):
         result.claimed += 1
         try:
-            saved = _normalize_and_save(settings, conn, owner, raw)
+            saved = _normalize_and_save(settings, conn, owner, raw, mappings)
         except (NormalizeError, AssetLookupError, ContractError, psycopg.Error) as error:
             code = _failure_code(error)
             if save_failure(conn, owner, raw.id, code):
@@ -106,7 +118,11 @@ def exit_code(result: RunResult) -> int:
 
 
 def _normalize_and_save(
-    settings: Settings, conn: psycopg.Connection, owner: str, raw: RawRow
+    settings: Settings,
+    conn: psycopg.Connection,
+    owner: str,
+    raw: RawRow,
+    mappings: LlmMappings | None = None,
 ) -> bool:
     """원본 한 건을 변환·검증하고 자산을 붙여 저장한다.
 
@@ -115,12 +131,22 @@ def _normalize_and_save(
         conn: DB 연결.
         owner: 임대 소유자 값.
         raw: 처리할 원본.
+        mappings: 이번 배치가 읽어 둔 활성 LLM 매핑. 쓰지 않으면 None.
 
     Returns:
         저장했으면 True, 임대를 잃어 저장하지 않았으면 False.
     """
-    mapped, row = checked_result(settings, conn, raw, normalize(raw))
-    return save_success(conn, owner, raw.id, mapped.kind, row, mapped)
+    try:
+        # 활성 매핑이 없으면 룰만으로 한다(normalize(raw)와 같다)
+        first = normalize(raw, mappings) if mappings else normalize(raw)
+        mapped, row = checked_result(settings, conn, raw, first, mappings=mappings)
+        saved = save_success(conn, owner, raw.id, mapped.kind, row, mapped)
+        if saved and mapped.mapping_id is not None:
+            record_mapping_use(conn, mapped.mapping_id, True, settings.retire_after_failures)
+        return saved
+    finally:
+        if mappings is not None:
+            flush_mapping_failures(conn, mappings, settings.retire_after_failures)
 
 
 def checked_result(
@@ -129,11 +155,14 @@ def checked_result(
     raw: RawRow,
     mapped: Result,
     previous: tuple[list[Any], list[Any]] | None = None,
+    mappings: LlmMappings | None = None,
 ) -> tuple[Result, dict[str, Any]]:
     """저장할 결과와 행. 우리 매핑 결과가 검증에서 떨어지면 종류에 맞는 폴백으로 바꾼다.
 
     재시도해도 같으므로 Alert는 폴백 Alert로(#326), 이벤트는 Base Event로(#423) 남긴다. 이벤트는
-    Alert가 되지 않는다. 일시 오류와 이미 폴백인 결과의 실패는 그대로 올린다.
+    Alert가 되지 않는다. 일시 오류와 이미 폴백인 결과의 실패는 그대로 올린다. 이벤트 룰 결과가
+    떨어지면 저장한 LLM 매핑을 먼저 써 보고(#424), LLM 매핑 결과가 떨어지면 그 매핑의 실패로
+    기록하고 룰만으로 돌아가 Base Event로 남긴다.
 
     Args:
         settings: 정규화 설정.
@@ -141,6 +170,7 @@ def checked_result(
         raw: 처리할 원본.
         mapped: normalize(raw)의 결과.
         previous: 이미 저장된 (entities, assets). _checked_row와 같다.
+        mappings: 이번 배치가 읽어 둔 활성 LLM 매핑. 없으면 LLM 매핑을 쓰지 않는다.
     """
     try:
         return mapped, _checked_row(settings, conn, mapped, previous)
@@ -152,9 +182,22 @@ def checked_result(
             raise
     if mapped.kind == "alert":
         mapped = fallback_alert(raw, "validation_failed")
+        return mapped, _checked_row(settings, conn, mapped, previous)
+    if mapped.mapping_id is not None and mappings is not None:
+        mappings.failed.append(mapped.mapping_id)
+        fallback = normalize(raw)  # 룰만으로. 룰이 못 다룬 문서라 Base Event 폴백이다
     else:
-        mapped = fallback_event(raw, mapped.source)
-    return mapped, _checked_row(settings, conn, mapped, previous)
+        reused = mappings.reuse(raw, mapped.source or "unknown") if mappings is not None else None
+        if reused is not None:
+            try:
+                return reused, _checked_row(settings, conn, reused, previous)
+            except (NormalizeError, ContractError) as error:
+                if _failure_code(error) not in ("schema_failed", "validation_failed"):
+                    raise
+                assert mappings is not None and reused.mapping_id is not None
+                mappings.failed.append(reused.mapping_id)
+        fallback = fallback_event(raw, mapped.source)
+    return fallback, _checked_row(settings, conn, fallback, previous)
 
 
 def _checked_row(

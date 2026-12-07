@@ -4,6 +4,7 @@ import copy
 import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from contract_samples import (
@@ -124,9 +125,20 @@ def test_pattern_end_anchor_rejects_trailing_newline(
     assert not any(compiled.search(text) for text in rejects)
 
 
+# 입력에 없는 선택 필드가 None으로 채워지고(항목마다 from·const 중 하나만 쓴다) 파이썬 예약어인
+# 키(from)가 생성 모델에서 별칭(from_)인 계약(#424). 왕복 비교를 이 계약에만 이 방식으로 한다.
+# 다른 계약은 아래의 엄격한 비교 그대로이고, 새 계약이 이 목록에 들어오려면 같은 이유가 있어야 한다.
+LENIENT_ROUNDTRIP = {"event_mapping"}
+
+
 @pytest.mark.parametrize(("name", "sample"), VALID, ids=case_ids(VALID))
 def test_valid_samples_pass_without_losing_fields(name: str, sample: dict) -> None:
     model = validate_contract(name, sample["data"])
+    if name in LENIENT_ROUNDTRIP:
+        # 입력에 없고 None인 키만 빼고 비교한다. 값이 있는 키가 더해지거나 사라지면 그대로 잡힌다
+        dumped = model.model_dump(mode="json", by_alias=True)
+        assert _without_unsent_nulls(dumped, sample["data"]) == sample["data"]
+        return
     dumped = model.model_dump(mode="json")
     # 최상위 선택 필드(l1_verdict.title, #415)는 입력에 없으면 생성 모델이 None으로 채운다.
     # 그 키만 빼고 비교해서, 다른 필드가 사라지거나 더해지는 것은 그대로 잡는다.
@@ -134,6 +146,18 @@ def test_valid_samples_pass_without_losing_fields(name: str, sample: dict) -> No
         if dumped.get(key) is None:
             dumped.pop(key, None)
     assert dumped == sample["data"]
+
+
+def _without_unsent_nulls(dumped: Any, sent: Any) -> Any:
+    if isinstance(dumped, dict) and isinstance(sent, dict):
+        return {
+            key: _without_unsent_nulls(value, sent.get(key))
+            for key, value in dumped.items()
+            if key in sent or value is not None
+        }
+    if isinstance(dumped, list) and isinstance(sent, list) and len(dumped) == len(sent):
+        return [_without_unsent_nulls(a, b) for a, b in zip(dumped, sent, strict=True)]
+    return dumped
 
 
 def _optional_top_level(name: str) -> set[str]:

@@ -38,7 +38,11 @@ def read_pipeline(config: Mapping[str, Any]) -> PipelineSettings:
 
 
 def build_executor_config(config: Mapping[str, Any]) -> dict[str, Any]:
-    """파이프가 돌릴 설정. 정규화·Ticket 단계를 켜고 L3는 끈다. 입력은 바꾸지 않는다."""
+    """파이프가 돌릴 설정. 정규화·Ticket 단계를 켜고 L3는 끈다. 입력은 바꾸지 않는다.
+
+    이벤트 LLM 정규화 단계 `[executor.norm]`은 건드리지 않는다. 설정(`interval_seconds`)으로 켜면
+    알럿 정규화(`normalize`)와 다른 스레드로 같이 돈다(#424).
+    """
     settings = read_pipeline(config)
     built = copy.deepcopy(dict(config))
     executor = built.setdefault("executor", {})
