@@ -35,6 +35,7 @@ CONTRACT_NAMES = (
     "asset",
     "verdict",
     "l1_verdict",
+    "event_mapping",
 )
 
 

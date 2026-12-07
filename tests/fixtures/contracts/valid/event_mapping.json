@@ -1,0 +1,62 @@
+[
+  {
+    "case": "cloud_audit_with_activity_map",
+    "data": {
+      "class_uid": 6003,
+      "entries": [
+        {
+          "target": "time",
+          "from": [
+            "@timestamp"
+          ],
+          "transform": "time"
+        },
+        {
+          "target": "api.operation",
+          "from": [
+            "event.action"
+          ]
+        },
+        {
+          "target": "actor.user.name",
+          "from": [
+            "user.name",
+            "user.email"
+          ]
+        },
+        {
+          "target": "src_endpoint.ip",
+          "from": [
+            "source.ip"
+          ]
+        },
+        {
+          "target": "activity_id",
+          "from": [
+            "event.type"
+          ],
+          "value_map": {
+            "map": {
+              "creation": 1,
+              "access": 2,
+              "change": 3,
+              "deletion": 4
+            },
+            "otherwise": 99
+          }
+        },
+        {
+          "target": "status_id",
+          "const": 1
+        }
+      ]
+    }
+  },
+  {
+    "case": "no_entries",
+    "data": {
+      "class_uid": 0,
+      "entries": []
+    }
+  }
+]

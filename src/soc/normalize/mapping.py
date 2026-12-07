@@ -7,7 +7,7 @@ _value가 평평한 키를 먼저, 없으면 중첩 경로를 읽는다.
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from soc.contracts import to_epoch_ms
 from soc.contracts.alert import alert_rule_id, alert_severity, alert_time, alert_title
@@ -29,6 +29,9 @@ from soc.normalize.tables import (
 from soc.normalize.transforms import HTTP_ACTIVITY_IDS
 from soc.tools.local_intel import normalize_technique_id
 
+if TYPE_CHECKING:
+    from soc.normalize.llm_mapping import LlmMappings
+
 OCSF_VERSION = "1.9.0"
 # 소스 표가 요청 시각을 얻지 못해 클래스 표의 @timestamp를 쓴 경우의 누락 경로와 사유(#351)
 REQUEST_TIME_GAP = "metadata.original_time"
@@ -40,6 +43,7 @@ _CLOUD_INDEX = re.compile(r"^(?:\.ds-)?logs-(?:aws\.cloudtrail|azure\.activitylo
 _CLOUD_DATASETS = ("aws.cloudtrail", "azure.activitylogs", "gcp.audit")
 # 이벤트 폴백 사유: 클래스를 정하지 못함, 정한 클래스의 룰이 실패함
 UNSUPPORTED_EVENT_CODE = "unsupported_event_mapping"
+UNKNOWN_SOURCE = "unknown"
 RULE_FAILED_CODE = "class_validation_failed"
 
 API_ACTIVITY_PREFIXES = (
@@ -111,7 +115,9 @@ class Result:
         missing_fields: 얻지 못한 OCSF 경로 목록.
         source: 소스 이름. Alert는 suricata·modsecurity·guardduty·unknown. Event는 일치한 소스 표
             이름, 인덱스나 event.dataset으로 골랐으면 class_4002·class_6003, 지원 매핑이 없으면
-            unknown. 룰이 실패해 Base Event가 된 것도 실패한 룰의 이름을 남긴다.
+            unknown. 룰이 실패해 Base Event가 된 것도 실패한 룰의 이름을 남긴다. LLM이 만든
+            매핑으로 정규화한 이벤트는 llm이다(#424).
+        mapping_id: 저장한 LLM 매핑으로 만든 결과일 때 그 매핑의 ID. 아니면 None.
     """
 
     kind: str
@@ -120,6 +126,7 @@ class Result:
     error_code: str | None = None
     missing_fields: tuple[str, ...] = ()
     source: str | None = None
+    mapping_id: int | None = None
 
 
 class _Fallback(Exception):
@@ -131,14 +138,17 @@ class _Fallback(Exception):
         self.reason = reason
 
 
-def normalize(raw: RawRow) -> Result:
+def normalize(raw: RawRow, mappings: "LlmMappings | None" = None) -> Result:
     """원본 종류와 이벤트 소스 표를 보고 변환을 고른다.
 
     이벤트의 클래스는 소스 표의 detect, 인덱스 이름, 감사 로그의 event.dataset 순으로 정한다. 정하지
-    못하면 Base Event다. 정한 클래스의 룰이 변환 중에 실패해도 Base Event로 남긴다(#423).
+    못하거나 정한 클래스의 룰이 변환 중에 실패하면, 저장한 LLM 매핑이 있으면 그것으로 정규화하고
+    없으면 Base Event로 남긴다(#423, #424).
 
     Args:
         raw: 정규화할 원본 한 행.
+        mappings: 이번 배치가 읽어 둔 활성 LLM 매핑. 주지 않으면 쓰지 않는다. normalize()는 DB를
+            읽지 않으므로 호출하는 쪽이 넘긴다.
 
     Raises:
         NormalizeError: 필수 값이 없거나 시각을 읽을 수 없다(validation_failed). 이벤트는 Base
@@ -150,7 +160,7 @@ def normalize(raw: RawRow) -> Result:
     name = matching_source(tables.sources, raw.original)
     class_uid = tables.source_classes[name] if name else _class_without_source_table(raw.original)
     if class_uid == 0:
-        return _base_event(raw)
+        return _reused(raw, mappings, UNKNOWN_SOURCE) or _base_event(raw)
     source_name = name or f"class_{class_uid}"
     try:
         if class_uid == 4002:
@@ -158,7 +168,12 @@ def normalize(raw: RawRow) -> Result:
             return _web_event(raw, tables.classes[class_uid], specific, source_name)
         return _cloud_event(raw, source_name)
     except NormalizeError:
-        return fallback_event(raw, source_name)
+        return _reused(raw, mappings, source_name) or fallback_event(raw, source_name)
+
+
+def _reused(raw: RawRow, mappings: "LlmMappings | None", rule: str) -> Result | None:
+    """저장한 LLM 매핑으로 정규화한 결과. 맞는 매핑이 없거나 적용이 실패하면 None이다."""
+    return mappings.reuse(raw, rule) if mappings is not None else None
 
 
 def _class_without_source_table(hit: dict[str, Any]) -> int:
@@ -773,6 +788,7 @@ def _event(
     missing: list[str] | None = None,
     error_code: str | None = None,
     fallback: bool = False,
+    severity_id: int = 1,
 ) -> Result:
     """OCSF 객체를 만들고 events 행으로 감싼다. 요약은 message에 넣는다(D-068).
 
@@ -787,15 +803,20 @@ def _event(
         missing: 품질 판정에 필요한데 얻지 못한 OCSF 경로.
         error_code: partial·fallback의 사유 코드.
         fallback: Base Event 폴백인지.
+        severity_id: OCSF severity_id. 룰은 1이고 LLM 매핑은 값을 정할 수 있다(#424).
     """
     if time_ms is None:
         time_ms = _time_ms(source, "@timestamp")
     if entities is None:
         entities = apply_entities(load_tables()[COMMON], raw.original).entities
-    ocsf = _ocsf(class_uid, category_uid, activity_id, time_ms, 1, extra)
-    # 요약: 1순위 클래스별 정의(mapping_tables/events), 2순위 event.dataset, 3순위 "event"
+    ocsf = _ocsf(class_uid, category_uid, activity_id, time_ms, severity_id, extra)
+    # 요약: 0순위 매핑이 낸 message(LLM 매핑), 1순위 클래스별 정의(mapping_tables/events),
+    # 2순위 event.dataset, 3순위 "event"
     ocsf["message"] = (
-        summary_text(class_uid, ocsf) or _text(source, "event.dataset") or EMPTY_SUMMARY
+        ocsf.get("message")
+        or summary_text(class_uid, ocsf)
+        or _text(source, "event.dataset")
+        or EMPTY_SUMMARY
     )
     # D-059: 정규화 결과의 민감 헤더는 가린다. 컬럼은 가린 ocsf에서 파생한다
     row = event_row(new_id("evt"), raw.id, mask_headers(ocsf), entities)

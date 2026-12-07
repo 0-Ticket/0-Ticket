@@ -4,6 +4,7 @@ import copy
 import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from contract_samples import (
@@ -127,13 +128,28 @@ def test_pattern_end_anchor_rejects_trailing_newline(
 @pytest.mark.parametrize(("name", "sample"), VALID, ids=case_ids(VALID))
 def test_valid_samples_pass_without_losing_fields(name: str, sample: dict) -> None:
     model = validate_contract(name, sample["data"])
-    dumped = model.model_dump(mode="json")
+    # by_alias: 파이썬 예약어인 키(event_mapping의 from)는 생성 모델에서 from_이다(#424)
+    dumped = model.model_dump(mode="json", by_alias=True)
     # 최상위 선택 필드(l1_verdict.title, #415)는 입력에 없으면 생성 모델이 None으로 채운다.
     # 그 키만 빼고 비교해서, 다른 필드가 사라지거나 더해지는 것은 그대로 잡는다.
     for key in _optional_top_level(name) - sample["data"].keys():
         if dumped.get(key) is None:
             dumped.pop(key, None)
-    assert dumped == sample["data"]
+    # 배열 항목 안의 선택 필드(event_mapping의 항목, #424)도 입력에 없으면 None으로 채워진다.
+    # 입력에 없고 None인 키만 빼고 비교한다. 값이 있는 키가 더해지면 그대로 잡힌다.
+    assert _without_unsent_nulls(dumped, sample["data"]) == sample["data"]
+
+
+def _without_unsent_nulls(dumped: Any, sent: Any) -> Any:
+    if isinstance(dumped, dict) and isinstance(sent, dict):
+        return {
+            key: _without_unsent_nulls(value, sent.get(key))
+            for key, value in dumped.items()
+            if key in sent or value is not None
+        }
+    if isinstance(dumped, list) and isinstance(sent, list) and len(dumped) == len(sent):
+        return [_without_unsent_nulls(a, b) for a, b in zip(dumped, sent, strict=True)]
+    return dumped
 
 
 def _optional_top_level(name: str) -> set[str]:

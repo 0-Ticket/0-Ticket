@@ -21,9 +21,10 @@ from soc.contracts import ContractError, to_datetime, to_epoch_ms
 from soc.normalize.config import Settings
 from soc.normalize.errors import NormalizeError
 from soc.normalize.event_tables import load_event_summaries
+from soc.normalize.llm_mapping import LlmMappings
 from soc.normalize.mapping import RawRow, normalize
 from soc.normalize.run import _checked_row, _failure_code, checked_result
-from soc.normalize.store import _db_value
+from soc.normalize.store import _db_value, flush_mapping_failures, load_active_mappings
 from soc.normalize.tables import load_tables
 
 _RANK = {"fallback": 0, "partial": 1, "ok": 2}
@@ -53,9 +54,10 @@ LIMIT %s
 
 _EVENT_CURRENT = """
 SELECT e.id, e.time, e.ocsf_class, e.summary, e.entities, e.assets, e.ocsf, e.details,
-       s.outcome, s.source, s.missing_fields, s.error_code
+       s.outcome, s.source, s.missing_fields, s.error_code, s.mapping_id
 FROM normalize_status s JOIN events e ON e.id = s.result_id
 WHERE s.raw_id = %s AND s.result_kind = 'event' AND s.status = 'succeeded'
+  AND s.source IS DISTINCT FROM 'issued'
 """
 
 _CURRENT = """
@@ -109,6 +111,7 @@ def reprocess(
     dry_run: bool = False,
     all_rows: bool = False,
     kind: str = "alert",
+    mappings: LlmMappings | None = None,
 ) -> ReprocessResult:
     """대상 알럿(또는 이벤트)을 새 로직으로 다시 정규화해 달라진 행만 갱신한다.
 
@@ -123,6 +126,7 @@ def reprocess(
         all_rows: outcome과 관계없이 기존 알럿 전체를 읽는다. 폴백·outcome 하락은 그대로 건너뛴다.
             이벤트는 품질이 빈 행도 갱신하므로 늘 전체를 읽는다.
         kind: 다시 정규화할 종류. "alert"(기본) 또는 "event".
+        mappings: 이벤트가 쓸 활성 LLM 매핑(#424). 주지 않으면 DB에서 읽는다.
 
     Raises:
         ValueError: kind가 틀렸거나 이벤트에 source를 줬다.
@@ -134,6 +138,8 @@ def reprocess(
     load_event_summaries()
     result = ReprocessResult(dry_run=dry_run, kind=kind)
     if kind == "event":
+        if mappings is None:
+            mappings = load_active_mappings(conn)
         rows = conn.execute(_EVENT_CANDIDATES, (since, since, limit)).fetchall()
     else:
         rows = conn.execute(_CANDIDATES, (all_rows, source, since, since, limit)).fetchall()
@@ -142,13 +148,57 @@ def reprocess(
         try:
             with conn.transaction():
                 if kind == "event":
-                    _one_event(settings, conn, raw_id, dry_run, result)
+                    _one_event(settings, conn, raw_id, dry_run, result, mappings)
                 else:
                     _one(settings, conn, raw_id, source, dry_run, result)
         except (NormalizeError, AssetLookupError, ContractError) as error:
             _count_skip(result, None, _failure_code(error))
         except psycopg.Error:
             result.errors += 1
+        if mappings is not None:
+            _settle(conn, settings, mappings, dry_run)
+    return result
+
+
+def _settle(
+    conn: psycopg.Connection, settings: Settings, mappings: LlmMappings, dry_run: bool
+) -> None:
+    """한 건에서 재사용이 실패한 LLM 매핑을 기록한다. dry_run이면 쓰지 않고 비우기만 한다."""
+    if dry_run:
+        mappings.drain_failed()
+    else:
+        flush_mapping_failures(conn, mappings, settings.retire_after_failures)
+
+
+def reprocess_event(
+    settings: Settings,
+    conn: psycopg.Connection,
+    raw_id: str,
+    mappings: LlmMappings | None = None,
+) -> ReprocessResult:
+    """이벤트 원본 한 건을 지금의 룰과 활성 LLM 매핑으로 다시 정규화한다(#424).
+
+    LLM 워커가 새 매핑을 저장한 뒤 그 원본을 같은 evt_로 다시 쓰고, reapply 명령이 매핑이 만든
+    행을 다시 쓸 때 쓴다. 규칙은 reprocess --kind event와 같다(하락·발급분은 건너뛴다).
+
+    Args:
+        settings: 정규화 설정.
+        conn: DB 연결(autocommit).
+        raw_id: 다시 정규화할 이벤트 원본의 raw_records.id.
+        mappings: 활성 LLM 매핑. 주지 않으면 DB에서 읽는다.
+    """
+    load_tables()
+    load_event_summaries()
+    mappings = mappings if mappings is not None else load_active_mappings(conn)
+    result = ReprocessResult(kind="event", read=1)
+    try:
+        with conn.transaction():
+            _one_event(settings, conn, raw_id, False, result, mappings)
+    except (NormalizeError, AssetLookupError, ContractError) as error:
+        _count_skip(result, None, _failure_code(error))
+    except psycopg.Error:
+        result.errors += 1
+    _settle(conn, settings, mappings, False)
     return result
 
 
@@ -222,6 +272,7 @@ def _one_event(
     raw_id: str,
     dry_run: bool,
     result: ReprocessResult,
+    mappings: LlmMappings | None = None,
 ) -> None:
     """이벤트 원본 한 건을 다시 정규화해 기존 행과 비교하고, 달라졌으면 갱신한다.
 
@@ -233,11 +284,16 @@ def _one_event(
     raw = _read_raw(conn, raw_id)
     if current is None or raw is None:
         return  # 읽은 뒤 다른 곳에서 바뀌었다. 다음 실행이 다시 본다
-    (event_id, *old_event, old_outcome, old_source, old_missing, old_code) = current
+    (event_id, *old_event, old_outcome, old_source, old_missing, old_code, old_mapping) = current
     old = dict(zip(_EVENT_COLUMNS, old_event, strict=True))
     # 새 정규화와 같은 폴백을 거친 결과를 비교한다(D-073)
     mapped, row = checked_result(
-        settings, conn, raw, normalize(raw), (old["entities"], old["assets"])
+        settings,
+        conn,
+        raw,
+        normalize(raw, mappings) if mappings else normalize(raw),
+        (old["entities"], old["assets"]),
+        mappings,
     )
     new_source = mapped.source or "unknown"
     base_downgrade = mapped.outcome == "fallback" and old["ocsf_class"] != 0
@@ -255,12 +311,14 @@ def _one_event(
         "source": mapped.source,
         "missing_fields": list(mapped.missing_fields),
         "error_code": mapped.error_code,
+        "mapping_id": mapped.mapping_id,
     }
     old_status = {
         "outcome": old_outcome,
         "source": old_source,
         "missing_fields": list(old_missing),
         "error_code": old_code,
+        "mapping_id": old_mapping,
     }
     changed_status = {c: v for c, v in new_status.items() if v != old_status[c]}
     result.duplicates += conn.execute(

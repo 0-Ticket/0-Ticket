@@ -586,6 +586,23 @@ lease_seconds = 600
 # 결과를 저장하는 DB의 접속 시간 상한(초)
 connect_timeout_seconds = 5
 
+# 룰이 못 다룬 이벤트의 LLM 정규화(#424, D-101). [executor.norm]을 켜면 돈다.
+# max_attempts: 원본 하나에 모델을 실행하는 최대 횟수(검증 실패·형식 오류·상한 초과가 센다. rate limit·
+#   제공자 오류·취소는 세지 않고 retry_delay_seconds 뒤에 다시 한다). 넘으면 gave_up이고 Base Event는 그대로다.
+# block_after_failures: 같은 서명이 연속으로 이만큼 실패하면 blocked. 사람이 unblock으로 푼다.
+# retire_after_failures: 저장한 매핑을 재사용한 검증이 연속으로 이만큼 실패하면 자동 폐기한다.
+# max_runs_per_day: 하루(24시간)에 모델을 실행하는 최대 횟수. 같은 DB를 보는 모든 프로세스의 합이다.
+# sample_max_chars: 모델에 보내는 원문 샘플의 글자 수 상한(잘리면 표시한다).
+# lease_seconds: 원본 하나를 맡는 시간. 두 프로세스가 같은 원본을 동시에 집지 않게 한다.
+[normalize.llm]
+max_attempts = 3
+block_after_failures = 3
+retire_after_failures = 5
+max_runs_per_day = 500
+sample_max_chars = 6000
+retry_delay_seconds = 300
+lease_seconds = 600
+
 # 자산 조회(#241). 정규화가 Entity마다 자산 정보를 붙일 때 쓴다
 [asset_lookup]
 # 조회 문장 하나의 시간 상한(밀리초). 넘으면 정규화가 asset_lookup_failed로 실패한다
