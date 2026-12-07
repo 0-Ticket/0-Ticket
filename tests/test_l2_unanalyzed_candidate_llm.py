@@ -1,17 +1,20 @@
 """분석 요약이 없는 후보와 비교할 때의 L2 분류 품질을 실제 LLM으로 잰다(#445, llm 마커).
 
-기본 실행과 CI에서는 돌지 않는다. 환경변수 LLM_API_KEY가 없으면 건너뛴다. 비용이 든다.
+기본 실행과 CI에서는 돌지 않는다. #446 이후에는 개발 DB에 L2 LLM이 없거나 키를 풀지 못하면,
+#446 전 커밋에서는 환경변수 LLM_API_KEY가 없으면 건너뛴다. 비용이 든다.
 사람이 실행한다. #445에서는 사람이 돌리지 못할 때 AI 도구가 돌리는 것을 예외로 허용했다.
 
-실행: DATABASE_URL=… QDRANT_URL=… LLM_API_KEY=… UC445_RUNS=10 \
+실행(#446 이후): DATABASE_URL=… QDRANT_URL=… LLM_MASTER_KEY=… UC445_RUNS=10 \
   uv run pytest -m llm -s tests/test_l2_unanalyzed_candidate_llm.py
 - UC445_RUNS(기본 1)는 시나리오마다 모을 유효 회차 수다. 무효가 3회를 넘으면 멈춘다.
 - 회차마다 `[445] {json}` 한 줄을 낸다. -s로 보고 notes에 옮긴다. 판단은 모델마다 달라
   단언하지 않는다.
 - 이 파일과 tests/fixtures/l2/unanalyzed_candidate.json만 #442 전 커밋의 worktree에 복사하면
   그 코드로 같은 측정을 한다. 어느 코드인지는 출력의 version·commit에 남는다.
-- 모델 연결과 모델 설정은 config/local.toml의 [llm]·[agent](키는 환경변수 LLM_API_KEY)이고,
-  나머지 설정은 config/default.toml이다. SIEM은 이 파일의 가짜(httpx.MockTransport)만 쓴다.
+- 모델 연결은 #446 이후에는 개발 DB에 등록한 LLM(python -m soc.agent.dev_llm_seed)을 임시 DB로
+  복사해 쓰고, #446 전 커밋에서는 config/local.toml의 [llm](키는 LLM_API_KEY)을 쓴다.
+  나머지 설정은 config/default.toml에 local.toml의 [llm]·[agent]만 얹고, SIEM은 이 파일의
+  가짜(httpx.MockTransport)만 쓴다.
 - summarize_lookup()은 null 인자가 든 조회를 버려 실제 분석이 요약을 만들지 못한다. src가
   고쳐지기 전까지 이 테스트는 null 인자를 뺀 뒤 넘긴다(두 버전에 똑같이).
 """
@@ -78,16 +81,58 @@ TOOLS = {
 }
 
 
+# #446 이후에는 LLM 연결이 DB에 있고, 이전 커밋에서는 config/local.toml에 있다
+HAS_DB_LLM = hasattr(runner, "llm_store")
+
+
+def _copy_db_llm(source_url: str, target_url: str) -> dict[str, dict[str, str]]:
+    """#446 이후: 개발 DB의 LLM 설정을 임시 DB로 옮기고 L2 슬롯 정보를 돌려준다."""
+    from llm_support import copy_settings
+
+    try:
+        copied = copy_settings(source_url, target_url)
+    except psycopg.errors.UndefinedTable:
+        pytest.skip("개발 DB에 LLM 테이블이 없다. 마이그레이션과 dev_llm_seed를 실행한다")
+    if not copied:
+        pytest.skip("개발 DB에 LLM이 없다. python -m soc.agent.dev_llm_seed로 등록한다")
+    ready = runner.llm_store.ready_slots(target_url)
+    missing = [slot for slot in TOOLS if slot not in ready]
+    if missing:
+        pytest.skip(
+            f"개발 DB에 L2 LLM이 준비되지 않았다({', '.join(missing)}). "
+            "python -m soc.agent.dev_llm_seed와 LLM_MASTER_KEY를 확인한다"
+        )
+    with psycopg.connect(target_url) as conn:
+        rows = conn.execute(
+            "SELECT s.slot, c.model, c.base_url FROM llm_slots s"
+            " JOIN llm_connections c ON c.id = s.llm_id"
+            " WHERE s.slot = ANY(%s)",
+            (list(TOOLS),),
+        ).fetchall()
+    return {slot: {"model": model, "base_url": base_url} for slot, model, base_url in rows}
+
+
+def _model_label(config: dict[str, Any], db_models: dict[str, dict[str, str]] | None) -> Any:
+    if db_models is None:
+        return config["llm"]["model"]
+    names = {info["model"] for info in db_models.values()}
+    if len(names) == 1:
+        return next(iter(names))
+    return {slot: info["model"] for slot, info in sorted(db_models.items())}
+
+
 @pytest.fixture(autouse=True)
 def _need_key() -> None:
-    if not os.environ.get("LLM_API_KEY"):
+    if not HAS_DB_LLM and not os.environ.get("LLM_API_KEY"):
         pytest.skip("환경변수 LLM_API_KEY가 없다")
 
 
 @pytest.fixture
-def reader(temp_database: HiddenUrl) -> Iterator[tuple[str, str]]:
+def reader(database_url: HiddenUrl, temp_database: HiddenUrl) -> Iterator[tuple[str, str]]:
     """도구가 회차별 임시 DB를 읽을 로그인 계정. (이름, 비밀번호)를 준다."""
     migrate(temp_database)  # soc_agent_reader 역할이 있어야 계정을 만든다
+    if HAS_DB_LLM:
+        _copy_db_llm(database_url, temp_database)
     name = f"soc_test_reader_{secrets.token_hex(4)}"
     password = secrets.token_urlsafe(16)
     with psycopg.connect(temp_database, autocommit=True) as admin:
@@ -105,8 +150,9 @@ def reader(temp_database: HiddenUrl) -> Iterator[tuple[str, str]]:
 
 def measurement_config() -> dict[str, Any]:
     """default.toml에 local.toml의 [llm]·[agent]만 얹고, 도구를 TOOLS로 줄인다."""
-    # 없으면 default의 빈 [llm]이나 다른 설정으로 재게 된다(worktree에 복사를 잊는 경우)
-    assert (ROOT / "config" / "local.toml").exists(), "config/local.toml이 없다"
+    # #446 전에는 없으면 default의 빈 [llm]으로 재게 된다(worktree에 복사를 잊는 경우)
+    if not HAS_DB_LLM:
+        assert (ROOT / "config" / "local.toml").exists(), "config/local.toml이 없다"
     config = tomllib.loads((ROOT / "config" / "default.toml").read_text(encoding="utf-8"))
     local = load_full_config()
     config["llm"], config["agent"] = local["llm"], local["agent"]
@@ -575,8 +621,6 @@ def test_classification_against_unanalyzed_candidates(
     monkeypatch.setenv("ELK_API_KEY", "fake-key")
     caplog.set_level(logging.WARNING, logger="soc")
     config = measurement_config()
-    model_settings = json.dumps([config["llm"], config["agent"]], sort_keys=True)
-    config_hash = hashlib.sha256(model_settings.encode()).hexdigest()[:12]
     store_settings = read_store_settings(config["store"])
     embedder = BgeM3Embedder(store_settings.embedder)
     store = VectorStore("test_branch_445", embedder, store_settings)
@@ -591,19 +635,28 @@ def test_classification_against_unanalyzed_candidates(
             caplog.clear()
             with created_database(database_url) as url, monkeypatch.context() as patch:
                 migrate(url)
+                db_models = _copy_db_llm(database_url, url) if HAS_DB_LLM else None
                 name, password = reader
-                patch.setenv("DATABASE_URL", url)  # run_agent가 Agent Log를 쓰는 곳
+                patch.setenv("DATABASE_URL", url)  # run_agent·실행기가 읽는 임시 DB
                 patch.setenv("AGENT_DATABASE_URL", make_conninfo(url, user=name, password=password))
                 measurement = Measurement(
                     url, SAMPLE["scenarios"][scenario], config, service, patch
                 )
                 record = measurement.record(measurement.run(), version)
+            settings_payload = (
+                [config["llm"], config["agent"], db_models]
+                if db_models is not None
+                else [config["llm"], config["agent"]]
+            )
+            config_hash = hashlib.sha256(
+                json.dumps(settings_payload, sort_keys=True).encode()
+            ).hexdigest()[:12]
             record = {
                 "scenario": scenario,
                 "version": version,
                 "commit": commit,
                 "src_tree": src_tree,
-                "model": config["llm"]["model"],
+                "model": _model_label(config, db_models),
                 "config_hash": config_hash,
                 "attempt": valid + invalid + 1,
                 **record,

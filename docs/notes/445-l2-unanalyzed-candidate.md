@@ -19,12 +19,14 @@ supersedes: []
 
 - **도구를 줄였다.** `l2_classify`에서 `search_similar_cases`를, `l2_investigate`에서 `count_siem`·`run_host_check`·`lookup_indicator`·ATT&CK/CVE·`search_similar_cases`를, `l2_report`에서 ATT&CK/CVE를 뺐다. 로컬 Qdrant의 개발 데이터나 외부 서비스를 읽지 않게 하고, 가짜 ELK가 집계(`count_siem`)를 흉내 내지 않기 때문이다. 두 버전에 똑같이 적용되지만 운영과는 다르다.
 - **설정은 `config/default.toml`에 `config/local.toml`의 `[llm]`·`[agent]`만 얹는다.** 계획은 `[llm]`만 적었지만 로컬 `[agent.l2]`의 `reasoning_effort`가 모델에 맞춘 값이라 함께 쓴다.
+- **#446 이후의 DB 기반 LLM 연결도 함께 지원한다.** 측정 뒤 `main`에 #446이 머지되어 rebase하면서, `runner.llm_store`가 있는 코드에서는 개발 DB의 LLM 설정을 회차별 임시 DB로 복사하고(`llm_support.copy_settings`), L2 슬롯(`l2_classify`·`l2_investigate`·`l2_report`)이 준비되지 않았으면 건너뛰게 고쳤다. #446 이전 커밋에서는 기존 `config/local.toml` + `LLM_API_KEY` 방식을 그대로 쓴다.
 - 분석 워커는 `build_worker(config)`로 만든 뒤 `_run`·`_clock`만 바꾼다(비공개 속성). 근거 발급(`issue`)과 `siem_tools`는 monkeypatch로 가짜 ELK에 연결한다.
 - 바퀴 상한은 8이다(#442 전 코드는 5건에 5바퀴가 든다). 바퀴마다 시계를 `interval_seconds`만큼 앞으로 보낸다. 분류가 실패하면 재시도가 300초 뒤라 그 회차는 `classification_incomplete` 무효가 된다.
 - 계획의 "테스트를 먼저 쓰고 실패 확인"은 적용하지 않았다. 구현 대상이 측정 테스트 자체다. 대신 가짜 모델로 배선을 확인했다(아래 "확인 방법").
 
 ## 다음 사람이 알아야 할 것
 
+- **#446 이후 최신 코드에서 재측정하는 법.** 개발 DB에 LLM을 등록하고(`python -m soc.agent.dev_llm_seed`) `LLM_MASTER_KEY`를 환경변수로 둔 뒤 실행한다. 개발 DB에 LLM 테이블이나 L2 슬롯이 없으면 BGE-M3를 읽기 전에 자동으로 건너뛴다.
 - **#442 전 코드를 재는 법.** 저장소 루트에서:
   ```bash
   git worktree add --detach ../0-Ticket-445-before 5a7612e   # 2162e44^1
@@ -57,7 +59,10 @@ supersedes: []
   | 이 브랜치(#442 후) | 1 | 1회 | 없음 | 5건 |
 
   BGE-M3 유사도는 Q4의 서로 다른 공격 사이 0.827(하한 0.7725), Q5 0.991~0.997이다.
-- `PYTHONUTF8=1`로 `uv run ruff format --check .`, `uv run ruff check .` 통과. `uv run pytest`는 3624 통과·56 실패였고, 실패는 모두 `tests/ingest/unit/test_config.py`·`test_main_warnings.py`다. `config/local.toml`이 없는 worktree에서는 두 파일 58건이 통과한다(로컬 수집 설정 때문).
+- #446 rebase 후에도 가짜 모델(실제 LLM 호출 0회)로 양쪽 경로를 다시 확인했다.
+  - 최신 브랜치(#446 이후, DB LLM 복사 경로): Q4(1바퀴·분류 4·조사 2·보고 2)·Q5(1바퀴·분류 4·조사 1·보고 1) 모두 유효=1·무효=0·경고=0 통과. 개발 DB에 LLM이 없을 때는 2건 즉시 건너뜀 확인.
+  - `5a7612e`(#442 전·#446 이전 worktree): 같은 테스트 파일과 샘플만 복사해 돌려 Q4·Q5(각 5바퀴·분류 4·조사 5·보고 5, 후보 요약 있음) 모두 유효=1·무효=0·경고=0 통과.
+- `PYTHONUTF8=1`로 `uv run ruff format --check .`, `uv run ruff check .` 통과. `origin/main`(#446) rebase 뒤 `uv run pytest`는 3667 통과·56 실패였고, 실패는 모두 `tests/ingest/unit/test_config.py`·`test_main_warnings.py`다. `config/local.toml`이 없는 worktree에서는 두 파일 58건이 통과한다(로컬 수집 설정 때문).
 
 ## 스모크 결과(2026-12-07, `gpt-6-luna`)
 
