@@ -5,7 +5,7 @@ import type { LlmCheckResult } from "../api/generated/LlmCheckResult";
 import type { LlmItem } from "../api/generated/LlmList";
 import type { LlmStatus } from "../api/generated/LlmStatus";
 import { Button } from "../components/ui/button";
-import { taskName } from "./labels";
+import { stageName, taskName } from "./labels";
 
 const presets = {
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai/",
@@ -273,7 +273,7 @@ export function LlmForm({
                     }}
                     onChange={() => pick(free, !allFree)}
                   />
-                  {stage.toUpperCase()}
+                  {stageName(stage)}
                 </label>
                 {rows.map((s) => {
                   const used = owner(s.llm_id);

@@ -23,3 +23,5 @@ const workers: Record<string, string> = {
 };
 export const taskName = (key: string) => tasks[key] ?? key;
 export const workerName = (name: string) => workers[name] ?? name;
+export const stageName = (stage: string) =>
+  stage === "norm" ? "정규화" : stage.toUpperCase();
