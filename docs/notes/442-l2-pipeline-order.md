@@ -22,12 +22,11 @@ supersedes: []
 
 ## 다음 사람이 알아야 할 것
 
-- 이 브랜치는 PR #441(#440)이 머지되기 전의 `origin/main`에서 만들었다. #441도 `src/soc/l2/branch/worker.py`를 고치므로 rebase 때 `_finish()` 주변에서 충돌할 수 있다.
+- 이 브랜치는 PR #441(#440) 머지 전에 만들었다가 머지 뒤 `origin/main`으로 rebase했다. `worker.py`는 충돌 없이 합쳐졌고, #440의 단일 승자 경로도 같은 `_finish()`를 지나 바로 하는 색인이 적용된다. `tests/test_l2_branch_db.py` 끝부분은 #440 테스트 뒤에 #442 테스트를 이어 붙여 충돌을 풀었다.
 - **같은 바퀴에 모인 것만 한 번에 분석한다.** L1이 Ticket을 바퀴마다 1건씩 넘기면 분석은 여전히 Ticket 수만큼 돈다(아래 측정 S2: 5건 → 분석 5회, 변화 없음). 분석 전 대기(debounce)는 계획에서 뺐다. 필요하면 새 이슈로 올린다. `incidents.updated_at`은 연결·분석 저장·`held` 해제 때 모두 바뀌므로 그 기준으로 쓰면 안 된다.
 - 테스트 가짜 store에 `upsert`가 없으면(`FakeStore`, `SimpleNamespace()` 등) 이제 연결 뒤 바로 하는 색인이 `AttributeError`로 실패해 경고를 남기고 `failed_revision`을 쓴다. 같은 워커로 다음 Ticket을 분류하는 테스트를 새로 쓰면 `index_failed`가 날 수 있으니 가짜 store에 `upsert`를 넣는다.
 - `index_one()`이 revision을 읽기 전에 실패하면(job `SELECT` 자체 실패 등) `failed_revision`이 남지 않아 다음 Ticket은 `index_failed`가 아니라 `index_pending`이 된다. 예전부터 같았다.
 - Windows 로컬에서 `uv run pytest`를 돌리면 일부 테스트 파일이 cp949로 읽혀 수집 단계에서 `UnicodeDecodeError`가 난다. `PYTHONUTF8=1`을 주면 된다(CI와 무관).
-- 구현 전 `origin/main` 기준 Windows 로컬에서 `tests/test_mcp_replay.py::test_script_is_never_executed`가 실패한다. #441의 커밋 33f5215가 고친 Windows 경로 문제이고 이 이슈와 무관하다.
 
 ## 확인 방법
 
@@ -35,8 +34,8 @@ supersedes: []
   - `test_one_l2_round_links_same_attack_burst_and_analyzes_once`: 구현 전 실패 → 구현 후 통과
   - `test_inline_index_failure_keeps_link_and_next_tickets_wait_without_failures`: 구현 전 실패 → 구현 후 통과
   - `test_ticket_linked_after_review_ready_sends_incident_back_to_analysis`: 구현 전후 모두 통과(D-028 회귀 확인)
-- `uv run ruff format --check .`, `uv run ruff check .` 통과. `PYTHONUTF8=1 uv run pytest`: 구현 전 3394 통과·1 실패 → 구현 후 3394 통과·1 실패(위의 기존 실패). `uv run pytest -m db`: 911 → 914 통과.
-- 측정: 가짜 LLM·메모리 벡터 store·임시 DB로 실제 `[executor.l2]` 바퀴(`_round()`)를 돌려 같은 공격 Ticket 5건의 연결·분석 횟수를 셌다(측정 스크립트는 레포 밖에 둠).
+- #441 머지 뒤 rebase한 상태에서 `PYTHONUTF8=1`로: `uv run ruff format --check .`, `uv run ruff check .` 통과. `uv run pytest` 3424 통과. `uv run pytest -m db` 918 통과.
+- 측정: 가짜 LLM·메모리 벡터 store·임시 DB로 실제 `[executor.l2]` 바퀴(`_round()`)를 돌려 같은 공격 Ticket 5건의 연결·분석 횟수를 셌다(측정 스크립트는 레포 밖에 둠). 왼쪽은 #441이 들어간 `origin/main`, 오른쪽은 이 브랜치다.
 
   | 지표 | S1 5건 동시 | S2 바퀴마다 1건 | S3 2+2+1건 |
   |---|---|---|---|
@@ -46,6 +45,6 @@ supersedes: []
   | 분석마다 Ticket 수 | 1,2,3,4,5 → 5 | 그대로 | 1,2,3,4,5 → 2,4,5 |
   | 분류 LLM 호출 | 4 → 4 | 4 → 4 | 4 → 4 |
   | `index_pending` 대기 | 10 → 0 | 0 → 0 | 6 → 0 |
-  | 바퀴 처리 시간 합(ms, 참고용) | 1475 → 706 | 1231 → 1196 | 1395 → 868 |
+  | 바퀴 처리 시간 합(ms, 1회 측정이라 참고용) | 1505 → 596 | 1078 → 1215 | 1483 → 894 |
 
   색인 쓰기는 9 → 10으로 보이지만, 구현 전에는 마지막 Ticket의 연결 색인이 측정을 멈춘 뒤의 다음 바퀴로 밀려 세지지 않은 것이다. Ticket마다 색인 쓰기는 escalation 때 1회, 연결 때 1회로 전후가 같다.
