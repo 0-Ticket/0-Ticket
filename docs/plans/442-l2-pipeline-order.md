@@ -59,3 +59,12 @@ L2 분류 워커가 Ticket을 `linked`로 저장한 직후 그 Ticket을 바로 
 - 테스트는 워커 `handle()`을 따로 부르지 않고 executor `_round()`로 실제 순서를 돌린다.
 
 ## 바뀐 점
+
+- 2026-12-07 · 분석 전 후보에도 출발지 IP를 넣는다. 실제 LLM 측정에서 #442 이후 같은 바퀴의 Ticket이 요약 없는 후보와 비교되면서, 출발지 IP가 없는 후보 정보를 보고 모델이 "같은 출발지"라고 추측해 다른 공격(같은 웹앱, 다른 출발지·기법)을 합친 경우가 나왔다. 그래서 범위를 넓힌다.
+  - 바꿀 곳: `src/soc/l2/branch/candidates.py` `summarize_alerts()`에 `source_ips`를 추가한다. Alert entities(최신 순) 다음 Incident entities에서 `type == "ip"`·`role == "src"` 값을 모으고, `ipaddress.ip_address()`로 검사해 유효한 값만 표준 표기(`str(...)`)로 남긴다. 중복을 빼고 최대 5개(`_LIST_CAP`)이며, 없으면 키를 넣지 않는다. `normalize_entity_value("ip")`는 형식이 틀린 값을 버리지 않으므로 쓰지 않는다.
+  - 바꿀 곳: `VectorCandidate`(`candidates.py`), `Candidate`·`_candidate_data()`(`decide.py`), `worker.py`의 `Candidate` 생성에 필드를 넘긴다. `_snapshot`에는 넣지 않는다.
+  - 바꿀 곳: `src/soc/l2/prompts/l2_classify.md` 필드 목록에 `source_ips` 설명만 추가한다. 같으면 연결 근거가 될 수 있고, 다르다는 것만으로 나누지 않는다. 판단 규칙은 바꾸지 않는다.
+  - 다른 코드와 맞물리는 곳: 분류 LLM 입력의 후보 형식(#440)에 `source_ips`를 추가하고, 분류 프롬프트 필드 설명을 추가한다.
+  - 테스트: `tests/fixtures/l2/candidate_context.json`에 출발지 IP를 추가한다. `summarize_alerts` 결과를 통째로 비교하는 기존 테스트의 기대값을 갱신한다. 형식이 틀린 값 제외, IPv6 표기 통일, Incident entities에만 있는 출발지(Hunt 기반 Incident), `_candidate_data`의 키 생략, 첫 호출 크기 한도(`source_ips` 5개 포함)를 확인한다.
+  - 완료 기준 추가: 위 테스트가 있다. 실제 LLM으로 Q4(비슷하지만 다른 공격)와 Q1(같은 공격 5건)을 3회씩 돌려 잘못 합침 0건, 같은 공격 분리 0건인 결과와 모델 이유에 없는 사실이 나오지 않았는지를 `docs/notes/`에 남긴다(측정 스크립트는 레포 밖).
+  - 프롬프트에서 출발지와 공격 유형이 모두 다르면 연결을 제한하는 규칙(B)은 넣지 않았다. 원인은 정보 누락이었고, 단계별로 IP·기법을 바꾸는 공격을 나눌 수 있으며 판단 정책 변경이라 새 결정이 필요하다. 이 변경 뒤에도 잘못 합치면 새 안건으로 올린다.
