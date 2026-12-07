@@ -36,6 +36,7 @@ admin이 `/api/llm`으로 등록해 작업 7개에 연결하고, `run_agent`는 
 ## 확인 방법
 
 - `uv run ruff format --check .`, `uv run ruff check .`, `uv run pytest`, `uv run pytest -m "db or qdrant"`, `frontend/`의 `pnpm contracts:check`·`lint`·`test`·`build`
+- 결과(2026-12-07): ruff 통과, 기본 테스트 3723개, `db`·`qdrant` 997개, 화면 테스트 262개 통과, 생성 타입 차이 없음
 - 새 테스트: `tests/test_llm_settings.py`, `tests/test_llm_settings_db.py`
 - 개인 `config/local.toml`의 `[tools.allowed]` 때문에 기본 테스트 5건이 실패해, 그 파일을 뺀 사본에서 돌렸다.
 - 확인하지 못한 것: 실제 모델 등록 → 연결 확인 → Ticket 처리(완료 기준), `-m llm` 테스트, Gemini·Mistral 호환.
