@@ -307,6 +307,37 @@ def test_a_collected_original_without_a_result_gets_the_issued_event(
     assert again.claimed == 0 and counts(conn) == (1, 1, 1)
 
 
+def test_attaching_works_on_a_dict_row_connection_and_escapes_unstorable_text(
+    temp_database: HiddenUrl,
+) -> None:
+    """L2는 dict_row 연결로 부른다(#432). 저장한 원본의 NUL은 발급 Event에서 치환한다."""
+    migrate(temp_database)
+    doc = document(event={"dataset": "hand\x00dataset"})
+
+    with psycopg.connect(
+        temp_database, autocommit=True, row_factory=psycopg.rows.dict_row
+    ) as dict_conn:
+        store.save_page(dict_conn, [collected(doc)], None)
+        first = issue_without_fetch(dict_conn)
+        second = issue_without_fetch(dict_conn)
+        events = dict_conn.execute("SELECT summary FROM events").fetchall()
+
+    assert (first.dropped, second.evidence_ids) == (0, first.evidence_ids)
+    assert events == [{"summary": "hand\\u0000dataset"}]
+
+
+def test_a_contract_invalid_collected_original_is_dropped_with_a_warning(
+    conn: psycopg.Connection, caplog: pytest.LogCaptureFixture
+) -> None:
+    store.save_page(conn, [collected(document(**{"@timestamp": -1}))], None)
+
+    result = issue_without_fetch(conn)
+
+    assert (result.evidence_ids, result.dropped) == ({}, 1)
+    assert "evidence document rejected" in caplog.text
+    assert counts(conn) == (1, 0, 0)
+
+
 def test_a_normalizer_holding_the_lease_writes_nothing_after_the_issue(
     conn: psycopg.Connection,
 ) -> None:
