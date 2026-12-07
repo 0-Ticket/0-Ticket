@@ -1,6 +1,7 @@
 """실행기(#215): 등록한 파이프 워커(AgentWorker)를 단계별 스레드로 돌린다.
 
-- 단계(l1·l2·l3)마다 스레드 하나. 단계 안 동시 실행은 1건이고, 한 라운드에 등록 순서대로 워커마다
+- 단계(l1·l2·l3·norm)마다 스레드 하나. 단계 안 동시 실행은 1건이고, 한 라운드에
+  등록 순서대로 워커마다
   poll(poll_limit) → 받은 ID마다 handle을 한다. 라운드가 끝나면 interval_seconds만큼 쉰다.
 - 워커가 없거나 interval_seconds = 0인 단계는 스레드를 띄우지 않는다(poll도 부르지 않는다).
 - poll·handle의 Exception·CancelledError·SystemExit은 잡아서 워커 이름·subject ID·예외 종류만
@@ -16,8 +17,9 @@
 - 스레드는 asyncio 이벤트 루프를 하나 만들어 그 스레드의 기본 루프로 등록한다. run_agent 안의
   Runner.run_sync는 스레드의 기본 루프를 그대로 쓰므로(openai-agents 0.24.0), 종료할 때 이 루프의
   작업을 취소하면 진행 중인 run이 failure="cancelled"로 끝난다(에이전트 구조, D-024).
-- 단계 이름은 STAGES(l1·l2·l3)에 활성화 파이프용 normalize·ticketing을 더한 EXECUTOR_STAGES다
-  (#316). STAGES는 AgentTask.stage 검증에도 쓰여서 바꾸지 않는다. [executor.normalize]·
+- 단계 이름은 STAGES(l1·l2·l3·norm)에 활성화 파이프용 normalize·ticketing을 더한 EXECUTOR_STAGES다
+  (#316). norm은 룰이 못 다룬 이벤트의 LLM 정규화(#424)이고 기본은 꺼짐이다. 알럿
+  정규화(normalize)와 다른 스레드다. [executor.normalize]·
   [executor.ticketing] 절은 기본 설정에 없으므로 `python -m soc.agent`는 이 단계를 띄우지 않는다.
 - 워커는 [executor.<stage>] workers의 "soc.<모듈>:<함수>"로 등록한다. 함수는 설정 전체를 받아
   워커를 돌려준다(build_worker(config) -> AgentWorker).
@@ -401,7 +403,7 @@ _TOOL_FAILURES = {
 
 
 def check_tools(config: Mapping[str, Any]) -> str | None:
-    """켜진 에이전트 단계(l1·l2·l3)의 도구 설정을 기동할 때 한 번 검사한다(#411).
+    """켜진 에이전트 단계(l1·l2·l3·norm)의 도구 설정을 기동할 때 한 번 검사한다(#411).
 
     run 시작 전 검사(registry.session)와 같은 것을 공유 객체와 관계없이 본다. 틀리면 운영자에게
     보일 짧은 문구(도구 이름 또는 종류), 맞으면 None. 설정 값과 예외 메시지는 넣지 않는다.

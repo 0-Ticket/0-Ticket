@@ -26,7 +26,9 @@ from soc.tools.registry import used_tools
 
 Probe = Callable[[dict[str, Any]], None]
 SIMILAR_TOOL = "search_similar_cases"
-PIPE_STAGES = ("l1", "l2")  # 파이프가 띄우는 에이전트 단계(D-054). L3는 띄우지 않는다
+PIPE_STAGES = ("l1", "l2")  # 파이프가 늘 띄우는 에이전트 단계(D-054). L3는 띄우지 않는다
+# 이벤트 LLM 정규화는 설정으로 켠 파이프에서만 띄운다(#424, D-101). 켜지 않았으면 점검하지 않는다
+OPTIONAL_STAGES = ("norm",)
 CONNECT_TIMEOUT = 5
 
 
@@ -135,7 +137,8 @@ def run_checks(
     # [tools.allowed]에서 l1·l2 run이 실제로 쓰는 목록만 모은다(runner와 같은 규칙, D-086, #411).
     # _stages와 같은 범위다. 쓰이지 않는 키(태스크 키 옆의 단계 키 등)는 보지 않는다
     table = cfg.get("tools", {}).get("allowed", {})
-    allowed = [n for _, names in used_tools(table, stages=PIPE_STAGES) for n in names]
+    stages = pipe_stages(cfg)
+    allowed = [n for _, names in used_tools(table, stages=stages) for n in names]
     registry = default_registry()
     bundles = {registry.get(n).bundle for n in allowed if registry.get(n) is not None}
     needs_vector = SIMILAR_TOOL in allowed
@@ -161,8 +164,20 @@ def run_checks(
         probed("qdrant", probes.qdrant, needed=needs_vector),
         probed("embedder", probes.embedder, needed=needs_vector),
         probed("llm", probes.llm),
-        _tools(cfg, bundles, registry.check_allowed(cfg, stages=PIPE_STAGES), environ),
+        _tools(cfg, bundles, registry.check_allowed(cfg, stages=stages), environ),
     ]
+
+
+def pipe_stages(config: Mapping[str, Any]) -> tuple[str, ...]:
+    """도구 점검이 보는 에이전트 단계: l1·l2와, 설정으로 켠 선택 단계(norm)."""
+    executor = config.get("executor", {})
+    extra = tuple(
+        stage
+        for stage in OPTIONAL_STAGES
+        if executor.get(stage, {}).get("interval_seconds", 0) > 0
+        and executor.get(stage, {}).get("workers")
+    )
+    return (*PIPE_STAGES, *extra)
 
 
 def _stages(config: Mapping[str, Any]) -> Check:
