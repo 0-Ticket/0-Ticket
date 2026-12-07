@@ -243,9 +243,12 @@ def test_workers_wait_for_their_slots_and_log_only_on_change(
 
 def test_worker_table_covers_every_task() -> None:
     assert {s for _, slots in llm_store.WORKERS.values() for s in slots} == set(TASK_NAMES)
-    assert len(llm_store.WORKERS) == 7
-    # 파이프의 코드 워커는 LLM과 관계없이 돈다
-    assert not {NormalizeWorker.name, TicketingWorker.name} & set(llm_store.WORKERS)
+    assert len(llm_store.WORKERS) == 9
+    # 파이프의 코드 워커는 순서도에 나오지만 LLM과 관계없이 돈다
+    for name in (NormalizeWorker.name, TicketingWorker.name):
+        assert llm_store.WORKERS[name][1] == ()
+    # 선은 표에 있는 워커만 잇는다
+    assert {n for edge in llm_store.EDGES for n in edge[:2]} == set(llm_store.WORKERS)
 
 
 # API 권한
