@@ -6,9 +6,9 @@ import type { LlmStatus } from "../api/generated/LlmStatus";
 import { Banner } from "../components/banner";
 import { Button } from "../components/ui/button";
 import { ErrorState } from "../error-state";
-import { PipelineFlow } from "./flow";
 import { LlmForm } from "./form";
 import { taskName, workerName } from "./labels";
+import { StageRail } from "./rail";
 
 // Not refreshed on a timer: only an admin changes these, and saving or deleting reads them again.
 function useLlm<T>(name: string) {
@@ -82,19 +82,7 @@ export function LlmPage() {
           대기 중인 워커: {waiting.map((w) => workerName(w.name)).join(", ")}
         </Banner>
       )}
-      <section className="card">
-        <h3>작업 연결 상태</h3>
-        <ul className="llm-chips" aria-label="작업 연결 상태">
-          {slots.map((s) => (
-            <li key={s.key} data-state={s.ready ? "ready" : "waiting"}>
-              <strong>{taskName(s.key)}</strong>
-              <span>
-                {s.ready ? "연결됨" : s.llm_id ? "키 확인 필요" : "미연결"}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <StageRail status={status.data} items={items} />
       <section className="card">
         <h3>등록한 LLM</h3>
         {notice && (
@@ -150,11 +138,6 @@ export function LlmPage() {
           <p>등록한 LLM이 없어요.</p>
         )}
         <Button onClick={() => setEditing(null)}>LLM 등록</Button>
-      </section>
-      <section className="card">
-        <h3>파이프 순서</h3>
-        <p>LLM 준비 상태만 보여 줘요. 워커가 실행 중인지는 보여 주지 않아요.</p>
-        <PipelineFlow status={status.data} items={items} />
       </section>
       {editing !== undefined && (
         <LlmForm

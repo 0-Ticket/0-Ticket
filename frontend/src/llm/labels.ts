@@ -19,7 +19,7 @@ const workers: Record<string, string> = {
   case_index: "Case 색인",
   l3_hunt_hypothesize: "L3 가설 생성",
   l3_hunt_verify: "L3 가설 검증",
-  event_llm: "이벤트 LLM 정규화",
+  event_llm: "룰 기반 정규화 실패 시 LLM 기반 정규화",
 };
 export const taskName = (key: string) => tasks[key] ?? key;
 export const workerName = (name: string) => workers[name] ?? name;

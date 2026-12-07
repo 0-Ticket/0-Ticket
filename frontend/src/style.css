@@ -2802,26 +2802,7 @@ a.incident-row-link:hover strong {
   gap: 14px;
   min-width: 0;
 }
-.llm-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.llm-chips li {
-  display: flex;
-  gap: 6px;
-  padding: 7px 12px;
-  border-radius: 16px;
-  font-size: 12px;
-  background: var(--success-bg);
-  color: #1c6b3a;
-}
-.llm-chips li[data-state="waiting"] {
-  background: var(--warn-bg);
-  color: var(--warn-ink);
-}
-.llm-table,
-.llm-flow-scroll {
+.llm-table {
   align-self: stretch;
   overflow-x: auto;
 }
@@ -2829,55 +2810,128 @@ a.incident-row-link:hover strong {
   padding: 10px;
   font-size: 12px;
 }
-.llm-flow {
-  position: relative;
-  margin-top: 14px;
-}
-.llm-flow svg {
-  position: absolute;
-  overflow: visible;
-  fill: #8a99b3;
-}
-.llm-flow path {
-  stroke: #8a99b3;
-}
-.llm-flow svg > g > path {
-  fill: none;
-}
-.llm-flow text {
-  font-size: 10px;
-  text-anchor: middle;
-}
-.llm-flow li {
-  position: absolute;
+.llm-rail-head {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px;
-  overflow-y: auto;
-  border: 1px solid var(--input-border);
-  border-radius: 10px;
-  background: var(--surface);
+  align-items: center;
+  gap: 12px;
+}
+.llm-rail-head > span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+.llm-rail-head p {
+  margin: 3px 0 0;
   font-size: 11px;
-}
-.llm-flow li[data-state="waiting"] {
-  border-color: var(--warn-icon);
-  background: var(--warn-bg);
-}
-.llm-flow li span {
   color: var(--muted);
 }
-.llm-flow li em {
+.llm-rail {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  overflow-x: auto;
+  border: 1px solid #dce3ed;
+  border-radius: 12px;
+  background: #fafbfd;
+}
+.llm-rail h4 {
+  margin: 0;
+  font-size: 10px;
+  color: #5f6e83;
+}
+.llm-rail-split {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.llm-rail-split > :first-child {
+  flex: 3 1 480px;
+}
+.llm-rail-split > :nth-child(2) {
+  flex: 1 1 220px;
+  justify-content: center;
+}
+.llm-rail-hunt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.llm-rail-hunt p {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.llm-rail-row {
+  display: flex;
+  align-items: center;
+}
+.llm-rail-row > li[data-worker] {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 112px;
+  max-width: 220px;
+  padding: 12px;
+  border: 1px solid #a9bfe4;
+  border-radius: 10px;
+  background: #eef4ff;
+  font-size: 10px;
+}
+.llm-rail-row > li[data-state="ready"] {
+  border-color: #a8d5b9;
+  background: #f0f8f3;
+}
+.llm-rail-row > li[data-state="waiting"] {
+  border-color: #d7dfea;
+  background: #f4f6fa;
+}
+.llm-rail-row strong {
+  font-size: 12px;
+}
+.llm-rail-row div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  color: var(--muted);
+}
+.llm-rail-row em {
+  padding: 5px 9px;
+  border-radius: 14px;
+  background: #dde9ff;
+  color: #315d9e;
   font-style: normal;
   font-weight: 600;
 }
-/* The drawn lines are decoration; this list says the same thing to a screen reader. */
-.llm-edges {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+.llm-rail-row em[data-ready="true"] {
+  background: #ddf1e5;
+  color: #24633e;
+}
+.llm-rail-row em[data-ready="false"] {
+  background: #e2e7ef;
+  color: #5f6e83;
+}
+.llm-rail-edge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 24px;
+  font-size: 9px;
+  color: var(--muted);
 }
 /* Tailwind's reset drops the margin that centres a modal dialog. */
 .llm-dialog {

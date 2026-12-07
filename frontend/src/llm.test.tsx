@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { screen, fireEvent, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import llm from "../../tests/fixtures/frontend/llm.json";
 import { auth, server, requests, show } from "./test-utils";
@@ -64,26 +64,41 @@ test("an analyst sees no menu, gets the 403 screen, and nothing is asked", async
   expect(llmAsked()).toHaveLength(0);
 });
 
-test("status, banner, list and pipeline come from the API as text", async () => {
+test("status, banner, list and stage rail come from the API as text", async () => {
   api();
   show("/llm");
   expect(
     await screen.findByText("LLM 미설정 작업 5개: 해당 워커 대기 중"),
   ).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "LLM 설정" })).toBeInTheDocument();
-  const chips = screen.getByRole("list", { name: "작업 연결 상태" });
-  expect(within(chips).getAllByRole("listitem")).toHaveLength(8);
-  expect(within(chips).getAllByText("연결됨")).toHaveLength(3);
-  expect(within(chips).getAllByText("키 확인 필요")).toHaveLength(2);
-  expect(within(chips).getAllByText("미연결")).toHaveLength(3);
   expect(screen.getByText("••••abcd")).toBeInTheDocument();
   expect(document.querySelector("b")).toBeNull();
-  const flow = screen.getByRole("list", { name: "파이프 워커" });
-  expect(within(flow).getAllByRole("listitem")).toHaveLength(10);
-  expect(flow.querySelectorAll('[data-state="waiting"]')).toHaveLength(4);
+  const cards = (state = "") =>
+    document.querySelectorAll(`[data-worker]${state}`);
+  expect(cards()).toHaveLength(10);
+  expect(cards('[data-state="waiting"]')).toHaveLength(4);
+  expect(cards('[data-state="free"]')).toHaveLength(4);
+  expect(screen.getAllByText("LLM 불필요")).toHaveLength(4);
+  expect(screen.getAllByText("연결 완료")).toHaveLength(3);
+  expect(screen.getAllByText("키 확인 필요")).toHaveLength(2);
+  expect(screen.getAllByText("미연결")).toHaveLength(3);
+  expect(screen.getByText("사람 승인")).toBeInTheDocument();
+  expect(screen.getByText("위협 발견 → L2 분석")).toBeInTheDocument();
+  expect(screen.queryByText(/Case 반영/)).toBeNull();
+  const main = screen.getByRole("list", { name: "분석 파이프라인" });
   expect(
-    screen.getByText("L2 분석 → Case 색인 (사람 승인)"),
-  ).toBeInTheDocument();
+    [...main.querySelectorAll("[data-worker]")].map((c) =>
+      c.getAttribute("data-worker"),
+    ),
+  ).toEqual([
+    "normalize",
+    "ticketing",
+    "l1_judge",
+    "l2_ticket_index",
+    "l2_branch",
+    "l2_analyze",
+    "case_index",
+  ]);
 });
 
 test("a missing master key is explained", async () => {
@@ -290,6 +305,7 @@ test("a saved connection updates the banner and the pipeline", async () => {
   await screen.findByText("연결 확인에 성공했어요");
   fireEvent.click(button("저장"));
   await waitFor(() => expect(screen.queryByText(/LLM 미설정 작업/)).toBeNull());
-  const flow = screen.getByRole("list", { name: "파이프 워커" });
-  expect(flow.querySelectorAll('[data-state="waiting"]')).toHaveLength(0);
+  expect(
+    document.querySelectorAll('[data-worker][data-state="waiting"]'),
+  ).toHaveLength(0);
 });
