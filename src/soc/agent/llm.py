@@ -52,20 +52,6 @@ def build_client(
     return client, connection.model
 
 
-def stage_config(config: Mapping[str, Any], stage: str) -> Mapping[str, Any]:
-    """`[agent.<stage>].model`이 비어 있지 않은 문자열이면 [llm].model을 그 값으로 바꾼 설정(#424).
-
-    연결(base_url·키)은 같고 모델 이름만 단계별로 고른다. 비었거나 없으면 config를 그대로 돌려준다.
-    문자열이 아니면 LLMConfigError다.
-    """
-    value = config.get("agent", {}).get(stage, {}).get("model", "")
-    if not isinstance(value, str):
-        raise LLMConfigError("단계별 모델 설정이 문자열이 아니다")
-    if not value.strip():
-        return config
-    return {**config, "llm": {**config["llm"], "model": value.strip()}}
-
-
 def build_model(
     config: Mapping[str, Any],
     connection: LLMConnection,

@@ -2,15 +2,18 @@
 
 import copy
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
 import pytest
 from contract_samples import load as load_contract
 
+from soc.agent import llm_store
+from soc.agent.agent_log import MemoryLogSink
 from soc.agent.config import load_config, load_full_config
-from soc.agent.executor import EXECUTOR_STAGES
-from soc.agent.llm import LLMConfigError, build_client, stage_config
+from soc.agent.executor import EXECUTOR_STAGES, Executor
+from soc.agent.runner import run_agent
 from soc.agent.types import (
     STAGES,
     SUBJECT_TYPES,
@@ -115,48 +118,93 @@ def test_the_norm_task_gets_only_the_schema_tools() -> None:
     assert all(name in names for name in SCHEMA_TOOLS)
 
 
-# --- 모델 선택 ---
+# --- 모델 선택(#446의 LLM 슬롯) ---
 
 
-def _llm_config(norm_model: Any = None) -> dict[str, Any]:
-    config: dict[str, Any] = {
-        "llm": {
-            "base_url": "https://llm.example.com/v1/",
-            "model": "base-model",
-            "api_key_env": "",
-            "timeout_seconds": 60,
-        },
-        "agent": {"norm": {}, "l1": {}},
+def _patch_run_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql://soc@127.0.0.1:1/soc")
+    monkeypatch.setattr("soc.agent.runner.PostgresLogSink", lambda *a, **k: MemoryLogSink())
+    monkeypatch.setattr("soc.agent.runner.load_config", lambda: load_config(REPO_CONFIG))
+
+
+def test_there_is_no_stage_model_key_and_the_norm_task_is_a_slot() -> None:
+    assert "model" not in load_config(REPO_CONFIG)["agent"]["norm"]
+    assert "norm_event" in TASK_NAMES
+    assert llm_store.WORKERS["event_llm"] == ("norm", ("norm_event",))
+
+
+def test_run_agent_reads_the_connection_of_the_norm_event_slot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_run_agent(monkeypatch)
+    asked: list[str] = []
+
+    def load(url: str, task: str) -> llm_store.LLMConnection:
+        asked.append(task)
+        return llm_store.LLMConnection("https://llm.example.com/v1/", "slot-model", None)
+
+    def stop(config: Any, connection: llm_store.LLMConnection) -> None:
+        assert connection.model == "slot-model"
+        raise RuntimeError("여기서 멈춘다")
+
+    monkeypatch.setattr(llm_store, "load_connection", load)
+    monkeypatch.setattr("soc.agent.runner.build_client", stop)
+    result = run_agent(make_task())
+    assert asked == ["norm_event"]
+    assert result.ok is False and result.failure == "provider_error"
+
+
+def test_run_agent_without_a_norm_event_connection_is_a_provider_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_run_agent(monkeypatch)
+
+    def not_configured(url: str, task: str) -> None:
+        raise llm_store.NotConfigured("LLM 미설정")
+
+    monkeypatch.setattr(llm_store, "load_connection", not_configured)
+    result = run_agent(make_task())
+    assert result.ok is False and result.failure == "provider_error"
+
+
+class _Norm:
+    stage = "norm"
+    name = "event_llm"
+
+    def __init__(self) -> None:
+        self.polls = 0
+
+    def poll(self, limit: int) -> list[str]:
+        self.polls += 1
+        return []
+
+    def handle(self, subject_id: str) -> None:
+        raise AssertionError
+
+
+def test_the_norm_worker_waits_until_the_norm_event_slot_is_connected(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    worker = _Norm()
+    ready: set[str] = set(TASK_NAMES) - {"norm_event"}
+    config = {
+        "executor": {
+            "shutdown_timeout_seconds": 1,
+            "norm": {"interval_seconds": 1, "poll_limit": 1, "workers": ["soc.t:norm"]},
+        }
     }
-    if norm_model is not None:
-        config["agent"]["norm"]["model"] = norm_model
-    return config
-
-
-def _model(config: dict[str, Any], stage: str) -> str:
-    return build_client(stage_config(config, stage))[1]
-
-
-def test_the_stage_model_overrides_llm_model_and_empty_falls_back() -> None:
-    assert _model(_llm_config("cheap-model"), "norm") == "cheap-model"
-    assert _model(_llm_config(" cheap-model "), "norm") == "cheap-model"
-    assert _model(_llm_config(""), "norm") == "base-model"
-    assert _model(_llm_config(), "norm") == "base-model"
-    assert _model(_llm_config("cheap-model"), "l1") == "base-model"
-    assert build_client(_llm_config("cheap-model"))[1] == "base-model"  # 단계를 안 주면 [llm].model
-
-
-def test_stage_config_keeps_the_connection_and_does_not_change_the_input() -> None:
-    config = _llm_config("cheap-model")
-    changed = stage_config(config, "norm")
-    assert changed["llm"]["base_url"] == config["llm"]["base_url"]
-    assert config["llm"]["model"] == "base-model"
-    assert stage_config(config, "l1") is config
-
-
-def test_a_stage_model_of_the_wrong_type_is_a_config_error() -> None:
-    with pytest.raises(LLMConfigError):
-        stage_config(_llm_config(5), "norm")
+    executor = Executor(
+        config, resolve=lambda path: lambda cfg: worker, ready_slots=lambda: set(ready)
+    )
+    caplog.set_level(logging.INFO, logger="soc.agent.executor")
+    stage = executor._threads[0]
+    stage._round()
+    stage._round()
+    assert worker.polls == 0  # 슬롯이 비면 원본을 집지도 않는다
+    assert caplog.text.count("LLM 미설정") == 1 and "norm_event" in caplog.text
+    ready.add("norm_event")
+    stage._round()
+    assert worker.polls == 1
 
 
 # --- 프롬프트 ---

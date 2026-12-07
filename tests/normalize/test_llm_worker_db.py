@@ -328,6 +328,29 @@ def test_a_failed_call_is_not_counted_and_waits(
     assert event(conn, flow)[1] == 0
 
 
+def test_a_worker_without_a_connected_llm_never_counts_or_gives_up(
+    url: str, conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """norm_event 슬롯에 LLM이 없으면 진짜 run_agent가 provider_error로 끝난다(#446). 몇 번이든
+    시도로 세지 않고 gave_up·차단도 만들지 않으며, 슬롯이 연결되면 그대로 이어서 처리한다."""
+    monkeypatch.setenv("DATABASE_URL", url)
+    flows = stored(conn, "suricata_flow", "suricata_flow")
+    w = EventLlmWorker(url, SETTINGS, LlmSettings(**{**LLM.__dict__, "retry_delay_seconds": 0}))
+    for _ in range(LLM.max_attempts + LLM.block_after_failures):
+        for flow in flows:
+            w.handle(flow)
+
+    for flow in flows:
+        assert llm_status(conn, flow)[:3] == ("retry", 0, [])
+        assert event(conn, flow)[1] == 0
+    assert conn.execute("SELECT count(*) FROM event_llm_signatures").fetchone()[0] == 0
+    assert (
+        conn.execute("SELECT count(*) FROM event_llm_status WHERE status <> 'retry'").fetchone()[0]
+        == 0
+    )
+    assert w.poll(5)  # 연결되면 다시 집을 수 있다
+
+
 def test_a_cancelled_run_is_retried_at_once(url: str, conn: psycopg.Connection) -> None:
     (flow,) = stored(conn, "suricata_flow")
     worker(url, Script(failed("cancelled"))).handle(flow)

@@ -95,10 +95,14 @@ def probe_embedder(config: dict[str, Any]) -> None:
 
 
 def probe_llm(config: dict[str, Any]) -> None:
-    """L1·L2 작업에 연결된 LLM을 한 번씩 부른다. 하나도 없으면 SKIP(그 워커는 대기한다, #446)."""
+    """파이프가 띄우는 단계(켠 norm 포함)의 작업에 연결된 LLM을 한 번씩 부른다.
+
+    하나도 없으면 SKIP이다(그 워커는 대기한다, #446). norm_event가 비어 있어도 FAIL이 아니다.
+    """
     connections = set()
+    stages = pipe_stages(config)
     for task in TASK_NAMES:
-        if task.split("_")[0] in PIPE_STAGES:
+        if task.split("_")[0] in stages:
             try:
                 connections.add(llm_store.load_connection(os.environ[DATABASE_URL_ENV], task))
             except llm_store.NotConfigured:

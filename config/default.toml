@@ -53,7 +53,7 @@ max_tool_result_chars = 8000
 # norm: 룰이 정규화하지 못한 이벤트를 LLM이 OCSF 매핑으로 정규화하는 run(#424, D-102).
 # 스키마 조회 도구 3개가 클래스·객체 정의를 쪽으로 나눠 주므로 도구 결과는 L3와 같은 8,000자다.
 # 이벤트 하나의 최악 입력은 지시문 약 6,500 + 입력 약 9,000 + 도구 결과 누적 약 29,500자라 56,000자로
-# 잡았다(계획 424 "방법" 2). model을 적으면 이 단계만 그 모델을 쓰고, 비우거나 없으면 [llm].model이다.
+# 잡았다(계획 424 "방법" 2). 모델은 이 파일이 아니라 admin이 LLM 설정 API로 `norm_event`에 연결한 LLM이다(#446).
 [agent.norm]
 max_turns = 10
 max_input_chars = 56000
@@ -96,7 +96,8 @@ workers = ["soc.l3.hunt.generate:build_worker", "soc.l3.hunt.verify:build_worker
 [executor.norm]
 # 룰이 못 다룬 이벤트의 LLM 정규화(#424, D-102). 기본은 꺼짐이다. 켜려면 config/local.toml에서
 # interval_seconds를 바꾼다(권장 60). python -m soc.agent와 python -m soc.pipeline 둘 다 이 값으로
-# 켠다. 알럿 정규화 스레드와 다른 스레드다. 환경변수 DATABASE_URL과 [llm]이 필요하다.
+# 켠다. 알럿 정규화 스레드와 다른 스레드다. 환경변수 DATABASE_URL이 필요하고, admin이
+# LLM 설정 API로 `norm_event` 작업에 LLM을 연결해야 한다(연결 전에는 이 단계가 대기한다, #446).
 interval_seconds = 0
 poll_limit = 5
 workers = ["soc.normalize.llm:build_worker"]

@@ -8,9 +8,10 @@ from typing import Any
 
 import pytest
 
+from soc.agent import llm_store
 from soc.agent.config import load_full_config
 from soc.agent.executor import Executor, ExecutorConfigError, check_tools
-from soc.pipeline.check import Probes, run_checks
+from soc.pipeline.check import Probes, Skip, probe_llm, run_checks
 from soc.pipeline.config import build_executor_config
 
 ENV = {
@@ -19,7 +20,6 @@ ENV = {
     "ELK_URL": "https://elk.example.com:9200",
     "ELK_API_KEY": "x",
     "QDRANT_URL": "x",
-    "LLM_API_KEY": "x",
 }
 OK = Probes(
     db=lambda c: None,
@@ -131,3 +131,43 @@ def test_the_agent_executor_checks_the_norm_tools_at_start_only_when_it_is_on(
     config = enabled(default_config_dir)
     config["tools"]["allowed"]["norm_event"] = ["no_such_tool"]
     assert check_tools(config) is not None
+
+
+def _asked_tasks(monkeypatch: pytest.MonkeyPatch, connected: set[str]) -> list[str]:
+    asked: list[str] = []
+
+    def load(url: str, task: str) -> llm_store.LLMConnection:
+        asked.append(task)
+        if task not in connected:
+            raise llm_store.NotConfigured("LLM 미설정")
+        return llm_store.LLMConnection("https://llm.example.com/v1/", "m", None)
+
+    monkeypatch.setenv("DATABASE_URL", "x")
+    monkeypatch.setattr(llm_store, "load_connection", load)
+    return asked
+
+
+def test_the_llm_check_skips_when_norm_is_on_but_the_norm_event_slot_is_empty(
+    default_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = _asked_tasks(monkeypatch, connected=set())
+    config = enabled(default_config_dir)
+
+    with pytest.raises(Skip):
+        probe_llm(config)
+    assert "norm_event" in asked  # 켜졌으니 본다. 비어 있으면 FAIL이 아니라 SKIP이다
+
+    probes = Probes(**{**OK.__dict__, "llm": probe_llm})
+    result = {c.name: c for c in run_checks(config, probes, ENV)}
+    assert result["llm"].status == "SKIP"
+    assert {c.status for n, c in result.items() if n != "llm"} == {"OK"}
+
+
+def test_the_llm_check_ignores_norm_event_while_norm_is_off(
+    default_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = _asked_tasks(monkeypatch, connected=set())
+
+    with pytest.raises(Skip):
+        probe_llm(load_full_config(default_config_dir))
+    assert "norm_event" not in asked

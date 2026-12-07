@@ -29,6 +29,7 @@ WORKERS: dict[str, tuple[str, tuple[str, ...]]] = {
     "case_index": ("l2", ()),
     "l3_hunt_hypothesize": ("l3", ("l3_hypothesize",)),
     "l3_hunt_verify": ("l3", ("l3_verify",)),
+    "event_llm": ("norm", ("norm_event",)),  # 이벤트 LLM 정규화(#424)
 }
 # 작업 이름이 연결 키가 아닌 것(개발용 dev_l1)
 _ALIASES = {"l1_e2e_probe": "l1_alert_triage"}
