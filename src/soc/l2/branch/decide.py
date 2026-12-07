@@ -26,7 +26,6 @@ class Candidate:
     destinations: tuple[str, ...] = ()
     attack_types: tuple[str, ...] = ()
     detection_names: tuple[str, ...] = ()
-    source_ips: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -124,7 +123,7 @@ def _candidate_data(candidate: Candidate) -> dict[str, Any]:
         data["first_seen_at"] = candidate.first_seen_at
     if candidate.last_seen_at is not None:
         data["last_seen_at"] = candidate.last_seen_at
-    for key in ("target_hosts", "destinations", "attack_types", "detection_names", "source_ips"):
+    for key in ("target_hosts", "destinations", "attack_types", "detection_names"):
         if getattr(candidate, key):
             data[key] = list(getattr(candidate, key))
     return data

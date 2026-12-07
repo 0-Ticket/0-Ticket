@@ -39,7 +39,6 @@ class VectorCandidate:
     destinations: tuple[str, ...] = ()
     attack_types: tuple[str, ...] = ()
     detection_names: tuple[str, ...] = ()
-    source_ips: tuple[str, ...] = ()
 
 
 def index_ready(conn: psycopg.Connection, service: BranchService) -> bool:
@@ -193,12 +192,6 @@ def summarize_alerts(
         for entity in entities
         if entity.get("role") == "dst"
     )
-    source_ips = _unique(
-        _source_ip(entity)
-        for entities in [*(alert["entities"] for alert in ordered), incident_entities]
-        for entity in entities
-        if entity.get("type") == "ip" and entity.get("role") == "src"
-    )
     attack_types: list[str | None] = []
     detection_names: list[str | None] = []
     for alert in ordered:
@@ -215,7 +208,6 @@ def summarize_alerts(
         "destinations": _unique(item for item in destinations if item not in hosts),
         "attack_types": _unique(attack_types),
         "detection_names": _unique(detection_names),
-        "source_ips": source_ips,
     }
     result.update({key: value for key, value in fields.items() if value})
     return result
@@ -229,20 +221,6 @@ def _clip(value: Any) -> str | None:
     if not isinstance(value, str) or not value.strip():
         return None
     return value.strip()[:_TEXT_CAP]
-
-
-def _source_ip(entity: Mapping[str, Any]) -> str | None:
-    """유효한 IP 리터럴만 정규 표기로 돌려준다."""
-    value = entity.get("value")
-    if not isinstance(value, str):
-        return None
-    try:
-        address = ipaddress.ip_address(value)
-    except ValueError:
-        return None
-    if getattr(address, "scope_id", None):
-        return None
-    return str(address)
 
 
 def _hostname(entity: Mapping[str, Any]) -> str | None:
