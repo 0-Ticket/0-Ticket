@@ -158,6 +158,7 @@ class L2BranchWorker:
                         item.destinations,
                         item.attack_types,
                         item.detection_names,
+                        item.source_ips,
                     )
                     for item in vectors
                 )
