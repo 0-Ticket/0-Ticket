@@ -17,22 +17,22 @@ supersedes: [382-siem-direct-evidence.md, 349-event-mapping-tables.md]
 nginx·ModSecurity는 4002, 클라우드 감사 로그는 6003이고, 클래스를 못 정하거나 룰이 실패하면 사유 코드를
 남긴 Base Event다. 이벤트는 Alert가 되지 않고, 정규화는 알럿을 먼저 처리한다. 같은 SIEM 문서는 `evt_`
 하나이고 발급 Event는 OCSF 검증을 통과한다. L3 프롬프트는 수집 Event를 `query_records`·`get_event`로
-읽게 했다. 결정은 D-097이다.
+읽게 했다. 결정은 D-099다.
 
 ## 되살린 방식
 
 | 커밋 | 내용 |
 |---|---|
-| `8c13964` | `d2b2c98^`에서 **그대로** 되살린 22개: `event_tables.py`, `mapping_tables/events/` 9개, `tests/fixtures/normalize/events/`·`event_tables/` 7개, `test_event_{assemble,quality,tables,transforms}.py`, `test_web_event_samples.py` |
-| `01bacd9` | 남은 파일에 **이벤트 부분만 이식**(아래 목록) |
-| `8e53b5b` | 남은 테스트 파일에서 #382가 지운 이벤트 테스트와 `destination.json`을 되돌림. `test_normalize_db.py`는 #422의 클래스 목록을 두고 3-way로 합침 |
+| `chore(normalize): restore deleted files` | `d2b2c98^`에서 **그대로** 되살린 22개: `event_tables.py`, `mapping_tables/events/` 9개, `tests/fixtures/normalize/events/`·`event_tables/` 7개, `test_event_{assemble,quality,tables,transforms}.py`, `test_web_event_samples.py` |
+| `feat(normalize): port event paths` | 남은 파일에 **이벤트 부분만 이식**(아래 목록) |
+| `test(normalize): restore event tests` | 남은 테스트 파일에서 #382가 지운 이벤트 테스트와 `destination.json`을 되돌림. `test_normalize_db.py`는 #422의 클래스 목록을 두고 3-way로 합침 |
 | 그 뒤 | 계획에 따른 수정 |
 
 `8e53b5b`처럼 #382의 테스트 변경을 거꾸로 적용하면 #382가 더한 **알럿 테스트도 함께 빠진다.** 마무리 때
 `main`과 수집한 테스트 ID를 대조해 찾았고, 알럿의 저장 원자성(`test_alert_save_and_status_are_written_together`),
 조회 실패 뒤 재시도(`test_retry_succeeds_after_transient_lookup_failure`), 목적지 생략 테스트의 알럿 두
-경우(`alert_same_ip`, `alert_destination_only`)를 되돌렸다. 지금 `main`에만 있는 테스트 ID는 동작이 계획대로
-바뀐 것(이벤트 거부, 발급 Event 검증 실패, 수집 원본을 두고 새로 발급)과 매개변수가 붙은 두 개뿐이다.
+경우(`alert_same_ip`, `alert_destination_only`)를 되돌렸다. 지금 `main`에만 있는 테스트 ID 10개는 동작이 계획대로
+바뀐 것(이벤트 거부·실패 기대 6, 발급 Event 검증 실패 1, 수집 원본을 두고 새로 발급 1)과 매개변수가 붙은 둘뿐이다.
 되돌리기 방식으로 파일을 다룰 때는 테스트 ID를 대조한다.
 
 이식한 것:
@@ -70,11 +70,16 @@ nginx·ModSecurity는 4002, 클라우드 감사 로그는 6003이고, 클래스�
 
 ## 계획과 달라진 점
 
-- **결정 번호는 D-096이 아니라 D-097이다.** 개발 중(2026-12-04) `origin/main`에 #427(PR #429)이 머지돼
-  D-096을 썼다. 마이그레이션 `0112`는 겹치지 않는다. 계획 파일의 "후보 D-096"은 고치지 않았다.
+- **결정 번호는 D-096이 아니라 D-099다.** 개발 중 `origin/main`에 D-096(#429), D-097(#431), D-098(#432)이
+  차례로 머지돼 번호가 밀렸다(D-096 → D-097 → D-098 → D-099). 마이그레이션 `0112`는 겹치지 않는다.
+  계획 파일의 "후보 D-096"은 고치지 않았다. 담당이 알린 D-098은 그 사이 #432가 써서 D-099로 했다.
 - **남은 파일에 되돌린 테스트에서 알럿 테스트가 빠졌던 것을 마무리 때 고쳤다**(위 "되살린 방식").
-- **브랜치를 `0d5d5f8`로 rebase했다.** 충돌은 `docs/decisions.md` "기록" 절 한 곳이었고 #423과 #427의 줄을
-  모두 남겼다. 커밋 해시는 이 기록에 rebase 뒤 값으로 적었다.
+- **브랜치를 `9269918`(#433·#435·#438·#440 포함)로 rebase했다.** 담당이 알린 기준은 `14ab9c1`(#431)이었으나
+  `origin/main`이 더 나아가 있었다. `docs/decisions.md` "기록" 절은 #423·#429·#431·#432의 줄을 모두 남겼다.
+  `src/soc/evidence/issue.py`와 `tests/test_evidence_issue_db.py`는 #432와 충돌해 둘을 합쳤다: 새 `_attach`·`_existing`도
+  `tuple_row` 커서를 쓰고(연결이 `dict_row`여도 동작), 발급 Event를 `escape_unstorable`로 거쳐 NUL 문자를
+  저장하지 않고, 계약에 어긋나는 수집 원본은 경고(참조·값 없이)와 함께 `dropped`로 둔다. 이 둘을 확인하는
+  테스트 2개를 더했다.
 - **계획이 적은 결정 행 밖에 D-059·D-067·D-095의 서술도 고쳤다.** D-059의 "Event 실패는 `failed`",
   D-095의 "발급 Event는 OCSF 검증에 실패한다"가 이번 변경과 부딪히고, D-067의 폐기 이유가 낡았다. D-067은
   폐기 그대로다.
@@ -112,20 +117,19 @@ nginx·ModSecurity는 4002, 클라우드 감사 로그는 6003이고, 클래스�
 - **L2·L3 담당 확인에 더할 것:** IP가 아닌 목적지 문자열은 이벤트 엔티티에서 빠진다(OCSF 본문에는 남는다).
 - **확인하지 못한 것:** 실제 ELK, 서버·개발 DB에 `0112` 적용, 계획의 "손 확인" 항목, PostgreSQL 17.6(로컬은
   `postgres:16-alpine`), Qdrant 마커 테스트, 실제 모델.
-- **담당 확인(PR 리뷰).** 요청 문장은 계획 파일에 있다. 결정 번호는 D-097로 읽는다.
+- **담당 확인(PR 리뷰).** 요청 문장은 계획 파일에 있다. 결정 번호는 D-099로 읽는다.
 
 ## 확인 방법
 
-2026-12-04, Windows, `PYTHONUTF8=1`. 아래는 `0d5d5f8`로 rebase한 뒤의 결과다.
+2026-12-07, Windows, `PYTHONUTF8=1`. 아래는 `origin/main` `9269918`로 rebase한 뒤의 결과다.
 
-- `uv run ruff format .`(바뀐 파일 없음), `uv run ruff check .`: 통과.
-- `uv run pytest`: 3,572 통과, 1 실패(위 `test_mcp_replay`, 기준 커밋 `ff25411`에서도 같음), 969 제외.
+- `uv run ruff format --check .`(607개 통과), `uv run ruff check .`: 통과.
+- `uv run pytest`: 3,680 통과, 0 실패. 앞서 Windows에서만 실패하던 `test_mcp_replay`는 #438 이후 통과한다.
 - `uv run python scripts/generate_contracts.py --check`, `uv run python scripts/derive_ocsf_schema.py --check`:
   통과. 계약과 프런트 생성 코드가 바뀌지 않아 `pnpm` 검사는 돌리지 않았다.
 - DB: 임시 컨테이너 `soc423-pg`(`postgres:16-alpine`, 끝나고 삭제).
-  - `uv run pytest -m "db and not qdrant"` 전체: 914 통과.
-  - 그 뒤 알럿 테스트 두 개를 되돌리고 `test_alert_skeleton_db.py`·`test_normalize_db.py`·
-    `test_destination_db.py`를 다시 돌려 44개가 통과했다. 전체는 다시 돌리지 않았다.
+  `uv run pytest -m "db and not qdrant"` 전체: **948 통과, 0 실패**(23분 28초).
+- 테스트 ID 대조: `main`에만 있는 ID는 10개이고 모두 위 "되살린 방식"의 뜻한 변경이다. 알럿 테스트는 빠진 것이 없다.
 
 | 파일 | 통과 |
 |---|---|
@@ -135,14 +139,9 @@ nginx·ModSecurity는 4002, 클라우드 감사 로그는 6003이고, 클래스�
 | `tests/normalize/test_alert_skeleton_db.py` | 16 |
 | `tests/normalize/test_destination_db.py` | 2 |
 | `tests/ingest/db/test_event_restart_db.py`(새, 0112) | 2 |
-| `tests/ingest/db/` 나머지 | 56 |
 | `tests/test_db_tables.py` | 91 |
-| `tests/test_evidence_issue_db.py` | 20 |
+| `tests/test_evidence_issue_db.py` | 26 |
 | `tests/test_l3_hunt_db.py` | 48 |
-| `tests/l1/test_l1_judge_db.py` | 28 |
-| `tests/test_l2_report_evidence_db.py` | 6 |
-| `tests/test_tools_db.py` | 43 |
-| `tests/test_l3_dev_seed_db.py`, `tests/test_agent_dev_l1_db.py` | 10, 6 |
 | `tests/test_lab_cycle_db.py`, `tests/test_pipeline_db.py` | 2, 7 |
 
 - 같은 임시 서버의 별도 DB에서 손 샘플로 정규화를 한 번 돌렸다(빈 DB에 마이그레이션 37개). 문서 7건 중 먼저
@@ -160,5 +159,6 @@ nginx·ModSecurity는 4002, 클라우드 감사 로그는 6003이고, 클래스�
   `reprocess --kind event --dry-run`은 발급 2건을 뺀 5건을 읽고 바꿀 것이 없었다.
 - 랩 모양 픽스처(`tests/fixtures/lab_cycle/events.json`)는 4002 4건, class 0 1건이다. 그 ModSecurity 문서에는
   `transaction.time_stamp`가 없어 `partial`이다. 실제 랩 문서에 그 필드가 있는지는 손 확인에서 본다.
-- 손 샘플 정규화는 rebase 전에 돌렸다. rebase로 들어온 #429는 프런트와 문서만 바꿨다.
-- 디스크 여유: rebase 뒤 컨테이너를 띄우기 직전 3.1GB, DB 테스트 뒤 3.3GB.
+- 손 샘플 정규화는 첫 rebase 전에 돌렸고 다시 돌리지 않았다. 그 뒤 들어온 #431·#432는 정규화·발급 코드를
+  건드려 DB 전체와 발급 테스트로 대신 확인했다.
+- 디스크 여유: 컨테이너를 띄우기 직전과 DB 테스트 뒤 모두 12GB.
