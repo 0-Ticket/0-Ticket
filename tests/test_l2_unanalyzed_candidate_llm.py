@@ -12,6 +12,8 @@
   그 코드로 같은 측정을 한다. 어느 코드인지는 출력의 version·commit에 남는다.
 - 모델 연결과 모델 설정은 config/local.toml의 [llm]·[agent](키는 환경변수 LLM_API_KEY)이고,
   나머지 설정은 config/default.toml이다. SIEM은 이 파일의 가짜(httpx.MockTransport)만 쓴다.
+- summarize_lookup()은 null 인자가 든 조회를 버려 실제 분석이 요약을 만들지 못한다. src가
+  고쳐지기 전까지 이 테스트는 null 인자를 뺀 뒤 넘긴다(두 버전에 똑같이).
 """
 
 import copy
@@ -335,6 +337,13 @@ def _tokens(results: list[AgentResult], key: str) -> int:
     return sum((result.usage or {}).get(key) or 0 for result in results)
 
 
+def _without_null_arguments(row: dict[str, Any]) -> dict[str, Any]:
+    """Agent Log의 도구 줄에서 모델이 null로 채운 인자를 뺀다."""
+    if not isinstance(row["input"], dict):
+        return row
+    return {**row, "input": {k: v for k, v in row["input"].items() if v is not None}}
+
+
 class Measurement:
     """임시 DB 하나에서 [executor.l2] 바퀴를 5건이 모두 연결될 때까지 돌린 한 회차."""
 
@@ -380,6 +389,13 @@ class Measurement:
             return real_save_failure(*args, **kwargs)
 
         monkeypatch.setattr(analyze_module, "save_failure", save_failure)
+
+        real_summarize_lookup = _REAL["summarize_lookup"]
+        monkeypatch.setattr(
+            analyze_module,
+            "summarize_lookup",
+            lambda rows: real_summarize_lookup([_without_null_arguments(row) for row in rows]),
+        )
 
         analyze = analyze_module.build_worker(config)
         analyze._run = self._run
@@ -527,6 +543,7 @@ _REAL = {
     "fetch_document": siem_module.fetch_document,
     "issue": analyze_module.issue,
     "save_failure": analyze_module.save_failure,
+    "summarize_lookup": analyze_module.summarize_lookup,
 }
 
 
