@@ -21,6 +21,7 @@ from soc.normalize.paths import read_value as _value
 from soc.normalize.tables import (
     COMMON,
     Table,
+    _read,
     apply_entities,
     apply_table,
     load_tables,
@@ -287,7 +288,9 @@ def _finding(raw: RawRow) -> Result:
         finding_info["related_analytics"] = related_analytics
     ocsf = finding_ocsf(extra, time_ms, entities, start_ms)
     # 소스별 매퍼가 값을 더해도 마지막에 한 번 가려 빠뜨리지 못하게 한다(컬럼은 가린 ocsf에서 파생)
-    row = alert_row(new_id("alt"), raw.id, mask_headers(ocsf), entities)
+    row = alert_row(
+        new_id("alt"), raw.id, mask_headers(ocsf), entities, _direction_details(raw, alert_source)
+    )
     unknown = alert_source == "unknown"
     outcome = "partial" if unknown or incomplete else "ok"
     return Result(
@@ -314,6 +317,27 @@ def _nested(values: dict[str, Any]) -> dict[str, Any]:
             node = node.setdefault(part, {})
         node[leaf] = value
     return nested
+
+
+def _direction_details(raw: RawRow, alert_source: str) -> dict[str, Any]:
+    """L2 분류가 방향을 읽는 데 쓰는 값만 details에 남긴다(#453, D-103).
+
+    `role`은 공격자 쪽을 뜻하지 않는다. GuardDuty의 OUTBOUND에서는 `src`가 우리 자산이고 상대는
+    `dst`다. 분류가 뒤늦게 알 수 없는 값이라 정규화가 남긴다.
+
+    Args:
+        raw: kind가 alert인 원본.
+        alert_source: _detect_source가 고른 소스 이름.
+    """
+    details: dict[str, Any] = {"source_kind": alert_source}
+    if alert_source == "guardduty":
+        direction = _read(
+            raw.original,
+            "guardduty.service.action.networkConnectionAction.connectionDirection",
+        )
+        if direction in ("INBOUND", "OUTBOUND"):
+            details["network_direction"] = direction.lower()
+    return details
 
 
 def _detect_source(hit: dict[str, Any]) -> str:
