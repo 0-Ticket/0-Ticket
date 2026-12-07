@@ -45,7 +45,14 @@ from soc.agent.agent_log import (
 )
 from soc.agent.compose import compose_instructions, has_top_level_field
 from soc.agent.config import load_config
-from soc.agent.llm import LLMConfigError, RetryingModel, Sleep, build_client, input_chars
+from soc.agent.llm import (
+    LLMConfigError,
+    RetryingModel,
+    Sleep,
+    build_client,
+    input_chars,
+    stage_config,
+)
 from soc.agent.redact import build_redactor
 from soc.agent.types import AgentResult, AgentTask
 from soc.contracts import ContractError, validate_contract

@@ -50,6 +50,16 @@ max_input_chars = 64000
 reasoning_effort = "medium"
 max_tool_result_chars = 8000
 
+# norm: 룰이 정규화하지 못한 이벤트를 LLM이 OCSF 매핑으로 정규화하는 run(#424, D-101).
+# 스키마 조회 도구 3개가 클래스·객체 정의를 쪽으로 나눠 주므로 도구 결과는 L3와 같은 8,000자다.
+# 이벤트 하나의 최악 입력은 지시문 약 6,500 + 입력 약 9,000 + 도구 결과 누적 약 29,500자라 56,000자로
+# 잡았다(계획 424 "방법" 2). model을 적으면 이 단계만 그 모델을 쓰고, 비우거나 없으면 [llm].model이다.
+[agent.norm]
+max_turns = 10
+max_input_chars = 56000
+reasoning_effort = "low"
+max_tool_result_chars = 8000
+
 # 실행기(#215). 실행: uv run python -m soc.agent (Ctrl+C·SIGTERM으로 끝낸다)
 # 단계마다 스레드 하나, 단계 안에서는 한 번에 1건. 한 라운드에 등록 순서대로 워커마다
 # poll(poll_limit) → 받은 ID마다 handle을 하고, 라운드가 끝나면 interval_seconds만큼 쉰다.
@@ -82,6 +92,14 @@ workers = [
 interval_seconds = 0
 poll_limit = 10
 workers = ["soc.l3.hunt.generate:build_worker", "soc.l3.hunt.verify:build_worker"]
+
+[executor.norm]
+# 룰이 못 다룬 이벤트의 LLM 정규화(#424, D-101). 기본은 꺼짐이다. 켜려면 config/local.toml에서
+# interval_seconds를 바꾼다(권장 60). python -m soc.agent와 python -m soc.pipeline 둘 다 이 값으로
+# 켠다. 알럿 정규화 스레드와 다른 스레드다. 환경변수 DATABASE_URL과 [llm]이 필요하다.
+interval_seconds = 0
+poll_limit = 5
+workers = ["soc.normalize.llm:build_worker"]
 
 # 활성화 파이프(#316). 실행: uv run python -m soc.pipeline (Ctrl+C·SIGTERM으로 끝낸다)
 # 정규화·Ticket 생성·L1·L2를 한 프로세스에서 주기 실행한다. 수집은 사람이 따로 실행하고, L3는
@@ -171,6 +189,8 @@ l3_verify = [
     "get_attack_technique", "search_attack_techniques", "get_cve", "get_attack_actor",
     "search_confirmed_cases",
 ]
+# 이벤트 LLM 정규화(#424): OCSF 스키마 조회 도구 3개만. 원문은 입력 데이터로만 받는다
+norm_event = ["list_ocsf_classes", "get_ocsf_class", "get_ocsf_object"]
 
 # SIEM 조회 도구(#212). 수집(#218)과 같은 ELK에 같은 환경변수로 접속한다.
 # SIEM 연결·프로필(D-021)이 생기면 그것으로 바꾼다.
