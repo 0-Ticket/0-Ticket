@@ -458,6 +458,11 @@ class Measurement:
             incidents = conn.execute(
                 "SELECT ticket_ids, status, summary FROM incidents ORDER BY id"
             ).fetchall()
+            # missing_siem_query의 원인을 볼 수 있게 조회 인자와 결과 모양을 남긴다
+            lookups = conn.execute(
+                "SELECT input, outcome, output FROM agent_logs "
+                "WHERE kind = 'tool' AND name = 'query_siem' ORDER BY id"
+            ).fetchall()
         members = [[self.groups[ticket] for ticket in ids] for ids, _, _ in incidents]
         wrong_merge = any(len(set(groups)) > 1 for groups in members)
         split = any(
@@ -492,6 +497,18 @@ class Measurement:
             "tokens_out": _tokens(every, "tokens_out"),
             "analysis_tokens_in": _tokens(analysis, "tokens_in"),
             "analysis_tokens_out": _tokens(analysis, "tokens_out"),
+            "lookups": [
+                {
+                    "input": args,
+                    "outcome": outcome,
+                    **{
+                        key: output[key]
+                        for key in ("target", "total", "omitted", "code")
+                        if isinstance(output, dict) and key in output
+                    },
+                }
+                for args, outcome, output in lookups
+            ],
             "siem_searches": self.siem.searches,
             "siem_searches_with_hits": self.siem.searches_with_hits,
             "siem_fetches": self.siem.fetches,
