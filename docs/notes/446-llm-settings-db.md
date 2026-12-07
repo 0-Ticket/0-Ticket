@@ -21,6 +21,8 @@ admin이 `/api/llm`으로 등록해 작업 7개에 연결하고, `run_agent`는 
 - 조회의 키 끝자리(`key_hint`)는 12자 이상 키만 4자를 준다.
 - 연결 확인의 실패 종류에 `connection_failed`, `url_not_allowed`를 더했다.
 
+- 샘플의 "공인 IP"(`fixtures/llm_settings/connection.json`)는 문서용 대역이 아니라 `example.com`의 옛 공인 주소다. 문서용 대역은 공인이 아니라서 base URL 검사를 통과하는 샘플을 만들 수 없다(`docs/security.md` "데이터"의 예외, 사람 확인 필요). 테스트는 이 주소에 접속하지 않는다.
+
 ## 다음 사람이 알아야 할 것
 
 - **배포할 때:** `LLM_MASTER_KEY`를 API·실행기·파이프·`soc.l3 hunt`에 같은 값으로 넣고, 마이그레이션 뒤 LLM을 등록해야 L1·L2·L3가 돈다. 개인 `config/local.toml`의 `[llm] base_url`·`model`·`api_key_env`는 이제 읽지 않는다.
@@ -28,6 +30,7 @@ admin이 `/api/llm`으로 등록해 작업 7개에 연결하고, `run_agent`는 
 - 실행 중에 연결을 풀면 그 라운드에 이미 가져간 건은 `provider_error`가 되고 L1은 실패 횟수에 센다.
 - DNS 리바인딩은 막지 못한다(`llm_store.check_base_url`의 shortcut 주석).
 - 개발 DB 등록: `uv run python -m soc.agent.dev_llm_seed --base-url <주소> --model <이름>`(키는 `LLM_DEV_API_KEY`). `-m llm` 테스트는 이 등록을 임시 DB로 복사해 쓴다.
+- `config/local.toml`의 `[tools.allowed]`가 있으면 기본 테스트 5건이 실패한다. 검사할 때는 그 파일을 잠시 치우거나 사본에서 돌린다.
 - 로컬 uv 0.6.6으로 `uv add`·`uv run`을 하면 `uv.lock` 전체가 옛 형식(revision 1)으로 다시 써진다. `UV_FROZEN=1`로 돌리고 `cryptography` 두 줄만 손으로 넣었다.
 
 ## 확인 방법
