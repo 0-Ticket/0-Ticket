@@ -6,14 +6,14 @@ plan: 445-l2-unanalyzed-candidate.md
 supersedes: []
 ---
 
-# 분석 요약 없는 후보와 비교하는 L2 분류를 실제 LLM으로 재는 테스트를 만들었다(측정 전)
+# 분석 요약 없는 후보와 비교하는 L2 분류를 재는 테스트를 만들었다(스모크에서 분석 버그 발견, 본 측정 전)
 
 ## 한 일
 
 - `tests/test_l2_unanalyzed_candidate_llm.py`(`llm` 마커, CI 제외)와 샘플 `tests/fixtures/l2/unanalyzed_candidate.json`을 추가했다. Q4(SQL 삽입 3건 + 경로 조작 2건, 출발지 다름)와 Q5(같은 SQL 삽입 5건, 출발지만 다름)를 임시 DB에 넣고 `[executor.l2]` 바퀴를 5건이 모두 연결될 때까지 돌린다.
 - 분류와 분석은 `run_agent`를 그대로 부른다. SIEM만 테스트 안의 가짜 ELK(`httpx.MockTransport`)다. 가짜 ELK는 index·시간 범위·term 조건대로 걸러 돌려주고 호출 수에 제한이 없다.
 - 회차마다 `[445] {json}` 한 줄을 낸다. 묶음 결과, 유효 여부와 사유, 바퀴·호출·토큰 수, 분석 실패, 분류 후보의 요약 길이와 유사도, 모델 이유, 잰 코드(`commit`, `src_tree`)와 설정 해시가 들어간다.
-- `src/`는 바꾸지 않았다. 실제 LLM 측정은 아직 하지 않았다.
+- `src/`는 바꾸지 않았다. 실제 LLM 스모크만 했고 본 측정은 아직 하지 않았다.
 
 ## 계획과 달라진 점
 
@@ -55,3 +55,13 @@ supersedes: []
 
   BGE-M3 유사도는 Q4의 서로 다른 공격 사이 0.827(하한 0.7725), Q5 0.991~0.997이다.
 - `PYTHONUTF8=1`로 `uv run ruff format --check .`, `uv run ruff check .` 통과. `uv run pytest`는 3624 통과·56 실패였고, 실패는 모두 `tests/ingest/unit/test_config.py`·`test_main_warnings.py`다. `config/local.toml`이 없는 worktree에서는 두 파일 58건이 통과한다(로컬 수집 설정 때문).
+
+## 스모크 결과(2026-12-07, `gpt-6-luna`)
+
+- **실제 L2 분석이 한 번도 요약을 만들지 못했다.** 두 버전 모두 `l2_report`까지 가지 못했다. 실패는 대부분 `missing_siem_query`이고 `evidence_id_error`가 일부 있었다.
+- **원인(`missing_siem_query`).** `query_siem` 스키마는 모든 속성이 required이고 선택 인자는 null을 허용한다(`soc.tools.registry._json_schema`). 모델은 쓰지 않는 인자를 `null`로 보내고 Agent Log에도 그대로 남는다. `summarize_lookup()`(`src/soc/l2/analyze/worker.py`, #400)은 값이 `None`이거나 evidence 필터가 아닌 키(`rule_name` 등)가 있으면 그 조회를 버린다. 기록한 실제 인자를 그대로 넣으면 인정 0건, null만 빼면 1건이다. 기존 테스트의 샘플(`tests/fixtures/l2/lookup.json`)에는 null이 없어 통과한다.
+- 로컬 개발 DB에서도 L2의 성공한 evidence 조회 94건이 모두 null 인자를 갖고 있었고, 분석 실패 기록에 `missing_siem_query`가 31건 있었다. 요약이 있는 Incident 5건이 어느 코드·모델로 만들어졌는지는 확인하지 않았다.
+- #442 전 코드는 요약이 빈 후보 때문에 Q4·Q5 모두 4회 연속 무효가 되어 중단 규칙으로 멈췄다. #442 후 코드는 Q4·Q5 1회씩 유효였다.
+- 분류 결과(참고, 판정에 쓰지 않는다): 10회 모두 맞게 묶었다(Q4 5회, Q5 5회). 분석이 실패해 모두 요약 없는 후보와 비교한 결과다.
+- 비용: 진단 1회를 포함해 11회, 입력 917,644·출력 37,918 토큰.
+- 로그: 저장소 밖(`smoke-after.log`, `smoke-before.log`, `smoke-diag-after-q5.log`).
