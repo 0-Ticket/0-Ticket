@@ -11,6 +11,7 @@
 - target host 대신 dst IP를 쓰지 않는다. dst IP 차이는 환경 비교의 근거로 쓰지 않는다.
 - 후보의 `first_seen_at`·`last_seen_at`(연결 알럿의 관측 시각, epoch 밀리초), `destinations`(관측된 통신 목적지 도메인·호스트명), `attack_types`(공격 유형), `detection_names`(탐지 룰 이름. 두 탐지 필드가 모두 없는 알럿은 그 알럿 제목), `source_ips`(후보 Incident의 출발지 IP, Alert 최신 순, 최대 5개)는 Incident 요약이 없어도 후보를 비교하는 문맥이다. 목록은 일부만 담겨 있고 값이 없으면 키가 없다.
 - `destinations`는 사설 IP의 환경 비교에 쓰지 않는다. 그 비교는 위의 `target_hosts`만, 양쪽에 값이 있을 때 쓴다. `destinations`·`attack_types`·`detection_names`의 값이 없거나 제한된 목록이 서로 다르다는 사실만으로 후보를 분리하지 않는다. 같은 `source_ips`는 연결 근거가 될 수 있지만, 출발지가 다르다는 것만으로 나누지 않는다.
+- 후보의 `source_ips`·`attack_types`와 현재 `alerts`의 role=src, type=ip 엔티티 값·`ocsf.finding_info.types`가 양쪽에 모두 있는데 출발지 IP도 공격 유형도 하나도 겹치지 않으면, 공유 경로(`paths`)처럼 같은 활동이라는 다른 근거가 있을 때만 기존 Incident를 선택한다. 같은 target host나 같은 URL 경로만으로는 선택하지 않는다. 어느 한쪽에 이 값이 없으면 이 규칙을 쓰지 않고 없는 값을 추측하지 않는다.
 - 입력에 없는 데이터를 연결 근거로 추측하지 않는다. `target_hosts`는 입력이므로 위 비교에 쓴다.
 
 답은 아래 모양의 JSON 하나다.
