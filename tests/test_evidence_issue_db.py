@@ -6,6 +6,7 @@
 """
 
 import json
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -20,7 +21,14 @@ from soc.contracts import validate_contract
 from soc.contracts.event import assemble_event
 from soc.db.migrate import migrate
 from soc.evidence import evidence_excerpts, issue
-from soc.ids import siem_ref_key
+from soc.ids import new_id, siem_ref_key
+from soc.ingest import store
+from soc.ingest.quarantine import serialize_original
+from soc.normalize.config import Settings
+from soc.normalize.mapping import normalize
+from soc.normalize.ocsf_schema import validate_event_ocsf
+from soc.normalize.run import run as normalize_run
+from soc.normalize.store import claim_pending_batch, save_failure, save_success
 from soc.tools.registry import ToolError
 
 pytestmark = pytest.mark.db
@@ -29,6 +37,9 @@ INDEX = ".ds-logs-nginx.access-default-2026.11.04-000001"
 NOW = 1_793_750_400_000
 PROFILE = "elk-evidence"
 SIEM: dict[str, Any] = {}
+SETTINGS = Settings(
+    batch_size=200, lease_seconds=600, connect_timeout_seconds=5, asset_statement_timeout_ms=5000
+)
 
 
 @pytest.fixture
@@ -218,21 +229,213 @@ def test_the_same_document_is_issued_once(conn: psycopg.Connection) -> None:
     assert counts(conn) == (1, 1, 1)
 
 
-def test_an_ingested_copy_of_the_same_document_does_not_block_issuing(
+def collected(
+    doc: dict[str, Any], *, kind: str = "event", profile: str = "elk-default"
+) -> dict[str, Any]:
+    """수집이 저장하는 모양의 RawRecord."""
+    return {
+        "id": new_id("raw"),
+        "kind": kind,
+        "siem_profile": profile,
+        "siem_ref": siem_ref_key(f"{doc['_index']}/{doc['_id']}"),
+        "fetched_at": NOW,
+        "original_text": serialize_original(doc),
+    }
+
+
+def web_document(doc_id: str = "aaa1") -> dict[str, Any]:
+    """수집하면 4002로 정규화되는 문서."""
+    return document(
+        doc_id,
+        event={"module": "nginx", "dataset": "nginx.access"},
+        http={"request": {"method": "GET"}},
+        source={"ip": "198.51.100.7"},
+    )
+
+
+def must_not_fetch(*args: Any) -> dict[str, Any]:
+    raise AssertionError("저장한 원본이 있는데 SIEM에서 다시 가져왔다")
+
+
+def issue_without_fetch(conn: psycopg.Connection, doc_id: str = "aaa1") -> Any:
+    return issue(
+        conn,
+        refs(doc_id),
+        siem_config=SIEM,
+        siem_profile=PROFILE,
+        now_ms=NOW,
+        fetch=must_not_fetch,
+    )
+
+
+def test_a_normalized_event_is_reused_instead_of_issuing(conn: psycopg.Connection) -> None:
+    """수집·정규화가 먼저면 그 evt_를 쓴다(#423)."""
+    store.save_page(conn, [collected(web_document())], None)
+    normalize_run(SETTINGS, conn, "normalizer")
+    [(event_id, ocsf_class)] = conn.execute("SELECT id, ocsf_class FROM events").fetchall()
+
+    result = issue_without_fetch(conn)
+
+    assert list(result.evidence_ids.values()) == [event_id]
+    assert ocsf_class == 4002
+    assert counts(conn) == (1, 1, 1)
+
+
+@pytest.mark.parametrize("state", ["no_status_row", "pending", "failed"])
+def test_a_collected_original_without_a_result_gets_the_issued_event(
+    conn: psycopg.Connection, state: str
+) -> None:
+    record = collected(web_document())
+    store.save_page(conn, [record], None)
+    if state != "no_status_row":
+        conn.execute(
+            "INSERT INTO normalize_status (raw_id, status, error_code) VALUES (%s, %s, %s)",
+            (record["id"], state, "db_error" if state == "failed" else None),
+        )
+
+    result = issue_without_fetch(conn)
+
+    [event_id] = result.evidence_ids.values()
+    assert counts(conn) == (1, 1, 1)
+    assert conn.execute("SELECT raw_id, ocsf_class FROM events").fetchone() == (record["id"], 0)
+    assert conn.execute(
+        "SELECT status, result_id, source, outcome, error_code, lease_owner FROM normalize_status"
+    ).fetchone() == ("succeeded", event_id, "issued", None, None, None)
+    ocsf = conn.execute("SELECT ocsf FROM events").fetchone()[0]
+    validate_event_ocsf(ocsf)
+    again = normalize_run(SETTINGS, conn, "normalizer")
+    assert again.claimed == 0 and counts(conn) == (1, 1, 1)
+
+
+def test_attaching_works_on_a_dict_row_connection_and_escapes_unstorable_text(
+    temp_database: HiddenUrl,
+) -> None:
+    """L2는 dict_row 연결로 부른다(#432). 저장한 원본의 NUL은 발급 Event에서 치환한다."""
+    migrate(temp_database)
+    doc = document(event={"dataset": "hand\x00dataset"})
+
+    with psycopg.connect(
+        temp_database, autocommit=True, row_factory=psycopg.rows.dict_row
+    ) as dict_conn:
+        store.save_page(dict_conn, [collected(doc)], None)
+        first = issue_without_fetch(dict_conn)
+        second = issue_without_fetch(dict_conn)
+        events = dict_conn.execute("SELECT summary FROM events").fetchall()
+
+    assert (first.dropped, second.evidence_ids) == (0, first.evidence_ids)
+    assert events == [{"summary": "hand\\u0000dataset"}]
+
+
+def test_a_contract_invalid_collected_original_is_dropped_with_a_warning(
+    conn: psycopg.Connection, caplog: pytest.LogCaptureFixture
+) -> None:
+    store.save_page(conn, [collected(document(**{"@timestamp": -1}))], None)
+
+    result = issue_without_fetch(conn)
+
+    assert (result.evidence_ids, result.dropped) == ({}, 1)
+    assert "evidence document rejected" in caplog.text
+    assert counts(conn) == (1, 0, 0)
+
+
+def test_a_normalizer_holding_the_lease_writes_nothing_after_the_issue(
     conn: psycopg.Connection,
 ) -> None:
-    # 수집과 프로필이 다르므로 (siem_profile, siem_ref) 유니크에 걸리지 않는다
-    ref = siem_ref_key(f"{INDEX}/aaa1")
+    store.save_page(conn, [collected(web_document())], None)
+    [claimed] = claim_pending_batch(conn, "normalizer", 10, 600)
+
+    result = issue_without_fetch(conn)
+    mapped = normalize(claimed)
+
+    assert save_success(conn, "normalizer", claimed.id, mapped.kind, mapped.row, mapped) is False
+    assert save_failure(conn, "normalizer", claimed.id, "db_error") is False
+    assert counts(conn) == (1, 1, 1)
+    assert conn.execute("SELECT id FROM events").fetchone()[0] in result.evidence_ids.values()
+
+
+def test_an_issue_that_waits_for_the_normalizer_takes_its_event(
+    temp_database: HiddenUrl, conn: psycopg.Connection
+) -> None:
+    """정규화가 저장하는 중에 발급이 같은 원본을 만나면 끝나기를 기다려 그 evt_를 쓴다."""
+    store.save_page(conn, [collected(web_document())], None)
+    [claimed] = claim_pending_batch(conn, "normalizer", 10, 600)
+    mapped = normalize(claimed)
+    results: list[Any] = []
+    with psycopg.connect(temp_database, autocommit=True) as other:
+        worker = threading.Thread(target=lambda: results.append(issue_without_fetch(other)))
+        with conn.transaction():
+            assert save_success(conn, "normalizer", claimed.id, mapped.kind, mapped.row, mapped)
+            worker.start()
+            worker.join(timeout=1.0)
+            assert worker.is_alive()  # 커밋 전에는 행 잠금에서 기다린다
+        worker.join(timeout=30)
+
+    assert list(results[0].evidence_ids.values()) == [mapped.row["id"]]
+    assert counts(conn) == (1, 1, 1)
+
+
+def test_collecting_skips_a_document_that_was_already_issued(conn: psycopg.Connection) -> None:
+    """발급이 먼저면 수집은 그 이벤트 문서를 다시 저장하지 않는다(#423)."""
+    run(conn, (web_document(),), "aaa1")
+
+    inserted, _ = store.save_page(conn, [collected(web_document())], None)
+
+    assert inserted == 0
+    assert counts(conn) == (1, 1, 1)
+
+
+def test_collecting_still_saves_alerts_and_unissued_events(conn: psycopg.Connection) -> None:
+    run(conn, (web_document(),), "aaa1")
+    alert = collected(web_document(), kind="alert")
+    other = collected(web_document("bbb2"))
+    second_profile = collected(web_document("bbb2"), profile="elk-second")
+
+    assert store.save_page(conn, [alert, other], None)[0] == 2
+    # 발급이 아닌 원본은 막지 않는다. 프로필을 바꾸면 지금처럼 새로 저장한다
+    assert store.save_page(conn, [second_profile], None)[0] == 1
+
+
+def test_a_collected_alert_original_is_not_taken_over(conn: psycopg.Connection) -> None:
+    record = collected(web_document(), kind="alert")
+    store.save_page(conn, [record], None)
+
+    result = run(conn, (web_document(),), "aaa1")
+
+    assert len(result.evidence_ids) == 1
+    assert counts(conn) == (2, 1, 1)
+    assert conn.execute("SELECT raw_id FROM events").fetchone()[0] != record["id"]
+
+
+def test_an_unreadable_collected_original_does_not_block_issuing(
+    conn: psycopg.Connection,
+) -> None:
+    broken = {**collected(web_document()), "original_text": "{}"}
+    store.save_page(conn, [broken], None)
+
+    result = run(conn, (web_document(),), "aaa1")
+
+    assert list(result.evidence_ids) == [broken["siem_ref"]]
+    assert counts(conn) == (2, 1, 1)
+
+
+def test_the_normalized_event_wins_over_an_older_issued_copy(conn: psycopg.Connection) -> None:
+    """#382 뒤에도 수집하던 DB처럼 두 원본이 모두 결과를 가진 경우다."""
+    issued = run(conn, (web_document(),), "aaa1")
+    record = collected(web_document())
     conn.execute(
         "INSERT INTO raw_records (id, kind, siem_profile, siem_ref, fetched_at, original_text)"
-        " VALUES ('raw_01a19f93-1150-7000-8000-00000000ee01', 'event', 'elk-default', %s,"
-        " now(), '{}')",
-        (ref,),
+        " VALUES (%s, 'event', 'elk-default', %s, now(), %s)",
+        (record["id"], record["siem_ref"], record["original_text"]),
     )
-    result = run(conn, (document(),), "aaa1")
+    normalize_run(SETTINGS, conn, "normalizer")
 
-    assert list(result.evidence_ids) == [ref]
-    assert counts(conn) == (2, 1, 1)
+    result = issue_without_fetch(conn)
+
+    [event_id] = result.evidence_ids.values()
+    assert event_id not in issued.evidence_ids.values()
+    assert conn.execute("SELECT ocsf_class FROM events WHERE id = %s", (event_id,)).fetchone() == (
+        4002,
+    )
 
 
 def test_a_document_that_cannot_be_fetched_is_dropped_and_the_rest_continue(

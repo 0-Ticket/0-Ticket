@@ -356,26 +356,23 @@ def test_lab_shaped_alert_flows_to_incident_artifact_and_rerun_adds_nothing(
     outcomes = q(conn, "SELECT outcome FROM ingest_runs ORDER BY id").fetchall()
     assert [row["outcome"] for row in outcomes] == ["ok", "ok"]
 
-    # 2 정규화: 알럿 4건만. 이벤트는 정규화하지 않는다(#382, D-085)
+    # 2 정규화: 실패 0건(#423)
     normalized = normalize_run(NORMALIZE, conn, "lab-cycle")
-    assert (normalized.succeeded, normalized.failed) == (4, 5)
-    assert normalized.failures == {"validation_failed": 5}
-    # 이벤트 원본은 남아 있고 Event 행은 생기지 않는다. 근거가 필요하면 조사 중 심에서
-    # 찾아 발급한다(soc.evidence.issue). 수리카타처럼 매핑표가 없던 소스도 그 경로로 쓴다
-    assert q(conn, "SELECT count(*) AS n FROM events").fetchone()["n"] == 0
-    rejected = q(
+    assert (normalized.succeeded, normalized.failed, normalized.failures) == (9, 0, {})
+    classes = q(
         conn,
-        "SELECT r.original_text::jsonb ->> '_id' AS source_id FROM raw_records r"
-        " JOIN normalize_status s ON s.raw_id = r.id WHERE s.status = 'failed'"
-        " ORDER BY source_id",
+        "SELECT r.original_text::jsonb ->> '_id' AS source_id, e.ocsf_class"
+        " FROM events e JOIN raw_records r ON r.id = e.raw_id",
     ).fetchall()
-    assert [row["source_id"] for row in rejected] == [
-        "lab-modsec-0001",
-        "lab-nginx-0001",
-        "lab-nginx-0002",
-        "lab-nginx-0003",
-        "lab-suricata-0001",
-    ]
+    # 같은 Filebeat 스트림에서 nginx 접근 로그와 ModSecurity는 HTTP Activity, 매핑이 없는
+    # Suricata는 Base Event다
+    assert {row["source_id"]: row["ocsf_class"] for row in classes} == {
+        "lab-nginx-0001": 4002,
+        "lab-nginx-0002": 4002,
+        "lab-modsec-0001": 4002,
+        "lab-nginx-0003": 4002,
+        "lab-suricata-0001": 0,
+    }
 
     query_alert = alert_by_title(conn, QUERY_RULE)
     assert query_alert["rule_id"] == "lab-rule-web-sqli"
@@ -437,7 +434,7 @@ def test_lab_shaped_alert_flows_to_incident_artifact_and_rerun_adds_nothing(
     assert first == {
         "raw_records": 9,
         "alerts": 4,
-        "events": 0,  # 이벤트는 정규화하지 않는다(#382)
+        "events": 5,
         "tickets": 4,
         "incidents": 4,
         "incident_artifacts": 4,

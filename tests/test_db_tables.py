@@ -184,6 +184,7 @@ def test_migrate_creates_all_tables_on_empty_db(temp_database: str) -> None:
         "0109_ticket_title.sql",
         "0110_ticketing_policy_default.sql",
         "0111_scenario_grouping.sql",
+        "0112_event_ingest_restart.sql",
         "0200_incident_artifacts.sql",
         "0201_incident_held.sql",
         "0202_incident_recommendations.sql",

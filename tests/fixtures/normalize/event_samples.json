@@ -1,0 +1,137 @@
+[
+  {
+    "case": "filebeat_nginx_access",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-nginx-access", "_source": {"@timestamp": "2026-12-01T01:00:00.000Z", "event": {"module": "nginx", "dataset": "nginx.access"}, "source": {"ip": "192.0.2.31"}, "http": {"request": {"method": "GET"}, "response": {"status_code": 200}}, "url": {"original": "/catalog"}, "host": {"name": "hand-sensor"}}},
+    "expect": {"class_uid": 4002, "outcome": "ok", "error_code": null, "source": "nginx", "entities": [["ip", "src", "192.0.2.31"], ["url", "dst", "/catalog"]]}
+  },
+  {
+    "case": "filebeat_nginx_error",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-nginx-error", "_source": {"@timestamp": "2026-12-01T01:00:01.000Z", "event": {"module": "nginx", "dataset": "nginx.error"}, "message": "upstream timed out"}},
+    "expect": {"class_uid": 0, "outcome": "fallback", "error_code": "unsupported_event_mapping", "source": "unknown", "entities": []}
+  },
+  {
+    "case": "filebeat_nginx_module_without_dataset",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-nginx-module", "_source": {"@timestamp": "2026-12-01T01:00:02.000Z", "event": {"module": "nginx"}, "http": {"request": {"method": "GET"}}}},
+    "expect": {"class_uid": 0, "outcome": "fallback", "error_code": "unsupported_event_mapping", "source": "unknown", "entities": []}
+  },
+  {
+    "case": "filebeat_modsecurity",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-modsec", "_source": {"@timestamp": "2026-12-01T01:00:05.000Z", "event": {"module": "modsecurity", "dataset": "modsecurity"}, "source": {"ip": "192.0.2.32"}, "transaction": {"host_ip": "198.51.100.32", "request": {"method": "POST", "uri": "/login", "hostname": "example.com"}, "response": {"http_code": 403}, "time_stamp": "Tue Dec  1 01:00:03 2026"}}},
+    "expect": {"class_uid": 4002, "outcome": "ok", "error_code": null, "source": "modsecurity", "entities": [["ip", "src", "192.0.2.32"], ["ip", "dst", "198.51.100.32"], ["domain", "dst", "example.com"]]}
+  },
+  {
+    "case": "filebeat_modsecurity_without_module",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-modsec-nomodule", "_source": {"@timestamp": "2026-12-01T01:00:06.000Z", "source": {"ip": "192.0.2.33"}, "transaction": {"request": {"method": "GET", "uri": "/"}}}},
+    "expect": {"class_uid": 0, "outcome": "fallback", "error_code": "unsupported_event_mapping", "source": "unknown", "entities": [["ip", "src", "192.0.2.33"]]}
+  },
+  {
+    "case": "filebeat_modsecurity_broken_time_stamp",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-modsec-badtime", "_source": {"@timestamp": "2026-12-01T01:00:07.000Z", "event": {"module": "modsecurity", "dataset": "modsecurity"}, "source": {"ip": "192.0.2.34"}, "transaction": {"host_ip": "198.51.100.34", "request": {"method": "GET", "uri": "/"}, "time_stamp": "not a time"}}},
+    "expect": {"class_uid": 0, "outcome": "fallback", "error_code": "class_validation_failed", "source": "modsecurity", "entities": [["ip", "src", "192.0.2.34"]], "time": "2026-12-01T01:00:07.000Z"}
+  },
+  {
+    "case": "cloudtrail_index",
+    "original": {"_index": ".ds-logs-aws.cloudtrail-default-2026.12.01-000001", "_id": "hand-ct-index", "_source": {"@timestamp": "2026-12-01T01:01:00.000Z", "event": {"dataset": "aws.cloudtrail", "action": "ListBuckets", "provider": "s3.amazonaws.com"}, "source": {"ip": "203.0.113.41"}, "user": {"name": "hand-operator"}, "host": {"name": "hand-collector"}, "cloud": {"provider": "aws", "region": "hand-region"}}},
+    "expect": {"class_uid": 6003, "outcome": "ok", "error_code": null, "source": "class_6003", "entities": [["ip", "src", "203.0.113.41"], ["user", "actor", "hand-operator"]]}
+  },
+  {
+    "case": "azure_index",
+    "original": {"_index": ".ds-logs-azure.activitylogs-default-2026.12.01-000001", "_id": "hand-az-index", "_source": {"@timestamp": "2026-12-01T01:01:01.000Z", "event": {"dataset": "azure.activitylogs", "action": "Microsoft.Compute/virtualMachines/write"}, "source": {"ip": "198.51.100.42"}, "user": {"name": "hand-operator"}}},
+    "expect": {"class_uid": 6003, "outcome": "ok", "error_code": null, "source": "class_6003", "entities": [["ip", "src", "198.51.100.42"], ["user", "actor", "hand-operator"]]}
+  },
+  {
+    "case": "gcp_index",
+    "original": {"_index": ".ds-logs-gcp.audit-default-2026.12.01-000001", "_id": "hand-gcp-index", "_source": {"@timestamp": "2026-12-01T01:01:02.000Z", "event": {"dataset": "gcp.audit", "action": "v1.compute.instances.delete"}, "source": {"ip": "192.0.2.43"}, "user": {"name": "hand-operator"}}},
+    "expect": {"class_uid": 6003, "outcome": "ok", "error_code": null, "source": "class_6003", "entities": [["ip", "src", "192.0.2.43"], ["user", "actor", "hand-operator"]]}
+  },
+  {
+    "case": "filebeat_cloudtrail",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-ct-filebeat", "_source": {"@timestamp": "2026-12-01T01:02:00.000Z", "event": {"module": "aws", "dataset": "aws.cloudtrail", "action": "GetObject"}, "source": {"ip": "203.0.113.44"}, "user": {"name": "hand-operator"}}},
+    "expect": {"class_uid": 6003, "outcome": "ok", "error_code": null, "source": "class_6003", "entities": [["ip", "src", "203.0.113.44"], ["user", "actor", "hand-operator"]]}
+  },
+  {
+    "case": "filebeat_azure",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-az-filebeat", "_source": {"@timestamp": "2026-12-01T01:02:01.000Z", "event.dataset": "azure.activitylogs", "event.action": "Microsoft.Storage/storageAccounts/read", "source.ip": "198.51.100.45", "user.name": "hand-operator"}},
+    "expect": {"class_uid": 6003, "outcome": "ok", "error_code": null, "source": "class_6003", "entities": [["ip", "src", "198.51.100.45"], ["user", "actor", "hand-operator"]]}
+  },
+  {
+    "case": "filebeat_gcp",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-gcp-filebeat", "_source": {"@timestamp": "2026-12-01T01:02:02.000Z", "event": {"dataset": "gcp.audit", "action": "storage.buckets.list"}, "source": {"ip": "192.0.2.46"}, "user": {"name": "hand-operator"}}},
+    "expect": {"class_uid": 6003, "outcome": "ok", "error_code": null, "source": "class_6003", "entities": [["ip", "src", "192.0.2.46"], ["user", "actor", "hand-operator"]]}
+  },
+  {
+    "case": "cloudtrail_without_source_ip",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-ct-noip", "_source": {"@timestamp": "2026-12-01T01:03:00.000Z", "event": {"dataset": "aws.cloudtrail", "action": "AssumeRole"}, "user": {"name": "hand-operator"}}},
+    "expect": {"class_uid": 0, "outcome": "fallback", "error_code": "class_validation_failed", "source": "class_6003", "entities": [["user", "actor", "hand-operator"]]}
+  },
+  {
+    "case": "cloudtrail_without_user_name",
+    "original": {"_index": ".ds-logs-aws.cloudtrail-default-2026.12.01-000001", "_id": "hand-ct-nouser", "_source": {"@timestamp": "2026-12-01T01:03:01.000Z", "event": {"dataset": "aws.cloudtrail", "action": "AssumeRole"}, "source": {"ip": "203.0.113.47"}}},
+    "expect": {"class_uid": 0, "outcome": "fallback", "error_code": "class_validation_failed", "source": "class_6003", "entities": [["ip", "src", "203.0.113.47"]]}
+  },
+  {
+    "case": "cloudtrail_without_action",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-ct-noaction", "_source": {"@timestamp": "2026-12-01T01:03:02.000Z", "event": {"dataset": "aws.cloudtrail"}, "source": {"ip": "203.0.113.48"}, "user": {"name": "hand-operator"}}},
+    "expect": {"class_uid": 0, "outcome": "fallback", "error_code": "class_validation_failed", "source": "class_6003", "entities": [["ip", "src", "203.0.113.48"], ["user", "actor", "hand-operator"]]}
+  },
+  {
+    "case": "gcp_with_user_email_only",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-gcp-email", "_source": {"@timestamp": "2026-12-01T01:03:03.000Z", "event": {"dataset": "gcp.audit", "action": "storage.buckets.list"}, "source": {"ip": "192.0.2.49"}, "user": {"email": "hand-operator@example.com"}}},
+    "expect": {"class_uid": 0, "outcome": "fallback", "error_code": "class_validation_failed", "source": "class_6003", "entities": [["ip", "src", "192.0.2.49"]]}
+  },
+  {
+    "case": "nginx_without_request_or_response",
+    "original": {"_index": ".ds-logs-nginx.access-default-2026.12.01-000001", "_id": "hand-nginx-empty", "_source": {"@timestamp": "2026-12-01T01:03:04.000Z", "source": {"ip": "192.0.2.50"}}},
+    "expect": {"class_uid": 0, "outcome": "fallback", "error_code": "class_validation_failed", "source": "class_4002", "entities": [["ip", "src", "192.0.2.50"]]}
+  },
+  {
+    "case": "filebeat_suricata",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-suricata", "_source": {"@timestamp": "2026-12-01T01:04:00.000Z", "event": {"module": "suricata", "dataset": "suricata.eve", "action": "flow"}, "source": {"ip": "203.0.113.51"}, "destination": {"ip": "192.0.2.51"}, "host": {"name": "hand-sensor"}, "url": {"domain": "example.com", "original": "/a"}}},
+    "expect": {"class_uid": 0, "outcome": "fallback", "error_code": "unsupported_event_mapping", "source": "unknown", "entities": [["ip", "src", "203.0.113.51"], ["ip", "dst", "192.0.2.51"], ["domain", "dst", "example.com"], ["url", "dst", "/a"]]}
+  },
+  {
+    "case": "filebeat_guardduty",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-guardduty", "_source": {"@timestamp": "2026-12-01T01:04:01.000Z", "event": {"module": "aws", "dataset": "aws.guardduty"}}},
+    "expect": {"class_uid": 0, "outcome": "fallback", "error_code": "unsupported_event_mapping", "source": "unknown", "entities": []}
+  },
+  {
+    "case": "filebeat_prowler",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-prowler", "_source": {"@timestamp": "2026-12-01T01:04:02.000Z", "event": {"dataset": "prowler"}, "message": "hand-made finding"}},
+    "expect": {"class_uid": 0, "outcome": "fallback", "error_code": "unsupported_event_mapping", "source": "unknown", "entities": []}
+  },
+  {
+    "case": "filebeat_apache",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-apache", "_source": {"@timestamp": "2026-12-01T01:04:03.000Z", "event": {"module": "apache", "dataset": "apache.access"}, "http": {"request": {"method": "GET"}}}},
+    "expect": {"class_uid": 0, "outcome": "fallback", "error_code": "unsupported_event_mapping", "source": "unknown", "entities": []}
+  },
+  {
+    "case": "cloudtrail_source_ip_is_a_service_name",
+    "original": {"_index": ".ds-logs-aws.cloudtrail-default-2026.12.01-000001", "_id": "hand-ct-service", "_source": {"@timestamp": "2026-12-01T01:05:00.000Z", "event": {"dataset": "aws.cloudtrail", "action": "GenerateDataKey"}, "source": {"ip": "service.example.com"}, "user": {"name": "hand-operator"}, "host": {"name": "hand-collector"}}},
+    "expect": {"class_uid": 6003, "outcome": "ok", "error_code": null, "source": "class_6003", "entities": [["user", "actor", "hand-operator"]]}
+  },
+  {
+    "case": "nginx_source_ip_is_not_an_ip",
+    "original": {"_index": ".ds-logs-nginx.access-default-2026.12.01-000001", "_id": "hand-nginx-badip", "_source": {"@timestamp": "2026-12-01T01:05:01.000Z", "source": {"ip": "not-an-ip"}, "http": {"request": {"method": "GET"}}, "url": {"original": "/b"}}},
+    "expect": {"class_uid": 4002, "outcome": "ok", "error_code": null, "source": "class_4002", "entities": [["url", "dst", "/b"]]}
+  },
+  {
+    "case": "nginx_with_a_cookie_line_in_a_copied_field",
+    "original": {"_index": ".ds-logs-nginx.access-default-2026.12.01-000001", "_id": "hand-nginx-cookie", "_source": {"@timestamp": "2026-12-01T01:05:02.000Z", "http": {"request": {"method": "GET"}}, "user_agent": {"original": "HandAgent/1.0\nCookie: session=hand-made-value"}}},
+    "expect": {"class_uid": 4002, "outcome": "ok", "error_code": null, "source": "class_4002", "entities": []}
+  },
+  {
+    "case": "nginx_unreadable_timestamp",
+    "original": {"_index": ".ds-logs-nginx.access-default-2026.12.01-000001", "_id": "hand-nginx-notime", "_source": {"@timestamp": "yesterday", "http": {"request": {"method": "GET"}}}},
+    "expect": {"error": "validation_failed"}
+  },
+  {
+    "case": "cloudtrail_unreadable_timestamp",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-ct-notime", "_source": {"@timestamp": "yesterday", "event": {"dataset": "aws.cloudtrail", "action": "ListBuckets"}}},
+    "expect": {"error": "validation_failed"}
+  },
+  {
+    "case": "suricata_without_timestamp",
+    "original": {"_index": ".ds-filebeat-9.5.0-2026.12.01-000001", "_id": "hand-suricata-notime", "_source": {"event": {"dataset": "suricata.eve"}}},
+    "expect": {"error": "validation_failed"}
+  }
+]

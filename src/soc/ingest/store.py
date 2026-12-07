@@ -13,10 +13,16 @@ from psycopg.types.json import Jsonb
 from soc.contracts import to_datetime, to_epoch_ms, validate_contract
 from soc.ids import SiemRefKey
 
-# 같은 (siem_profile, siem_ref)가 이미 있으면 처음 저장한 원본을 그대로 둔다
+# 같은 (siem_profile, siem_ref)가 이미 있으면 처음 저장한 원본을 그대로 둔다. 근거로 이미 발급한
+# 이벤트 문서(normalize_status.source = issued)는 프로필이 달라도 저장하지 않는다(#423). 저장하면
+# 같은 문서의 Event가 둘이 된다. 알럿은 보지 않는다
 _INSERT_RAW = """
 INSERT INTO raw_records (id, kind, siem_profile, siem_ref, fetched_at, original_text)
-VALUES (%(id)s, %(kind)s, %(siem_profile)s, %(siem_ref)s, %(fetched_at)s, %(original_text)s)
+SELECT %(id)s, %(kind)s, %(siem_profile)s, %(siem_ref)s, %(fetched_at)s, %(original_text)s
+WHERE %(kind)s::text <> 'event' OR NOT EXISTS (
+    SELECT 1 FROM raw_records r JOIN normalize_status s ON s.raw_id = r.id
+    WHERE r.siem_ref = %(siem_ref)s AND r.kind = 'event' AND s.source = 'issued'
+)
 ON CONFLICT (siem_profile, siem_ref) DO NOTHING
 """
 
@@ -118,7 +124,8 @@ def save_page(
         quarantines: 이 페이지에서 격리할 ingest_quarantine dict 목록.
 
     반환:
-        이번 호출에서 새로 저장한 (RawRecord 수, 격리 행 수). 중복 키는 세지 않는다.
+        이번 호출에서 새로 저장한 (RawRecord 수, 격리 행 수). 중복 키와 이미 근거로 발급한 이벤트
+        문서는 세지 않는다.
 
     쓰기 전에 원본·격리 행·체크포인트를 계약으로 검사한다. 하나라도 맞지 않으면 ContractError를 내고
     아무것도 쓰지 않는다. DB 오류가 나면 해당 트랜잭션 전체를 되돌리고 예외를 그대로 낸다.

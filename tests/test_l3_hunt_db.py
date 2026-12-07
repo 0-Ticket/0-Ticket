@@ -7,7 +7,9 @@ run_task + 가짜 모델 + 가짜 도구(레지스트리, #211)는 Agent Log·da
 
 import copy
 import json
+import secrets
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,8 +20,9 @@ from case_search_helpers import NAME as CASE_TOOL
 from case_search_helpers import QUERY as CASE_QUERY
 from case_search_helpers import SERVICE as CASE_SERVICE
 from case_search_helpers import FakeDb, VectorEmbedder, cid, make_service
-from fake_model import FakeModel
+from fake_model import FakeModel, tool_outputs
 from psycopg import sql
+from psycopg.conninfo import make_conninfo
 from psycopg.types.json import Jsonb
 from tool_helpers import parse
 
@@ -37,9 +40,11 @@ from soc.l3.hunt.hypothesize import hypothesize
 from soc.l3.hunt.prompts import load_prompt
 from soc.l3.hunt.settings import HuntSettings, read_hunt_settings
 from soc.l3.hunt.verify import HuntVerifier
+from soc.normalize.config import Settings as NormalizeSettings
 from soc.normalize.mapping import with_derived_columns, with_derived_event_columns
+from soc.normalize.run import run as normalize_run
 from soc.store import StoreError
-from soc.tools import Arg, ToolRegistry, ToolSpec
+from soc.tools import Arg, ToolRegistry, ToolSpec, default_registry
 from soc.tools import confirmed_cases as case_module
 from soc.tools import services as tool_services
 
@@ -1232,3 +1237,104 @@ def hunt_status(conn: psycopg.Connection, hunt_id: str) -> str:
     hunt = store.read_hunt(conn, hunt_id)
     assert hunt is not None
     return hunt["status"]
+
+
+# 수집·정규화한 Event를 도구로 읽어 인용한다(#423)
+
+
+@pytest.fixture
+def agent_reader(db: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """에이전트 도구가 접속하는 soc_agent_reader 멤버 임시 LOGIN 역할. 끝나면 지운다."""
+    name = f"soc_test_reader_{secrets.token_hex(4)}"
+    password = secrets.token_urlsafe(16)
+    with psycopg.connect(db, autocommit=True) as admin:
+        admin.execute(
+            sql.SQL("CREATE ROLE {} LOGIN PASSWORD {} IN ROLE soc_agent_reader").format(
+                sql.Identifier(name), sql.Literal(password)
+            )
+        )
+    monkeypatch.setenv("AGENT_DATABASE_URL", make_conninfo(db, user=name, password=password))
+    try:
+        yield
+    finally:
+        with psycopg.connect(db, autocommit=True) as admin:
+            admin.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(name)))
+
+
+def test_verify_reads_a_normalized_event_with_tools_and_cites_its_id(
+    db: str, conn: psycopg.Connection, agent_reader: None
+) -> None:
+    # 시드 원본은 정규화 대상에서 뺀다. 아래에서 넣는 원본 하나만 정규화한다
+    conn.execute(
+        "INSERT INTO normalize_status (raw_id, status) SELECT id, 'failed' FROM raw_records"
+    )
+    original = {
+        "_index": ".ds-filebeat-9.5.0-2026.12.01-000001",
+        "_id": "hand-l3-event",
+        "_source": {
+            "@timestamp": datetime.fromtimestamp((NOW_MS - 3_600_000) / 1000, UTC).isoformat(),
+            "event": {"module": "nginx", "dataset": "nginx.access"},
+            "source": {"ip": "192.0.2.77"},
+            "http": {"request": {"method": "POST"}, "response": {"status_code": 200}},
+            "url": {"original": "/upload"},
+        },
+    }
+    raw_id = new_id("raw")
+    conn.execute(
+        "INSERT INTO raw_records (id, kind, siem_profile, siem_ref, fetched_at, original_text)"
+        " VALUES (%s, 'event', 'elk-test', 'hand-l3-event', %s, %s)",
+        (raw_id, NOW, json.dumps(original)),
+    )
+    normalize_run(NormalizeSettings(10, 60, 5, 5000), conn, "l3-test")
+    event_id, ocsf_class, entities = conn.execute(
+        "SELECT id, ocsf_class, entities FROM events WHERE raw_id = %s", (raw_id,)
+    ).fetchone()
+
+    def verdict(items: Any) -> dict[str, Any]:
+        listed, read = (parse(output)["records"] for output in tool_outputs(items))
+        assert [record["id"] for record in listed] == [event_id]
+        assert read[0]["details"]["id"] == event_id and read[0]["class_uid"] == 4002
+        return verification("confirmed", 0.9, [listed[0]["id"]], siem_refs=[])
+
+    window = {"start_ms": NOW_MS - 7 * DAY_MS, "end_ms": NOW_MS}
+    model = FakeModel(
+        {
+            "steps": [
+                {
+                    "tool_call": {
+                        "name": "query_records",
+                        "arguments": {
+                            "kind": "event",
+                            **window,
+                            "entity_type": "ip",
+                            "entity_value": "192.0.2.77",
+                        },
+                    }
+                },
+                {"tool_call": {"name": "get_event", "arguments": {"id": event_id}}},
+                {"final_from_input": verdict},
+            ]
+        }
+    )
+    config = copy.deepcopy(load_agent_config())
+    config["tools"]["allowed"]["l3_verify"] = ["query_records", "get_event"]
+    sink = MemoryLogSink()
+
+    def run(task: AgentTask) -> AgentResult:
+        return run_task(
+            task,
+            model=model,
+            model_name="fake-model",
+            log_sink=sink,
+            config=config,
+            registry=default_registry(),
+        )
+
+    hunt_id = add_hunt(conn)
+    verifier(db, run).handle(hunt_id)
+
+    hunt = store.read_hunt(conn, hunt_id)
+    assert hunt is not None and ocsf_class == 4002
+    assert (hunt["status"], hunt["evidence_ids"]) == ("confirmed", [event_id])
+    assert hunt["entities"] == entities
+    assert [r["name"] for r in sink.rows if r["kind"] == "tool"] == ["query_records", "get_event"]

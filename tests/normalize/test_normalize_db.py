@@ -34,7 +34,14 @@ pytestmark = pytest.mark.db
 
 _FIXTURE = Path(__file__).parent.parent / "fixtures" / "normalize" / "raw.json"
 CASES = json.loads(_FIXTURE.read_text(encoding="utf-8"))
-FAILURES = ["validation_failed" for case in CASES if case["kind"] == "event"]
+# 룰 결과가 검증에서 떨어지는 이벤트는 failed가 아니라 Base Event 폴백으로 저장한다(#423)
+RULE_FAILED = {
+    case["case"]
+    for case in CASES
+    if case["kind"] == "event" and case["expect"].get("error") == "schema_failed"
+}
+FAILED_CASES = {c["case"] for c in CASES if "error" in c["expect"]} - RULE_FAILED
+FAILURES = [case["expect"]["error"] for case in CASES if case["case"] in FAILED_CASES]
 OCSF_CLASSES = Path(validate_ocsf.__code__.co_filename).parent / "ocsf" / "classes"
 # events에 저장할 수 있는 클래스: 고정한 정의에서 알럿 전용 2004를 뺀 것(#422)
 EVENT_CLASSES = sorted(int(p.stem) for p in OCSF_CLASSES.glob("*.json") if p.stem != "2004")
@@ -126,7 +133,7 @@ def owner() -> str:
 def test_run_saves_valid_results_and_records_each_failure(conn: psycopg.Connection) -> None:
     ids = add_raw_records(conn, CASES)
     add_assets(conn)
-    expected_ok = [case for case in CASES if case["kind"] == "alert"]
+    expected_ok = [case for case in CASES if case["case"] not in FAILED_CASES]
 
     result = run(SETTINGS, conn, owner())
 
@@ -137,11 +144,15 @@ def test_run_saves_valid_results_and_records_each_failure(conn: psycopg.Connecti
     )
     assert result.failures == {code: FAILURES.count(code) for code in set(FAILURES)}
     assert exit_code(result) == 1
-    assert count(conn, "alerts") == len(expected_ok)
-    assert count(conn, "events") == 0
+    assert count(conn, "alerts") == sum(c["expect"].get("kind") == "alert" for c in expected_ok)
+    assert count(conn, "events") == sum(c["kind"] == "event" for c in expected_ok)
+    assert conn.execute(
+        "SELECT count(*) FROM normalize_status WHERE error_code = 'class_validation_failed'"
+    ).fetchone() == (len(RULE_FAILED),)
     status = dict(conn.execute("SELECT raw_id, status FROM normalize_status").fetchall())
     for case in CASES:
-        assert status[ids[case["case"]]] == ("failed" if case["kind"] == "event" else "succeeded")
+        expected = "failed" if case["case"] in FAILED_CASES else "succeeded"
+        assert status[ids[case["case"]]] == expected
     codes = conn.execute(
         "SELECT error_code FROM normalize_status WHERE status = 'failed' ORDER BY error_code"
     ).fetchall()
@@ -235,6 +246,44 @@ def test_retry_succeeds_after_transient_lookup_failure(
     second = run_failed(SETTINGS, conn, owner())
     assert second.claimed == 0
     assert conn.execute("SELECT count(*) FROM alerts WHERE raw_id = %s", (raw_id,)).fetchone() == (
+        1,
+    )
+
+
+def test_retry_succeeds_after_mapping_is_corrected(
+    conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    failing = next(c for c in CASES if c["case"] == "event_without_source")
+    raw_id = add_raw_records(conn, [failing])["event_without_source"]
+    before = originals_hash(conn)
+    run(SETTINGS, conn, owner())
+
+    def corrected_mapping(raw: RawRow):
+        original = {
+            **raw.original,
+            "_index": "logs-other-default",
+            "_source": {"@timestamp": "2026-11-04T01:00:00.000Z"},
+        }
+        return map_normalize(RawRow(raw.id, raw.kind, original))
+
+    monkeypatch.setattr(run_module, "normalize", corrected_mapping)
+    result = run_failed(SETTINGS, conn, owner())
+
+    assert (result.claimed, result.succeeded, result.failed) == (1, 1, 0)
+    status = conn.execute(
+        "SELECT status, attempts, result_kind, result_id FROM normalize_status WHERE raw_id = %s",
+        (raw_id,),
+    ).fetchone()
+    assert status[:3] == ("succeeded", 2, "event")
+    assert status[3] is not None
+    assert conn.execute("SELECT count(*) FROM events WHERE raw_id = %s", (raw_id,)).fetchone() == (
+        1,
+    )
+    assert originals_hash(conn) == before
+
+    second = run_failed(SETTINGS, conn, owner())
+    assert second.claimed == 0
+    assert conn.execute("SELECT count(*) FROM events WHERE raw_id = %s", (raw_id,)).fetchone() == (
         1,
     )
 
