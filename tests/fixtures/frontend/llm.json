@@ -1,0 +1,216 @@
+{
+  "status": {
+    "slots": [
+      {
+        "key": "l1_alert_triage",
+        "stage": "l1",
+        "llm_id": "llm-a",
+        "ready": true
+      },
+      {
+        "key": "l1_ticket_judgment",
+        "stage": "l1",
+        "llm_id": "llm-a",
+        "ready": true
+      },
+      {
+        "key": "l2_classify",
+        "stage": "l2",
+        "llm_id": "llm-a",
+        "ready": true
+      },
+      {
+        "key": "l2_investigate",
+        "stage": "l2",
+        "llm_id": "llm-b",
+        "ready": false
+      },
+      {
+        "key": "l2_report",
+        "stage": "l2",
+        "llm_id": "llm-b",
+        "ready": false
+      },
+      {
+        "key": "l3_hypothesize",
+        "stage": "l3",
+        "llm_id": null,
+        "ready": false
+      },
+      {
+        "key": "l3_verify",
+        "stage": "l3",
+        "llm_id": null,
+        "ready": false
+      },
+      {
+        "key": "norm_event",
+        "stage": "norm",
+        "llm_id": null,
+        "ready": false
+      }
+    ],
+    "missing": [
+      "l3_hypothesize",
+      "l3_verify",
+      "norm_event"
+    ],
+    "workers": [
+      {
+        "name": "normalize",
+        "stage": "normalize",
+        "slots": []
+      },
+      {
+        "name": "ticketing",
+        "stage": "ticketing",
+        "slots": []
+      },
+      {
+        "name": "l1_judge",
+        "stage": "l1",
+        "slots": [
+          "l1_alert_triage",
+          "l1_ticket_judgment"
+        ]
+      },
+      {
+        "name": "l2_ticket_index",
+        "stage": "l2",
+        "slots": []
+      },
+      {
+        "name": "l2_branch",
+        "stage": "l2",
+        "slots": [
+          "l2_classify"
+        ]
+      },
+      {
+        "name": "l2_analyze",
+        "stage": "l2",
+        "slots": [
+          "l2_investigate",
+          "l2_report"
+        ]
+      },
+      {
+        "name": "case_index",
+        "stage": "l2",
+        "slots": []
+      },
+      {
+        "name": "l3_hunt_hypothesize",
+        "stage": "l3",
+        "slots": [
+          "l3_hypothesize"
+        ]
+      },
+      {
+        "name": "l3_hunt_verify",
+        "stage": "l3",
+        "slots": [
+          "l3_verify"
+        ]
+      },
+      {
+        "name": "event_llm",
+        "stage": "norm",
+        "slots": [
+          "norm_event"
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "normalize",
+        "to": "ticketing",
+        "label": null
+      },
+      {
+        "from": "normalize",
+        "to": "event_llm",
+        "label": null
+      },
+      {
+        "from": "ticketing",
+        "to": "l1_judge",
+        "label": null
+      },
+      {
+        "from": "l1_judge",
+        "to": "l2_ticket_index",
+        "label": null
+      },
+      {
+        "from": "l2_ticket_index",
+        "to": "l2_branch",
+        "label": null
+      },
+      {
+        "from": "l2_branch",
+        "to": "l2_analyze",
+        "label": null
+      },
+      {
+        "from": "l2_analyze",
+        "to": "case_index",
+        "label": "사람 승인"
+      },
+      {
+        "from": "l3_hunt_hypothesize",
+        "to": "l3_hunt_verify",
+        "label": null
+      },
+      {
+        "from": "l3_hunt_verify",
+        "to": "l2_ticket_index",
+        "label": null
+      }
+    ]
+  },
+  "connections": {
+    "items": [
+      {
+        "id": "llm-a",
+        "name": "<b>모델 A</b>",
+        "base_url": "https://llm-a.example.com/v1",
+        "model": "sample-model",
+        "key_hint": "abcd",
+        "slots": [
+          "l1_alert_triage",
+          "l1_ticket_judgment",
+          "l2_classify"
+        ],
+        "created_at": 1796600000000,
+        "updated_at": 1796600000000,
+        "updated_by": "tester"
+      },
+      {
+        "id": "llm-b",
+        "name": "모델 B",
+        "base_url": "https://llm-b.example.com/v1",
+        "model": "sample-model",
+        "key_hint": null,
+        "slots": [
+          "l2_investigate",
+          "l2_report"
+        ],
+        "created_at": 1796600000000,
+        "updated_at": 1796600000000,
+        "updated_by": "tester"
+      },
+      {
+        "id": "llm-c",
+        "name": "모델 C",
+        "base_url": "https://llm-c.example.com/v1",
+        "model": "sample-model",
+        "key_hint": "wxyz",
+        "slots": [],
+        "created_at": 1796600000000,
+        "updated_at": 1796600000000,
+        "updated_by": "tester"
+      }
+    ]
+  }
+}

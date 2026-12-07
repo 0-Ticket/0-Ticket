@@ -22,6 +22,8 @@ _CONNECT_TIMEOUT = 5
 
 # 실행기 워커 -> (단계, 그 워커가 부르는 작업). 실행기의 대기 판단과 상태 API가 같이 쓴다
 WORKERS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "normalize": ("normalize", ()),
+    "ticketing": ("ticketing", ()),
     "l1_judge": ("l1", ("l1_alert_triage", "l1_ticket_judgment")),
     "l2_ticket_index": ("l2", ()),
     "l2_branch": ("l2", ("l2_classify",)),
@@ -31,6 +33,18 @@ WORKERS: dict[str, tuple[str, tuple[str, ...]]] = {
     "l3_hunt_verify": ("l3", ("l3_verify",)),
     "event_llm": ("norm", ("norm_event",)),  # 이벤트 LLM 정규화(#424)
 }
+# 워커 사이의 순서(앞, 뒤, 선 설명). 설정 화면의 순서도가 그린다(#447)
+EDGES: tuple[tuple[str, str, str | None], ...] = (
+    ("normalize", "ticketing", None),
+    ("normalize", "event_llm", None),
+    ("ticketing", "l1_judge", None),
+    ("l1_judge", "l2_ticket_index", None),
+    ("l2_ticket_index", "l2_branch", None),
+    ("l2_branch", "l2_analyze", None),
+    ("l2_analyze", "case_index", "사람 승인"),
+    ("l3_hunt_hypothesize", "l3_hunt_verify", None),
+    ("l3_hunt_verify", "l2_ticket_index", None),
+)
 # 작업 이름이 연결 키가 아닌 것(개발용 dev_l1)
 _ALIASES = {"l1_e2e_probe": "l1_alert_triage"}
 
@@ -187,7 +201,13 @@ def load_connection(database_url: str, task: str) -> LLMConnection:
 def ready_slots(database_url: str) -> set[str]:
     """연결돼 있고 키를 풀 수 있는 작업."""
     with _connect(database_url) as conn:
-        rows = conn.execute(
+        return ready_in(conn)
+
+
+def ready_in(conn: psycopg.Connection) -> set[str]:
+    """ready_slots와 같다. 모델은 부르지 않는다."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        rows = cur.execute(
             "SELECT s.slot, c.api_key_encrypted FROM llm_slots s"
             " JOIN llm_connections c ON c.id = s.llm_id"
         ).fetchall()

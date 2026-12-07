@@ -93,8 +93,10 @@ def test_create_stores_ciphertext_and_never_returns_the_key(
     assert llm_store.ready_slots(db) == {"l1_alert_triage", "l2_classify"}
     assert llm_store.load_connection(db, "l2_classify").api_key == KEY
     status = client.get("/api/llm/status").json()
-    assert len(status["slots"]) == 8 and len(status["workers"]) == 8
+    assert len(status["slots"]) == 8 and len(status["workers"]) == 10
     assert len(status["missing"]) == 6
+    assert {x["key"] for x in status["slots"] if x["ready"]} == {"l1_alert_triage", "l2_classify"}
+    assert {"from": "l2_analyze", "to": "case_index", "label": "사람 승인"} in status["edges"]
 
 
 def test_db_refuses_a_second_llm_for_a_slot(db, checks, client) -> None:
@@ -175,6 +177,18 @@ def test_wrong_master_key_makes_the_slot_not_ready(db, checks, client, monkeypat
     monkeypatch.setenv("LLM_MASTER_KEY", Fernet.generate_key().decode())
     assert llm_store.ready_slots(db) == set()
     assert client.get("/api/llm/connections").json()["items"][0]["key_hint"] is None
+
+
+def test_status_marks_an_undecryptable_key_not_ready_without_calling_the_model(
+    db, checks, client, monkeypatch
+) -> None:
+    client.post("/api/llm/connections", json=body())
+    checks.calls.clear()
+    monkeypatch.setenv("LLM_MASTER_KEY", Fernet.generate_key().decode())
+    slots = client.get("/api/llm/status").json()["slots"]
+    assert not any(x["ready"] for x in slots)
+    assert sum(x["llm_id"] is not None for x in slots) == 2
+    assert checks.calls == []
 
 
 def test_agent_reader_cannot_read_llm_tables(db) -> None:

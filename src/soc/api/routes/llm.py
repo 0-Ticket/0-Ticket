@@ -46,13 +46,18 @@ def _id(llm_id: str) -> str:
 def status(request: Request) -> dict:
     with db.connect(request.app.state.settings) as conn:
         slots = llm_store.slot_map(conn)
+        ready = llm_store.ready_in(conn)
     return {
-        "slots": [{"key": t, "stage": t.split("_")[0], "llm_id": slots.get(t)} for t in TASK_NAMES],
+        "slots": [
+            {"key": t, "stage": t.split("_")[0], "llm_id": slots.get(t), "ready": t in ready}
+            for t in TASK_NAMES
+        ],
         "missing": [t for t in TASK_NAMES if t not in slots],
         "workers": [
             {"name": name, "stage": stage, "slots": list(needed)}
             for name, (stage, needed) in llm_store.WORKERS.items()
         ],
+        "edges": [{"from": a, "to": b, "label": label} for a, b, label in llm_store.EDGES],
     }
 
 

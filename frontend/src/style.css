@@ -2789,3 +2789,216 @@ a.incident-row-link:hover strong {
   cursor: pointer;
   font-weight: 600;
 }
+
+/* LLM settings (#447) */
+.llm-page {
+  display: grid;
+  gap: 16px;
+}
+.llm-page .card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+.llm-table {
+  align-self: stretch;
+  overflow-x: auto;
+}
+.llm-table td {
+  padding: 10px;
+  font-size: 12px;
+}
+.llm-rail-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.llm-rail-head > span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+.llm-rail-head p {
+  margin: 3px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.llm-rail {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  overflow-x: auto;
+  border: 1px solid #dce3ed;
+  border-radius: 12px;
+  background: #fafbfd;
+}
+.llm-rail h4 {
+  margin: 0;
+  font-size: 10px;
+  color: #5f6e83;
+}
+.llm-rail-split {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.llm-rail-split > :first-child {
+  flex: 3 1 480px;
+}
+.llm-rail-split > :nth-child(2) {
+  flex: 1 1 220px;
+  justify-content: center;
+}
+.llm-rail-hunt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.llm-rail-hunt p {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.llm-rail-row {
+  display: flex;
+  align-items: center;
+}
+.llm-rail-row > li[data-worker] {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 112px;
+  max-width: 220px;
+  padding: 12px;
+  border: 1px solid #a9bfe4;
+  border-radius: 10px;
+  background: #eef4ff;
+  font-size: 10px;
+}
+.llm-rail-row > li[data-state="ready"] {
+  border-color: #a8d5b9;
+  background: #f0f8f3;
+}
+.llm-rail-row > li[data-state="waiting"] {
+  border-color: #d7dfea;
+  background: #f4f6fa;
+}
+.llm-rail-row strong {
+  font-size: 12px;
+}
+.llm-rail-row div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  color: var(--muted);
+}
+.llm-rail-row em {
+  padding: 5px 9px;
+  border-radius: 14px;
+  background: #dde9ff;
+  color: #315d9e;
+  font-style: normal;
+  font-weight: 600;
+}
+.llm-rail-row em[data-ready="true"] {
+  background: #ddf1e5;
+  color: #24633e;
+}
+.llm-rail-row em[data-ready="false"] {
+  background: #e2e7ef;
+  color: #5f6e83;
+}
+.llm-rail-edge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 24px;
+  font-size: 9px;
+  color: var(--muted);
+}
+/* Tailwind's reset drops the margin that centres a modal dialog. */
+.llm-dialog {
+  margin: auto;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  width: min(520px, calc(100vw - 32px));
+}
+.llm-dialog fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.llm-dialog select,
+.llm-dialog .field input {
+  height: 40px;
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
+  padding: 0 14px;
+}
+.llm-key-kept {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.llm-dialog .llm-tasks {
+  gap: 14px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
+}
+.llm-tasks legend {
+  font-size: 13px;
+  font-weight: 600;
+}
+.llm-tasks div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.llm-tasks label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 24px;
+  font-size: 12px;
+}
+.llm-tasks label input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--accent);
+}
+.llm-tasks label:first-child {
+  gap: 9px;
+  margin-left: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.llm-tasks label:first-child input {
+  width: 20px;
+  height: 20px;
+}
+.llm-tasks small {
+  color: var(--muted);
+}
+.llm-ok {
+  color: #1c6b3a;
+}

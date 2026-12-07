@@ -55,6 +55,7 @@ class LlmSlot(_Model):
     key: str
     stage: str
     llm_id: str | None
+    ready: bool  # 연결돼 있고 저장한 키를 풀 수 있다
 
 
 class LlmWorker(_Model):
@@ -63,7 +64,14 @@ class LlmWorker(_Model):
     slots: list[str]
 
 
+class LlmEdge(_Model):
+    source: str = Field(alias="from")
+    to: str
+    label: str | None
+
+
 class LlmStatus(_Model):
     slots: list[LlmSlot]
     missing: list[str]
     workers: list[LlmWorker]
+    edges: list[LlmEdge]
