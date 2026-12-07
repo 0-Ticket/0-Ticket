@@ -261,3 +261,35 @@ test("a connected LLM cannot be deleted; a free one is deleted after a yes", asy
   fireEvent.click(button("모델 C 삭제"));
   await waitFor(() => expect(deleted).toBe(1));
 });
+
+test("a saved connection updates the banner and the pipeline", async () => {
+  api();
+  let saved = false;
+  const all = {
+    ...llm.status,
+    slots: llm.status.slots.map((s) => ({
+      ...s,
+      llm_id: "llm-a",
+      ready: true,
+    })),
+    missing: [],
+  };
+  server.use(
+    http.get("*/api/llm/status", () =>
+      HttpResponse.json(saved ? all : llm.status),
+    ),
+    http.post("*/api/llm/connections", () => {
+      saved = true;
+      return HttpResponse.json(modelA, { status: 201 });
+    }),
+  );
+  await openNew();
+  fill();
+  fireEvent.click(box("L3"));
+  fireEvent.click(button("연결 확인"));
+  await screen.findByText("연결 확인에 성공했어요");
+  fireEvent.click(button("저장"));
+  await waitFor(() => expect(screen.queryByText(/LLM 미설정 작업/)).toBeNull());
+  const flow = screen.getByRole("list", { name: "파이프 워커" });
+  expect(flow.querySelectorAll('[data-state="waiting"]')).toHaveLength(0);
+});
