@@ -31,10 +31,12 @@ WORKERS: dict[str, tuple[str, tuple[str, ...]]] = {
     "case_index": ("l2", ()),
     "l3_hunt_hypothesize": ("l3", ("l3_hypothesize",)),
     "l3_hunt_verify": ("l3", ("l3_verify",)),
+    "event_llm": ("norm", ("norm_event",)),  # 이벤트 LLM 정규화(#424)
 }
 # 워커 사이의 순서(앞, 뒤, 선 설명). 설정 화면의 순서도가 그린다(#447)
 EDGES: tuple[tuple[str, str, str | None], ...] = (
     ("normalize", "ticketing", None),
+    ("normalize", "event_llm", None),
     ("ticketing", "l1_judge", None),
     ("l1_judge", "l2_ticket_index", None),
     ("l2_ticket_index", "l2_branch", None),

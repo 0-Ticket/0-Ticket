@@ -28,15 +28,15 @@
     "run_id": {"$ref": "common/types.schema.json#/definitions/run_id"},
     "stage": {
       "type": "string",
-      "enum": ["l1", "l2", "l3"]
+      "enum": ["l1", "l2", "l3", "norm"]
     },
     "subject_type": {
       "description": "alert는 L1 1차 판정",
       "type": "string",
-      "enum": ["alert", "ticket", "incident", "hunt"]
+      "enum": ["alert", "ticket", "incident", "hunt", "raw"]
     },
     "subject_id": {
-      "description": "대상 ID. alert는 alt_, ticket은 tkt_, incident는 inc_, hunt는 hrn_(가설 생성 run) 또는 hnt_(검증 run) ID",
+      "description": "대상 ID. alert는 alt_, ticket은 tkt_, incident는 inc_, hunt는 hrn_(가설 생성 run) 또는 hnt_(검증 run), raw는 raw_(이벤트 LLM 정규화 run) ID",
       "type": "string"
     },
     "seq": {

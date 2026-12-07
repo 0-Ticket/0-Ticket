@@ -68,19 +68,19 @@ test("status, banner, list and pipeline come from the API as text", async () => 
   api();
   show("/llm");
   expect(
-    await screen.findByText("LLM 미설정 작업 4개: 해당 워커 대기 중"),
+    await screen.findByText("LLM 미설정 작업 5개: 해당 워커 대기 중"),
   ).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "LLM 설정" })).toBeInTheDocument();
   const chips = screen.getByRole("list", { name: "작업 연결 상태" });
-  expect(within(chips).getAllByRole("listitem")).toHaveLength(7);
+  expect(within(chips).getAllByRole("listitem")).toHaveLength(8);
   expect(within(chips).getAllByText("연결됨")).toHaveLength(3);
   expect(within(chips).getAllByText("키 확인 필요")).toHaveLength(2);
-  expect(within(chips).getAllByText("미연결")).toHaveLength(2);
+  expect(within(chips).getAllByText("미연결")).toHaveLength(3);
   expect(screen.getByText("••••abcd")).toBeInTheDocument();
   expect(document.querySelector("b")).toBeNull();
   const flow = screen.getByRole("list", { name: "파이프 워커" });
-  expect(within(flow).getAllByRole("listitem")).toHaveLength(9);
-  expect(flow.querySelectorAll('[data-state="waiting"]')).toHaveLength(3);
+  expect(within(flow).getAllByRole("listitem")).toHaveLength(10);
+  expect(flow.querySelectorAll('[data-state="waiting"]')).toHaveLength(4);
   expect(
     screen.getByText("L2 분석 → Case 색인 (사람 승인)"),
   ).toBeInTheDocument();

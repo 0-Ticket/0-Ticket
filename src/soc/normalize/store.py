@@ -12,6 +12,7 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from soc.contracts import to_datetime, to_epoch_ms
+from soc.normalize.llm_mapping import LlmMappings, StoredMapping
 from soc.normalize.mapping import RawRow, Result
 
 _TABLES = {"alert": "alerts", "event": "events"}
@@ -75,7 +76,7 @@ _MARK_SUCCEEDED = """
 UPDATE normalize_status
 SET status = 'succeeded', error_code = %s, attempts = attempts + 1, last_attempt_at = now(),
     result_kind = %s, result_id = %s, outcome = %s, missing_fields = %s, source = %s,
-    lease_owner = NULL, lease_expires_at = NULL
+    mapping_id = %s, lease_owner = NULL, lease_expires_at = NULL
 WHERE raw_id = %s
 """
 
@@ -183,6 +184,7 @@ def save_success(
                 quality.outcome,
                 list(quality.missing_fields),
                 quality.source,
+                quality.mapping_id,
                 raw_id,
             ),
         )
@@ -234,3 +236,53 @@ def _db_value(column: str, value: Any) -> Any:
     if column in _JSON_COLUMNS and value is not None:
         return Jsonb(value)
     return value
+
+
+_ACTIVE_MAPPINGS = """
+SELECT id, signature, variant, mapping FROM event_llm_mappings WHERE status = 'active' ORDER BY id
+"""
+
+_MAPPING_USE = """
+UPDATE event_llm_mappings
+SET uses = uses + 1,
+    consecutive_failures = CASE WHEN %(ok)s::boolean THEN 0 ELSE consecutive_failures + 1 END,
+    status = CASE WHEN NOT %(ok)s::boolean AND consecutive_failures + 1 >= %(limit)s
+                  THEN 'retired' ELSE status END,
+    retired_at = CASE WHEN NOT %(ok)s::boolean AND consecutive_failures + 1 >= %(limit)s
+                      THEN now() ELSE retired_at END,
+    retired_reason = CASE WHEN NOT %(ok)s::boolean AND consecutive_failures + 1 >= %(limit)s
+                          THEN 'auto_failures' ELSE retired_reason END
+WHERE id = %(id)s AND status = 'active'
+"""
+
+
+def load_active_mappings(conn: psycopg.Connection) -> LlmMappings:
+    """배치 시작 때 활성 LLM 매핑을 읽는다. normalize()는 DB를 읽지 않으므로 이것을 넘긴다(#424).
+
+    Args:
+        conn: DB 연결.
+    """
+    rows = conn.execute(_ACTIVE_MAPPINGS).fetchall()
+    return LlmMappings(StoredMapping(r[0], r[1], r[2], r[3]) for r in rows)
+
+
+def record_mapping_use(
+    conn: psycopg.Connection, mapping_id: int, ok: bool, retire_after: int
+) -> None:
+    """매핑 재사용 한 번을 기록한다. 연속 실패가 retire_after에 이르면 자동으로 폐기한다.
+
+    Args:
+        conn: DB 연결.
+        mapping_id: event_llm_mappings.id.
+        ok: 검증을 통과해 저장했는지.
+        retire_after: 연속 실패가 이 횟수에 이르면 폐기한다.
+    """
+    conn.execute(_MAPPING_USE, {"id": mapping_id, "ok": ok, "limit": retire_after})
+
+
+def flush_mapping_failures(
+    conn: psycopg.Connection, mappings: LlmMappings, retire_after: int
+) -> None:
+    """재사용이 실패한 매핑을 기록한다. 이벤트 한 건을 처리한 뒤마다 부른다."""
+    for mapping_id in mappings.drain_failed():
+        record_mapping_use(conn, mapping_id, False, retire_after)

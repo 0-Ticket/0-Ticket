@@ -173,6 +173,7 @@ def test_migrate_creates_all_tables_on_empty_db(temp_database: str) -> None:
         "0006_related_time_indexes.sql",
         "0007_agent_reader_tickets.sql",
         "0008_llm_settings.sql",
+        "0009_agent_log_norm.sql",
         "0100_ingest_checkpoint.sql",
         "0101_ingest_runs.sql",
         "0102_raw_links.sql",
@@ -186,6 +187,7 @@ def test_migrate_creates_all_tables_on_empty_db(temp_database: str) -> None:
         "0110_ticketing_policy_default.sql",
         "0111_scenario_grouping.sql",
         "0112_event_ingest_restart.sql",
+        "0113_event_llm_normalize.sql",
         "0200_incident_artifacts.sql",
         "0201_incident_held.sql",
         "0202_incident_recommendations.sql",
@@ -233,6 +235,9 @@ def test_migrate_creates_all_tables_on_empty_db(temp_database: str) -> None:
             "attack_actors",
             "attack_actor_techniques",
             "case_index_jobs",
+            "event_llm_mappings",
+            "event_llm_signatures",
+            "event_llm_status",
         }
         assert table_names(conn) == {*TABLES.values(), *other_tables, "schema_migrations"}
         indexes = {

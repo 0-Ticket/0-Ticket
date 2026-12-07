@@ -93,8 +93,8 @@ def test_create_stores_ciphertext_and_never_returns_the_key(
     assert llm_store.ready_slots(db) == {"l1_alert_triage", "l2_classify"}
     assert llm_store.load_connection(db, "l2_classify").api_key == KEY
     status = client.get("/api/llm/status").json()
-    assert len(status["slots"]) == 7 and len(status["workers"]) == 9
-    assert len(status["missing"]) == 5
+    assert len(status["slots"]) == 8 and len(status["workers"]) == 10
+    assert len(status["missing"]) == 6
     assert {x["key"] for x in status["slots"] if x["ready"]} == {"l1_alert_triage", "l2_classify"}
     assert {"from": "l2_analyze", "to": "case_index", "label": "사람 승인"} in status["edges"]
 
@@ -208,7 +208,7 @@ def test_dev_seed_registers_and_connects(db, monkeypatch, capsys) -> None:
     args = ["--base-url", SAMPLE["base_url"], "--model", "m"]
     assert dev_llm_seed.main(args) == 0
     assert dev_llm_seed.main(args) == 0  # 다시 돌려도 된다
-    assert len(llm_store.ready_slots(db)) == 7
+    assert len(llm_store.ready_slots(db)) == 8
     out = capsys.readouterr()
     assert KEY not in out.out + out.err
 

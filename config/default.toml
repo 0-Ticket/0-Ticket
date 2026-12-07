@@ -50,6 +50,16 @@ max_input_chars = 64000
 reasoning_effort = "medium"
 max_tool_result_chars = 8000
 
+# norm: 룰이 정규화하지 못한 이벤트를 LLM이 OCSF 매핑으로 정규화하는 run(#424, D-102).
+# 스키마 조회 도구 3개가 클래스·객체 정의를 쪽으로 나눠 주므로 도구 결과는 L3와 같은 8,000자다.
+# 이벤트 하나의 최악 입력은 지시문 약 6,500 + 입력 약 9,000 + 도구 결과 누적 약 29,500자라 56,000자로
+# 잡았다(계획 424 "방법" 2). 모델은 이 파일이 아니라 admin이 LLM 설정 API로 `norm_event`에 연결한 LLM이다(#446).
+[agent.norm]
+max_turns = 10
+max_input_chars = 56000
+reasoning_effort = "low"
+max_tool_result_chars = 8000
+
 # 실행기(#215). 실행: uv run python -m soc.agent (Ctrl+C·SIGTERM으로 끝낸다)
 # 단계마다 스레드 하나, 단계 안에서는 한 번에 1건. 한 라운드에 등록 순서대로 워커마다
 # poll(poll_limit) → 받은 ID마다 handle을 하고, 라운드가 끝나면 interval_seconds만큼 쉰다.
@@ -82,6 +92,15 @@ workers = [
 interval_seconds = 0
 poll_limit = 10
 workers = ["soc.l3.hunt.generate:build_worker", "soc.l3.hunt.verify:build_worker"]
+
+[executor.norm]
+# 룰이 못 다룬 이벤트의 LLM 정규화(#424, D-102). 기본은 꺼짐이다. 켜려면 config/local.toml에서
+# interval_seconds를 바꾼다(권장 60). python -m soc.agent와 python -m soc.pipeline 둘 다 이 값으로
+# 켠다. 알럿 정규화 스레드와 다른 스레드다. 환경변수 DATABASE_URL이 필요하고, admin이
+# LLM 설정 API로 `norm_event` 작업에 LLM을 연결해야 한다(연결 전에는 이 단계가 대기한다, #446).
+interval_seconds = 0
+poll_limit = 5
+workers = ["soc.normalize.llm:build_worker"]
 
 # 활성화 파이프(#316). 실행: uv run python -m soc.pipeline (Ctrl+C·SIGTERM으로 끝낸다)
 # 정규화·Ticket 생성·L1·L2를 한 프로세스에서 주기 실행한다. 수집은 사람이 따로 실행하고, L3는
@@ -171,6 +190,8 @@ l3_verify = [
     "get_attack_technique", "search_attack_techniques", "get_cve", "get_attack_actor",
     "search_confirmed_cases",
 ]
+# 이벤트 LLM 정규화(#424): OCSF 스키마 조회 도구 3개만. 원문은 입력 데이터로만 받는다
+norm_event = ["list_ocsf_classes", "get_ocsf_class", "get_ocsf_object"]
 
 # SIEM 조회 도구(#212). 수집(#218)과 같은 ELK에 같은 환경변수로 접속한다.
 # SIEM 연결·프로필(D-021)이 생기면 그것으로 바꾼다.
@@ -565,6 +586,23 @@ batch_size = 200
 lease_seconds = 600
 # 결과를 저장하는 DB의 접속 시간 상한(초)
 connect_timeout_seconds = 5
+
+# 룰이 못 다룬 이벤트의 LLM 정규화(#424, D-102). [executor.norm]을 켜면 돈다.
+# max_attempts: 원본 하나에 모델을 실행하는 최대 횟수(검증 실패·형식 오류·상한 초과가 센다. rate limit·
+#   제공자 오류·취소는 세지 않고 retry_delay_seconds 뒤에 다시 한다). 넘으면 gave_up이고 Base Event는 그대로다.
+# block_after_failures: 같은 서명이 연속으로 이만큼 실패하면 blocked. 사람이 unblock으로 푼다.
+# retire_after_failures: 저장한 매핑을 재사용한 검증이 연속으로 이만큼 실패하면 자동 폐기한다.
+# max_runs_per_day: 하루(24시간)에 모델을 실행하는 최대 횟수. 같은 DB를 보는 모든 프로세스의 합이다.
+# sample_max_chars: 모델에 보내는 원문 샘플의 글자 수 상한(잘리면 표시한다).
+# lease_seconds: 원본 하나를 맡는 시간. 두 프로세스가 같은 원본을 동시에 집지 않게 한다.
+[normalize.llm]
+max_attempts = 3
+block_after_failures = 3
+retire_after_failures = 5
+max_runs_per_day = 500
+sample_max_chars = 6000
+retry_delay_seconds = 300
+lease_seconds = 600
 
 # 자산 조회(#241). 정규화가 Entity마다 자산 정보를 붙일 때 쓴다
 [asset_lookup]

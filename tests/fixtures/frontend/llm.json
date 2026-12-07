@@ -42,11 +42,18 @@
         "stage": "l3",
         "llm_id": null,
         "ready": false
+      },
+      {
+        "key": "norm_event",
+        "stage": "norm",
+        "llm_id": null,
+        "ready": false
       }
     ],
     "missing": [
       "l3_hypothesize",
-      "l3_verify"
+      "l3_verify",
+      "norm_event"
     ],
     "workers": [
       {
@@ -105,12 +112,24 @@
         "slots": [
           "l3_verify"
         ]
+      },
+      {
+        "name": "event_llm",
+        "stage": "norm",
+        "slots": [
+          "norm_event"
+        ]
       }
     ],
     "edges": [
       {
         "from": "normalize",
         "to": "ticketing",
+        "label": null
+      },
+      {
+        "from": "normalize",
+        "to": "event_llm",
         "label": null
       },
       {

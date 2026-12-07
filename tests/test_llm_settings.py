@@ -243,7 +243,7 @@ def test_workers_wait_for_their_slots_and_log_only_on_change(
 
 def test_worker_table_covers_every_task() -> None:
     assert {s for _, slots in llm_store.WORKERS.values() for s in slots} == set(TASK_NAMES)
-    assert len(llm_store.WORKERS) == 9
+    assert len(llm_store.WORKERS) == 10  # 파이프 코드 워커 2개(#447)와 이벤트 LLM 정규화(#424) 포함
     # 파이프의 코드 워커는 순서도에 나오지만 LLM과 관계없이 돈다
     for name in (NormalizeWorker.name, TicketingWorker.name):
         assert llm_store.WORKERS[name][1] == ()

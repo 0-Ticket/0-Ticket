@@ -76,7 +76,7 @@ def test_pipeline_executor_runs_four_stages_and_never_l3(default_config_dir: Pat
 
 def test_default_executor_config_has_no_pipeline_stages(default_config_dir: Path) -> None:
     config = load_full_config(default_config_dir)
-    assert set(config["executor"]) == {"shutdown_timeout_seconds", "l1", "l2", "l3"}
+    assert set(config["executor"]) == {"shutdown_timeout_seconds", "l1", "l2", "l3", "norm"}
     assert Executor(config, resolve=resolve).stages == ["l1", "l2"]
 
 

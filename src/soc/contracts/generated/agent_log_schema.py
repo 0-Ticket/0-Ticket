@@ -29,15 +29,15 @@ class AgentLog(BaseModel):
         str,
         Field(pattern="^run_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"),
     ]
-    stage: Literal["l1", "l2", "l3"]
+    stage: Literal["l1", "l2", "l3", "norm"]
     subject_type: Annotated[
-        Literal["alert", "ticket", "incident", "hunt"],
+        Literal["alert", "ticket", "incident", "hunt", "raw"],
         Field(description="alert는 L1 1차 판정"),
     ]
     subject_id: Annotated[
         str,
         Field(
-            description="대상 ID. alert는 alt_, ticket은 tkt_, incident는 inc_, hunt는 hrn_(가설 생성 run) 또는 hnt_(검증 run) ID"
+            description="대상 ID. alert는 alt_, ticket은 tkt_, incident는 inc_, hunt는 hrn_(가설 생성 run) 또는 hnt_(검증 run), raw는 raw_(이벤트 LLM 정규화 run) ID"
         ),
     ]
     seq: Annotated[

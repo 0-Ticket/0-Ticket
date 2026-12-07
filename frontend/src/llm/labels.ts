@@ -7,6 +7,7 @@ const tasks: Record<string, string> = {
   l2_report: "보고서",
   l3_hypothesize: "가설",
   l3_verify: "검증",
+  norm_event: "이벤트 정규화",
 };
 const workers: Record<string, string> = {
   normalize: "정규화",
@@ -18,6 +19,7 @@ const workers: Record<string, string> = {
   case_index: "Case 색인",
   l3_hunt_hypothesize: "L3 가설 생성",
   l3_hunt_verify: "L3 가설 검증",
+  event_llm: "이벤트 LLM 정규화",
 };
 export const taskName = (key: string) => tasks[key] ?? key;
 export const workerName = (name: string) => workers[name] ?? name;
