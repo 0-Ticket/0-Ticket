@@ -14,6 +14,7 @@ from soc.contracts import validate_contract
 from soc.ids import new_id
 from soc.normalize import run as run_module
 from soc.normalize.config import Settings
+from soc.normalize.errors import NormalizeError
 from soc.normalize.llm_mapping import (
     LlmMappings,
     StoredMapping,
@@ -23,6 +24,7 @@ from soc.normalize.llm_mapping import (
 )
 from soc.normalize.mapping import RawRow, normalize
 from soc.normalize.ocsf_schema import Violation, ocsf_violations
+from soc.normalize.transforms import TRANSFORMS
 
 DATA = json.loads(
     (Path(__file__).parent.parent / "fixtures" / "normalize" / "llm_events.json").read_text(
@@ -445,3 +447,49 @@ def test_a_stored_result_that_fails_the_final_check_is_reported_and_falls_back_t
     )
     assert row["ocsf_class"] == 0
     assert mappings.drain_failed() == [3]
+
+
+# --- epoch 변환 ---
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "expected"),
+    [
+        ("epoch_s", 1796086923, 1796086923000),
+        ("epoch_s", "1796086923.5", 1796086923500),
+        ("epoch_ms", 1796086923456, 1796086923456),
+        ("epoch_ms", "1796086923456", 1796086923456),
+    ],
+)
+def test_epoch_transforms_read_numbers_and_numeric_strings(
+    name: str, value: Any, expected: int
+) -> None:
+    assert TRANSFORMS[name].convert(value) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("epoch_s", 1796086923456),  # 밀리초를 초로 읽으면 범위 밖이다
+        ("epoch_ms", 1796086923),  # 초를 밀리초로 읽으면 1970년이다
+        ("epoch_s", "abc"),
+        ("epoch_s", "nan"),
+        ("epoch_s", True),
+        ("epoch_s", -5),
+        ("epoch_ms", 99_999_999_999_999),
+    ],
+)
+def test_epoch_transforms_refuse_values_that_would_give_a_wrong_time(name: str, value: Any) -> None:
+    with pytest.raises(NormalizeError):
+        TRANSFORMS[name].convert(value)
+
+
+def test_a_mapping_can_read_an_epoch_time_field() -> None:
+    changed = copy.deepcopy(HITS["suricata_flow"])
+    changed["_source"]["event"]["created_epoch"] = 1796086923
+    value = mapping(
+        "flow_4001",
+        lambda m: m["entries"][0].update({"from": ["event.created_epoch"], "transform": "epoch_s"}),
+    )
+    result = evaluate(RawRow("raw_x", "event", changed), value).result
+    assert result is not None and result.row["ocsf"]["time"] == 1796086923000

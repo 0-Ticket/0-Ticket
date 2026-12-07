@@ -125,6 +125,40 @@ def _ctime_utc(value: Any) -> int:
         raise NormalizeError("validation_failed") from None
 
 
+# epoch 변환이 받는 시각의 범위(2000-01-01 ~ 2100-01-01, UTC 밀리초).
+# 초와 밀리초를 헷갈린 값을 거른다
+_EPOCH_MIN_MS = 946_684_800_000
+_EPOCH_MAX_MS = 4_102_444_800_000
+
+
+def _epoch(value: Any, per_second: int) -> int:
+    """epoch 숫자(또는 숫자 문자열)를 UTC epoch 밀리초로 바꾼다. 범위 밖이면 읽을 수 없는 값이다."""
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        raise NormalizeError("validation_failed")
+    try:
+        number = float(value)
+    except ValueError:
+        raise NormalizeError("validation_failed") from None
+    if not math.isfinite(number):
+        raise NormalizeError("validation_failed")
+    millis = round(number * 1000 / per_second)
+    if not _EPOCH_MIN_MS <= millis <= _EPOCH_MAX_MS:
+        raise NormalizeError("validation_failed")
+    return millis
+
+
+def _epoch_seconds(value: Any) -> int:
+    return _epoch(value, 1)
+
+
+def _epoch_millis(value: Any) -> int:
+    return _epoch(value, 1000)
+
+
+def _is_epoch_input(value: Any) -> bool:
+    return not isinstance(value, bool | dict | list) and value is not None
+
+
 def _present(value: Any) -> bool:
     return value is not None
 
@@ -143,6 +177,9 @@ TRANSFORMS: dict[str, Transform] = {
     "to_int": Transform(_to_int, accepts=_present),
     "geo_coordinates": Transform(_geo_coordinates, accepts=_present),
     "ctime_utc": Transform(_ctime_utc, accepts=_present),
+    # LLM 매핑이 쓰는 epoch 시각(#424). 값이 있는데 읽지 못하면 다음 경로로 넘어가지 않고 실패다
+    "epoch_s": Transform(_epoch_seconds, accepts=_is_epoch_input),
+    "epoch_ms": Transform(_epoch_millis, accepts=_is_epoch_input),
 }
 
 
