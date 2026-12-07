@@ -10,7 +10,7 @@ supersedes: []
 
 ## 한 일
 
-- `tests/test_l2_unanalyzed_candidate_llm.py`(`llm` 마커, CI 제외)와 샘플 `tests/fixtures/l2/unanalyzed_candidate.json`을 추가했다. Q4(SQL 삽입 3건 + 경로 조작 2건, 출발지 다름)와 Q5(같은 SQL 삽입 5건, 출발지만 다름)를 임시 DB에 넣고 `[executor.l2]` 바퀴를 5건이 모두 연결될 때까지 돌린다.
+- `tests/test_l2_unanalyzed_candidate_llm.py`(`llm` 마커, CI 제외)와 샘플 `tests/fixtures/l2/unanalyzed_candidate.json`을 추가했다. Q4(SQL 삽입 3건 + 경로 조작 2건, 출발지 다름)와 Q5(같은 SQL 삽입 5건, 출발지만 다름)를 임시 DB에 넣고 `[executor.l2]` 바퀴를 5건이 모두 연결될 때까지 돌린다. 테스트 반복 횟수 환경변수 `UC445_RUNS` 이름도 `.env.example`에 적었다.
 - 분류와 분석은 `run_agent`를 그대로 부른다. SIEM만 테스트 안의 가짜 ELK(`httpx.MockTransport`)다. 가짜 ELK는 index·시간 범위·term 조건대로 걸러 돌려주고 호출 수에 제한이 없다.
 - 회차마다 `[445] {json}` 한 줄을 낸다. 묶음 결과, 유효 여부와 사유, 바퀴·호출·토큰 수, 분석 실패, 분류 후보의 요약 길이와 유사도, 모델 이유, 잰 코드(`commit`, `src_tree`)와 설정 해시가 들어간다.
 - `src/`는 바꾸지 않았다. 실제 LLM으로 두 버전의 Q4·Q5를 유효 10회씩 쟀다(아래 "본 측정 결과").
