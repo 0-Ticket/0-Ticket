@@ -24,7 +24,12 @@ from soc.normalize.event_tables import load_event_summaries
 from soc.normalize.llm_mapping import LlmMappings
 from soc.normalize.mapping import RawRow, normalize
 from soc.normalize.run import _checked_row, _failure_code, checked_result
-from soc.normalize.store import _db_value, flush_mapping_failures, load_active_mappings
+from soc.normalize.store import (
+    _db_value,
+    flush_mapping_failures,
+    load_active_mappings,
+    record_mapping_use,
+)
 from soc.normalize.tables import load_tables
 
 _RANK = {"fallback": 0, "partial": 1, "ok": 2}
@@ -337,6 +342,8 @@ def _one_event(
         _count_entities(result, old["entities"], row["entities"])
     if not dry_run:
         _update(conn, raw_id, "events", event_id, changed_event, changed_status)
+        if mapped.mapping_id is not None:  # LLM 매핑이 이 행을 만들었다(#424)
+            record_mapping_use(conn, mapped.mapping_id, True, settings.retire_after_failures)
 
 
 def _read_raw(conn: psycopg.Connection, raw_id: str) -> RawRow | None:
