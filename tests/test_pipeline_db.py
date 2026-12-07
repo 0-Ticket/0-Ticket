@@ -14,6 +14,7 @@ from typing import Any
 import psycopg
 import pytest
 from conftest import HiddenUrl
+from llm_support import connect_all
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from test_lab_cycle_db import (
@@ -59,6 +60,7 @@ ticketing_interval_seconds = 0.1
 @pytest.fixture
 def db(temp_database: HiddenUrl) -> HiddenUrl:
     migrate(temp_database)
+    connect_all(temp_database)
     return temp_database
 
 

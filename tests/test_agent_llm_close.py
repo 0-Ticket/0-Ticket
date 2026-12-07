@@ -12,10 +12,11 @@ from typing import Any
 
 import httpx2
 import pytest
+from llm_support import public_resolve
 from test_agent_core import ALERT_ID, CONFIG, make_task
-from test_agent_llm import FAKE_KEY, PROVIDERS, _completion, llm_config
+from test_agent_llm import PROVIDERS, _completion, llm_config
 
-from soc.agent import llm, run_agent, runner
+from soc.agent import llm, llm_store, run_agent, runner
 from soc.agent.agent_log import MemoryLogSink
 from soc.agent.executor import _cancel_all
 
@@ -24,7 +25,7 @@ OK = _completion(json.dumps(VERDICT))
 
 
 def config() -> dict[str, Any]:
-    cfg = llm_config(**PROVIDERS["foundry"])
+    cfg = llm_config()
     cfg["tools"] = {**CONFIG["tools"], "allowed": {"l1": [], "l2": [], "l3": []}}
     return cfg
 
@@ -37,14 +38,14 @@ class Clients:
         self.made: list[Any] = []
         self.requests = 0
 
-    def build(self, cfg: Any, environ: Any = None, http_client: Any = None) -> Any:
+    def build(self, cfg: Any, connection: Any, http_client: Any = None) -> Any:
         def counted(request: httpx2.Request) -> Any:
             self.requests += 1
             return self.handler(request)
 
         client, name = llm.build_client(
             cfg,
-            environ={"LLM_API_KEY": FAKE_KEY},
+            connection,
             http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(counted)),
         )
         self.made.append(client)
@@ -61,6 +62,8 @@ def agent(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://soc@127.0.0.1:1/soc")
     monkeypatch.setattr("soc.agent.runner.PostgresLogSink", lambda *a, **k: sink)
     monkeypatch.setattr("soc.agent.runner.load_config", config)
+    monkeypatch.setattr(llm_store, "load_connection", lambda url, task: PROVIDERS["foundry"])
+    monkeypatch.setattr(llm_store, "_resolve", public_resolve)
 
     def install(handler: Any) -> Clients:
         clients = Clients(handler)
@@ -74,9 +77,10 @@ def answer(status: int = 200, body: Any = OK):
     return lambda request: httpx2.Response(status, json=body, headers={})
 
 
-def test_build_model_still_returns_model_and_name() -> None:
-    model, name = llm.build_model(config(), environ={"LLM_API_KEY": FAKE_KEY})
-    assert name == PROVIDERS["foundry"]["model"]
+def test_build_model_still_returns_model_and_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(llm_store, "_resolve", public_resolve)
+    model, name = llm.build_model(config(), PROVIDERS["foundry"])
+    assert name == PROVIDERS["foundry"].model
     assert model is not None
 
 
@@ -182,10 +186,10 @@ def test_close_failure_does_not_raise_and_logs_only_the_kind(
         async def close(self) -> None:
             raise RuntimeError("닫기 실패 메시지(테스트)")
 
-    def build(cfg: Any, environ: Any = None, http_client: Any = None) -> Any:
+    def build(cfg: Any, connection: Any, http_client: Any = None) -> Any:
         client, name = original(
             cfg,
-            environ={"LLM_API_KEY": FAKE_KEY},
+            connection,
             http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(answer())),
         )
         clients.made.append(client)

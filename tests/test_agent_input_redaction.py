@@ -130,7 +130,7 @@ def rebuild(rows: list[dict[str, Any]]) -> list[list[Any]]:
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LLM_API_KEY", ENV_SECRET)
+    monkeypatch.setenv("SAMPLE_API_KEY", ENV_SECRET)
 
 
 def test_model_input_and_agent_log_have_no_secrets() -> None:
@@ -180,7 +180,7 @@ def test_redaction_failure_sends_nothing_and_ends_provider_error(
 
     real = runner.build_redactor
 
-    def broken(config: Any, environ: Any = None):
+    def broken(config: Any, environ: Any = None, **kwargs: Any):
         redact = real(config, environ)
 
         def redact_or_fail(value: Any) -> Any:
@@ -204,7 +204,7 @@ def test_redaction_failure_sends_nothing_and_ends_provider_error(
 def test_env_value_overlapping_an_id_does_not_change_the_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("LLM_API_KEY", "7000-8000")  # ALERT_ID의 한가운데 조각이다
+    monkeypatch.setenv("SAMPLE_API_KEY", "7000-8000")  # ALERT_ID의 한가운데 조각이다
     result, model, _ = run(scenario("leak_records"))
     assert result.ok is True, result.detail  # 근거 장부 인용이 통과한다
     assert result.failure is None
@@ -213,7 +213,7 @@ def test_env_value_overlapping_an_id_does_not_change_the_id(
 
 
 def test_short_env_value_is_left_alone(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LLM_API_KEY", "admin")
+    monkeypatch.setenv("SAMPLE_API_KEY", "admin")
     data = {"alert": {"id": ALERT_ID, "user.name": "admin", "msg": "login-failed admin"}}
     _, model, _ = run(scenario(), data=data)
     user = model.calls[0]["input"][0]["content"]
@@ -225,7 +225,7 @@ def test_call_ids_and_tool_names_survive_even_when_they_look_like_the_env_secret
 ) -> None:
     # SDK call_id(call_1_0)와 같은 8자 환경변수 값. 도구 호출·결과의 짝이 깨지면 안 된다.
     # 본문 속 같은 문자열은 가려진다(가림이 켜져 있다는 증거)
-    monkeypatch.setenv("LLM_API_KEY", "call_1_0")
+    monkeypatch.setenv("SAMPLE_API_KEY", "call_1_0")
     registry = ToolRegistry(
         [_spec("leak_text", "text", lambda args, ctx: "id call_1_0 appears in the text")]
     )
@@ -263,7 +263,7 @@ def all_strings(value: Any) -> str:
 def test_env_secret_with_json_special_characters_is_masked_in_model_input(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("LLM_API_KEY", ESCAPE_SECRET)
+    monkeypatch.setenv("SAMPLE_API_KEY", ESCAPE_SECRET)
     note = f"env {ESCAPE_SECRET} end"
     registry = ToolRegistry(
         [
@@ -355,7 +355,7 @@ def test_redaction_failure_on_the_second_call_stops_before_sending(
 
     real = runner.build_redactor
 
-    def broken(config: Any, environ: Any = None):
+    def broken(config: Any, environ: Any = None, **kwargs: Any):
         redact = real(config, environ)
 
         def redact_or_fail(value: Any) -> Any:
@@ -381,7 +381,7 @@ def test_redactor_setup_failure_is_reported_apart_from_agent_log_settings(
 
     real = runner.build_redactor
 
-    def broken(config: Any, environ: Any = None):
+    def broken(config: Any, environ: Any = None, **kwargs: Any):
         if "agent" in config:  # _before_start의 빈 설정 대체 경로는 통과시킨다
             raise RuntimeError("boom")
         return real(config, environ)
@@ -402,7 +402,9 @@ def test_without_the_filter_the_model_would_receive_the_secrets(
     # 위 테스트들이 SDK 필터 경로를 실제로 거친다는 증거다
     import soc.agent.runner as runner
 
-    monkeypatch.setattr(runner, "build_redactor", lambda config, environ=None: lambda value: value)
+    monkeypatch.setattr(
+        runner, "build_redactor", lambda config, environ=None, **_: lambda value: value
+    )
     _, model, _ = run(scenario(*TOOLS))
     seen = json.dumps(sent_inputs(model), ensure_ascii=False)
     for secret in SECRETS:
@@ -462,8 +464,8 @@ def test_structural_key_exemption_applies_only_to_top_level_keys(
     # 안의 같은 이름 키는 계속 가린다
     from soc.agent.runner import _screen_item
 
-    monkeypatch.setenv("LLM_API_KEY", "call_1_0")
-    redact = build_redactor(LEAK_CONFIG, {"LLM_API_KEY": "call_1_0"})
+    monkeypatch.setenv("SAMPLE_API_KEY", "call_1_0")
+    redact = build_redactor(LEAK_CONFIG, {"SAMPLE_API_KEY": "call_1_0"})
     item = {
         "type": "function_call_output",
         "call_id": "call_1_0",

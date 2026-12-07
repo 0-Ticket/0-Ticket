@@ -15,7 +15,9 @@ from typing import Any
 
 import psycopg
 
+from soc.agent import llm_store
 from soc.agent.llm import build_client
+from soc.agent.types import TASK_NAMES
 from soc.api.db import DATABASE_URL_ENV
 from soc.db.migrate import unapplied_migrations
 from soc.tools import ToolConfigFailure, default_registry
@@ -26,6 +28,10 @@ Probe = Callable[[dict[str, Any]], None]
 SIMILAR_TOOL = "search_similar_cases"
 PIPE_STAGES = ("l1", "l2")  # 파이프가 띄우는 에이전트 단계(D-054). L3는 띄우지 않는다
 CONNECT_TIMEOUT = 5
+
+
+class Skip(Exception):
+    """점검할 것이 없다."""
 
 
 class MigrationsPending(Exception):
@@ -87,8 +93,19 @@ def probe_embedder(config: dict[str, Any]) -> None:
 
 
 def probe_llm(config: dict[str, Any]) -> None:
-    async def ping() -> None:
-        client, model = build_client(config)
+    """L1·L2 작업에 연결된 LLM을 한 번씩 부른다. 하나도 없으면 SKIP(그 워커는 대기한다, #446)."""
+    connections = set()
+    for task in TASK_NAMES:
+        if task.split("_")[0] in PIPE_STAGES:
+            try:
+                connections.add(llm_store.load_connection(os.environ[DATABASE_URL_ENV], task))
+            except llm_store.NotConfigured:
+                pass
+    if not connections:
+        raise Skip
+
+    async def ping(connection: llm_store.LLMConnection) -> None:
+        client, model = build_client(config, connection)
         try:
             # 고정 문자열 한 건. 로그·DB 값은 보내지 않는다. 키가 틀리면 L1이 첫 건부터 실패를 센다
             await client.chat.completions.create(
@@ -97,7 +114,8 @@ def probe_llm(config: dict[str, Any]) -> None:
         finally:
             await client.close()
 
-    asyncio.run(ping())
+    for connection in connections:
+        asyncio.run(ping(connection))
 
 
 @dataclass(frozen=True)
@@ -129,6 +147,8 @@ def run_checks(
             return Check(name, "FAIL", "env_missing")
         try:
             probe(cfg)
+        except Skip:
+            return Check(name, "SKIP")
         except Exception as exc:
             return Check(name, "FAIL", type(exc).__name__)
         return Check(name, "OK")

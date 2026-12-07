@@ -14,6 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from soc.agent.llm_store import SettingsError
 from soc.api.db import DbUnavailable
 from soc.auth.store import AuthError
 
@@ -53,10 +54,16 @@ BODY_FIELDS = {
     "role",
     "permissions",
     "reason",
+    "name",
+    "base_url",
+    "model",
+    "api_key",
+    "slots",
+    "llm_id",
 }
 
 
-def _error(status: int, code: str, **extra: object) -> JSONResponse:
+def _error(status: int, code: str, /, **extra: object) -> JSONResponse:
     return JSONResponse({"error": code, **extra}, status_code=status)
 
 
@@ -99,6 +106,10 @@ async def _auth(request: Request, exc: AuthError) -> JSONResponse:
     return _error(exc.status, exc.code)
 
 
+async def _llm_settings(request: Request, exc: SettingsError) -> JSONResponse:
+    return _error(exc.status, exc.code, **exc.extra)
+
+
 async def _http(request: Request, exc: HTTPException) -> JSONResponse:
     if exc.status_code == 404:
         return _error(404, "not_found")
@@ -131,6 +142,7 @@ def install(app: FastAPI) -> None:
     app.add_exception_handler(NotAwaitingReview, _not_awaiting_review)
     app.add_exception_handler(AuthError, _auth)
     app.add_exception_handler(HTTPException, _http)
+    app.add_exception_handler(SettingsError, _llm_settings)
     app.add_exception_handler(DbUnavailable, _db)
     app.add_exception_handler(psycopg.Error, _db)
     app.middleware("http")(_catch_all)

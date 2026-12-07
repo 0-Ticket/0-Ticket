@@ -127,6 +127,7 @@ def fill(path: str) -> str:
         .replace("{incident_id}", "x")
         .replace("{case_id}", "x")
         .replace("{user_id}", UID)
+        .replace("{llm_id}", "x")
     )
 
 
@@ -203,6 +204,13 @@ def test_permission_table_covers_every_protected_route() -> None:
         ("POST", "/api/auth/logout"),
         ("POST", "/api/auth/password"),
         ("GET", "/api/openapi.json"),
+        # LLM 설정은 권한이 아니라 admin 역할이다(test_llm_settings.py가 확인한다, #446)
+        ("GET", "/api/llm/status"),
+        ("GET", "/api/llm/connections"),
+        ("POST", "/api/llm/connections"),
+        ("PUT", "/api/llm/connections/x"),
+        ("DELETE", "/api/llm/connections/x"),
+        ("POST", "/api/llm/check"),
     }
     expected = set()
     for method, path in all_operations():

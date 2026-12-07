@@ -8,11 +8,11 @@ import pytest
 from soc.agent.redact import REDACTED, build_redactor
 
 CONFIG = {
-    "llm": {"api_key_env": "LLM_API_KEY"},
+    "llm": {"api_key_env": "SAMPLE_API_KEY"},
     "tools": {"siem": {"token_env": "SIEM_FAKE_TOKEN"}},
 }
 ENV = {
-    "LLM_API_KEY": "fake-llm-key-aaaa",
+    "SAMPLE_API_KEY": "fake-llm-key-aaaa",
     "SIEM_FAKE_TOKEN": "fake-siem-token-bbbb",
     "DATABASE_URL": "postgresql://soc:fake-db-pass-cccc@db.example.com:5432/soc",
     "UNRELATED": "not-a-secret",
@@ -172,7 +172,7 @@ SAMPLES = json.loads(
         encoding="utf-8"
     )
 )
-ADMIN_ENV = {"LLM_API_KEY": "admin"}  # 흔한 낱말이지만 8자 미만이라 가리지 않는다
+ADMIN_ENV = {"SAMPLE_API_KEY": "admin"}  # 흔한 낱말이지만 8자 미만이라 가리지 않는다
 
 
 def _names(items: list[dict]) -> list[str]:
@@ -207,9 +207,11 @@ def test_redaction_is_idempotent() -> None:
 
 
 def test_env_value_minimum_length_is_eight() -> None:
-    config = {"llm": {"api_key_env": "LLM_API_KEY"}}
-    assert build_redactor(config, {"LLM_API_KEY": "abc1234"})("key abc1234") == "key abc1234"
-    assert build_redactor(config, {"LLM_API_KEY": "abc12345"})("key abc12345") == f"key {REDACTED}"
+    config = {"llm": {"api_key_env": "SAMPLE_API_KEY"}}
+    assert build_redactor(config, {"SAMPLE_API_KEY": "abc1234"})("key abc1234") == "key abc1234"
+    assert (
+        build_redactor(config, {"SAMPLE_API_KEY": "abc12345"})("key abc12345") == f"key {REDACTED}"
+    )
 
 
 def test_pwd_value_starting_with_slash_is_skipped_but_other_pwd_values_are_masked() -> None:
@@ -221,7 +223,7 @@ def test_pwd_value_starting_with_slash_is_skipped_but_other_pwd_values_are_maske
 
 def test_id_shaped_values_are_never_changed() -> None:
     long_id = "alt_01a19f93-1150-7000-8000-000000000004"
-    env = {"LLM_API_KEY": "7000-8000"}  # ID 한가운데 조각과 같은 값
+    env = {"SAMPLE_API_KEY": "7000-8000"}  # ID 한가운데 조각과 같은 값
     redactor = build_redactor(CONFIG, env)
     assert redactor(long_id) == long_id
     assert redactor(f'{{"id": "{long_id}", "k": "7000-8000"}}') == (
@@ -295,7 +297,7 @@ def test_pwd_rule_skips_only_two_level_paths() -> None:
 
 def test_id_shaped_value_is_exempt_only_from_env_value_replacement() -> None:
     long_id = "alt_01a19f93-1150-7000-8000-000000000004"
-    redactor = build_redactor(CONFIG, {"LLM_API_KEY": "7000-8000"})
+    redactor = build_redactor(CONFIG, {"SAMPLE_API_KEY": "7000-8000"})
     assert redactor(f'{{"id": "{long_id}"}}') == f'{{"id": "{long_id}"}}'
     assert redactor(f"token={long_id}") == f"token={REDACTED}"  # 키-값 규칙은 면제하지 않는다
 

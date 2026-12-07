@@ -40,6 +40,7 @@ from soc.agent.agent_log import PostgresLogSink
 from soc.agent.config import load_config as load_agent_config
 from soc.agent.executor import Executor
 from soc.agent.runner import run_task
+from soc.agent.types import TASK_NAMES
 from soc.contracts import to_epoch_ms, validate_contract
 from soc.ids import new_id
 from soc.l3.config import load_config
@@ -389,7 +390,7 @@ def test_one_round_generates_then_verifies_the_new_hunt(db: str, conn: psycopg.C
     config = executor_config(
         {"l3": {"interval_seconds": 3600, "workers": ["soc.test:gen", "soc.test:verify"]}}
     )
-    executor = Executor(config, resolve=resolver(workers))
+    executor = Executor(config, resolve=resolver(workers), ready_slots=lambda: set(TASK_NAMES))
 
     executor.start()
     deadline = time.monotonic() + WAIT

@@ -34,6 +34,7 @@ from agents.models.interface import Model
 from agents.run_config import CallModelData, ModelInputData
 from openai.types.shared import Reasoning
 
+from soc.agent import llm_store
 from soc.agent.agent_log import (
     LogRecorder,
     LogSink,
@@ -84,7 +85,8 @@ def run_agent(task: AgentTask) -> AgentResult:
         )
     sink = _postgres_sink(database_url, config)
     try:
-        client, model_name = build_client(config)
+        connection = llm_store.load_connection(database_url, task.task)
+        client, model_name = build_client(config, connection)
     except LLMConfigError as exc:
         return _before_start(task, run_id, sink, config, "provider_error", str(exc))  # 주소·키 없음
     except Exception as exc:
@@ -99,6 +101,7 @@ def run_agent(task: AgentTask) -> AgentResult:
             log_sink=sink,
             config=config,
             run_id=run_id,
+            secrets=(connection.api_key,) if connection.api_key else (),
         )
     finally:  # 어떻게 끝나든(시작 전 실패·취소 포함) 클라이언트를 닫는다(#280)
         _close_client(client)
@@ -137,6 +140,7 @@ def run_task(
     registry: ToolRegistry | None = None,
     sleep: Sleep = asyncio.sleep,
     run_id: str | None = None,
+    secrets: tuple[str, ...] = (),
 ) -> AgentResult:
     """run_agent의 본체. 테스트는 가짜 모델과 메모리 기록기, 기다리지 않는 sleep을 넣는다.
 
@@ -148,7 +152,9 @@ def run_task(
     run_id = run_id or new_id("run")
     started = time.perf_counter()
     try:
-        redact = build_redactor(config)  # 모델 입력 필터와 Agent Log 쓰기가 같은 함수를 쓴다(D-048)
+        redact = build_redactor(
+            config, extra=secrets
+        )  # 모델 입력 필터와 Agent Log 쓰기가 같은 함수를 쓴다(D-048)
     except Exception:  # 가림을 준비하지 못하면 모델에 아무것도 보내지 않는다
         detail = "비밀 값 가림을 준비하지 못했다"
         return _before_start(task, run_id, log_sink, {}, "provider_error", detail, model_name)
