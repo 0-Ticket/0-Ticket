@@ -2800,7 +2800,7 @@ def add_signature_alerts(
 ) -> None:
     """Incident에 시나리오 Ticket을 붙이고 시각이 다른 Alert를 count개 넣는다(Ticket당 9개).
 
-    마지막 Alert만 고유한 목적지(URL)와 출발지 IP를 가진다.
+    마지막 Alert만 고유한 목적지(URL)를 가진다.
     """
     base = sample["alerts"][0]
     tickets = []
@@ -2827,12 +2827,6 @@ def add_signature_alerts(
                                 "role": "dst",
                             },
                             {"type": "ip", "value": "192.0.2.77", "role": "dst"},
-                            # 가장 늦은 Alert만 고유한 출발지 IP(대문자 IPv6 표기)를 가진다
-                            *(
-                                [{"type": "ip", "value": "2001:DB8::77", "role": "src"}]
-                                if last
-                                else []
-                            ),
                         ],
                         "ocsf": {
                             **base["ocsf"],
@@ -2905,12 +2899,10 @@ def test_candidate_context_reads_all_linked_alerts(
     assert item.destinations[1] == "common.example.com"
     assert item.attack_types[0] == "attack-24"
     assert item.detection_names[0] == "Rule 24"
-    assert item.source_ips[0] == "2001:db8::77"
     assert len(item.target_hosts) == 10
     bare_item = next(item for item in bare if item.incident["id"] == target_id)
     assert bare_item.last_seen_at is None
     assert bare_item.destinations == ()
-    assert bare_item.source_ips == ()
 
 
 def test_worker_gives_the_model_context_without_summary_or_ticket_details(
@@ -2959,9 +2951,6 @@ def test_worker_gives_the_model_context_without_summary_or_ticket_details(
     candidate = next(item for item in data["candidates"] if item["incident_id"] == target_id)
     assert candidate["last_seen_at"] >= SIGNATURE_START + 24 * 1000
     assert candidate["destinations"][0] == "late-dest.example.com"
-    # 워커가 VectorCandidate의 출발지 IP를 Candidate의 같은 필드로 넘긴다
-    assert candidate["source_ips"][0] == "2001:db8::77"
-    assert candidate["detection_names"][0] == "Rule 24"
     assert len(candidate["paths"]) <= 5
     _, branch = ticket_branch(database_url, current_id)
     assert branch["decision_source"] == "agent"

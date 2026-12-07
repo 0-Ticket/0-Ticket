@@ -1,5 +1,5 @@
 {
-  "description": "분류 입력 크기·중복 확인용 손제작 샘플. 후보 5개에 경로 5개씩, 새 목록은 상한까지 채운다(source_ips는 표준 표기가 긴 IPv6). 주소는 문서용 대역과 example.com만 쓴다.",
+  "description": "분류 입력 크기·중복 확인용 손제작 샘플. 후보 5개에 경로 5개씩, 새 목록은 상한까지 채운다. 주소는 문서용 대역과 example.com만 쓴다.",
   "ticket": {
     "id": "tkt_01a19f93-1150-7000-8000-000000000301",
     "verdict": null,
@@ -21,7 +21,6 @@
   "lists": {
     "destinations": ["a.example.com", "b.example.com", "c.example.com", "d.example.com", "e.example.com"],
     "attack_types": ["attack-sqli", "attack-xss", "attack-rce", "attack-lfi", "attack-rfi"],
-    "detection_names": ["ET SCAN Rule 1", "ET SCAN Rule 2", "ET SCAN Rule 3", "ET SCAN Rule 4", "ET SCAN Rule 5"],
-    "source_ips": ["2001:db8:1111:2222:3333:4444:5555:6661", "2001:db8:1111:2222:3333:4444:5555:6662", "2001:db8:1111:2222:3333:4444:5555:6663", "2001:db8:1111:2222:3333:4444:5555:6664", "2001:db8:1111:2222:3333:4444:5555:6665"]
+    "detection_names": ["ET SCAN Rule 1", "ET SCAN Rule 2", "ET SCAN Rule 3", "ET SCAN Rule 4", "ET SCAN Rule 5"]
   }
 }
