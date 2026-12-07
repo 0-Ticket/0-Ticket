@@ -2617,6 +2617,79 @@
                                   ]
                                 }
                               ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "rT8v3",
+                              "name": "Incident Row",
+                              "width": "fill_container",
+                              "height": 49,
+                              "stroke": "#F0F3F7",
+                              "strokeWidth": {
+                                "bottom": 1
+                              },
+                              "padding": [
+                                10,
+                                0
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "K4A98",
+                                  "name": "Title Box",
+                                  "layout": "vertical",
+                                  "gap": 3,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "JMK7d",
+                                      "name": "Title",
+                                      "fill": "#304967",
+                                      "content": "웹서버 SQL 인젝션 시도",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "AP7l6",
+                                      "name": "Status",
+                                      "fill": "#A4AFBD",
+                                      "content": "분석 중",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 9,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "JIrot",
+                                  "name": "Pill 4 Level",
+                                  "fill": "#FFBF001A",
+                                  "cornerRadius": 20,
+                                  "padding": [
+                                    4,
+                                    9
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "it5xA",
+                                      "name": "Pill Text",
+                                      "fill": "#162841",
+                                      "content": "4 Level",
+                                      "lineHeight": 1.5,
+                                      "fontFamily": "Inter",
+                                      "fontSize": 10,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                }
+                              ]
                             }
                           ]
                         }
@@ -50085,269 +50158,714 @@
                     },
                     {
                       "type": "frame",
-                      "id": "FchNV",
-                      "name": "Task Status",
+                      "id": "K2ZowJ",
+                      "name": "Pipeline Flow",
                       "width": "fill_container",
-                      "fill": "$app-surface",
-                      "cornerRadius": 18,
-                      "stroke": "$app-border",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 16,
+                      "stroke": "#E1E7F0",
                       "strokeWidth": 1,
                       "layout": "vertical",
-                      "gap": 14,
-                      "padding": 24,
+                      "gap": 18,
+                      "padding": 22,
                       "children": [
                         {
-                          "type": "text",
-                          "id": "uDrKY",
-                          "name": "Card Title",
-                          "fill": "$app-ink",
-                          "content": "작업 연결 상태",
-                          "fontFamily": "Inter",
-                          "fontSize": 15,
-                          "fontWeight": "600"
-                        },
-                        {
                           "type": "frame",
-                          "id": "f5S0g1",
-                          "name": "Chips",
+                          "id": "j4L85",
+                          "name": "Pipeline Header",
                           "width": "fill_container",
-                          "gap": 8,
+                          "gap": 12,
+                          "alignItems": "center",
                           "children": [
                             {
                               "type": "frame",
-                              "id": "AoKOt",
-                              "name": "Chip 알럿 1차 판정",
-                              "fill": "#E9F8F0",
-                              "cornerRadius": 16,
-                              "gap": 6,
-                              "padding": [
-                                7,
-                                12
-                              ],
+                              "id": "WvcW5",
+                              "name": "Pipeline Mark",
+                              "width": 30,
+                              "height": 30,
+                              "fill": "#23334D",
+                              "cornerRadius": 8,
+                              "justifyContent": "center",
+                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "text",
-                                  "id": "O1DVd",
-                                  "name": "Chip Name",
-                                  "fill": "#23334D",
-                                  "content": "알럿 1차 판정",
+                                  "id": "DyFqP",
+                                  "name": "Pipeline Mark Label",
+                                  "fill": "#FFFFFF",
+                                  "content": "AI",
                                   "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "600"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "Hidl6",
-                                  "name": "Chip State",
-                                  "fill": "#1C6B3A",
-                                  "content": "연결됨",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
+                                  "fontSize": 10,
+                                  "fontWeight": "700"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
-                              "id": "AAIgQ",
-                              "name": "Chip Ticket 판정",
-                              "fill": "#E9F8F0",
-                              "cornerRadius": 16,
-                              "gap": 6,
-                              "padding": [
-                                7,
-                                12
-                              ],
+                              "id": "djWS4",
+                              "name": "Pipeline Heading",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 3,
                               "children": [
                                 {
                                   "type": "text",
-                                  "id": "Chdow",
-                                  "name": "Chip Name",
+                                  "id": "tYl8x",
+                                  "name": "Pipeline Title",
                                   "fill": "#23334D",
-                                  "content": "Ticket 판정",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "content": "AI Stage Rail",
                                   "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "600"
+                                  "fontSize": 16,
+                                  "fontWeight": "700"
                                 },
                                 {
                                   "type": "text",
-                                  "id": "zgoqX",
-                                  "name": "Chip State",
-                                  "fill": "#1C6B3A",
-                                  "content": "연결됨",
+                                  "id": "BeKf9",
+                                  "name": "Pipeline Description",
+                                  "fill": "#6B7B95",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "content": "LLM이 실제로 개입하는 단계와 연결 상태",
                                   "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
+                                  "fontSize": 11
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "jafWq",
+                          "name": "Core AI Flow",
+                          "width": "fill_container",
+                          "fill": "#FAFBFD",
+                          "cornerRadius": 12,
+                          "stroke": "#DCE3ED",
+                          "strokeWidth": 1,
+                          "layout": "vertical",
+                          "gap": 10,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "b7T5p",
+                              "name": "Analysis Pipeline Header",
+                              "width": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "z3lzc",
+                                  "name": "Analysis Pipeline Label",
+                                  "fill": "#5F6E83",
+                                  "content": "분석 파이프라인",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 10,
+                                  "fontWeight": "700"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
-                              "id": "WPUZU",
-                              "name": "Chip 분류",
-                              "fill": "#E9F8F0",
-                              "cornerRadius": 16,
-                              "gap": 6,
-                              "padding": [
-                                7,
-                                12
-                              ],
+                              "id": "lC6rS",
+                              "name": "Analysis Pipeline Flow",
+                              "width": "fill_container",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "ulLBE",
+                                  "name": "Ticket Context Input",
+                                  "width": 126,
+                                  "fill": "#EEF4FF",
+                                  "cornerRadius": 10,
+                                  "stroke": "#A9BFE4",
+                                  "strokeWidth": 1,
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "padding": 12,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "BFNvP",
+                                      "name": "Input Type",
+                                      "fill": "#DDE9FF",
+                                      "cornerRadius": 14,
+                                      "padding": [
+                                        5,
+                                        9
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "QNxW6",
+                                          "name": "Input Type Label",
+                                          "fill": "#315D9E",
+                                          "content": "INPUT",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "JB6X2",
+                                      "name": "Input Title",
+                                      "fill": "#23334D",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "Ticket 컨텍스트",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 11,
+                                      "fontWeight": "700"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "LlCER",
+                                  "name": "Input Edge",
+                                  "width": 40,
+                                  "height": 78,
+                                  "layout": "vertical",
+                                  "gap": 4,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "txhuS",
+                                      "name": "Input Edge Arrow",
+                                      "width": 14,
+                                      "height": 14,
+                                      "icon": "arrow-right",
+                                      "library": "lucide",
+                                      "fill": "#8A99B3"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "fbOth",
+                                  "name": "AI Stage L1",
+                                  "width": 190,
+                                  "fill": "#F0F8F3",
+                                  "cornerRadius": 10,
+                                  "stroke": "#A8D5B9",
+                                  "strokeWidth": 1,
+                                  "layout": "vertical",
+                                  "gap": 6,
+                                  "padding": 12,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "dtz5K",
+                                      "name": "AI Stage L1 Title",
+                                      "fill": "#23334D",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "L1 판정",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "700"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "TEQo9",
+                                      "name": "AI Stage L1 Task",
+                                      "fill": "#6B7B95",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "알럿 1차 · Ticket 판정",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 10
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "wuOPr",
+                                      "name": "AI Stage L1 Status",
+                                      "fill": "#DDF1E5",
+                                      "cornerRadius": 14,
+                                      "padding": [
+                                        5,
+                                        9
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "nfIpc",
+                                          "name": "AI Stage L1 Status Label",
+                                          "fill": "#24633E",
+                                          "content": "연결 완료",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "ZEaWW",
+                                  "name": "L1 to L2 Classify",
+                                  "width": 40,
+                                  "height": 78,
+                                  "layout": "vertical",
+                                  "gap": 4,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "ZdoGw",
+                                      "name": "L1 to L2 Classify Arrow",
+                                      "width": 14,
+                                      "height": 14,
+                                      "icon": "arrow-right",
+                                      "library": "lucide",
+                                      "fill": "#8A99B3"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "U5zgA",
+                                  "name": "AI Stage L2 Classify",
+                                  "width": 190,
+                                  "fill": "#F0F8F3",
+                                  "cornerRadius": 10,
+                                  "stroke": "#A8D5B9",
+                                  "strokeWidth": 1,
+                                  "layout": "vertical",
+                                  "gap": 6,
+                                  "padding": 12,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "wjWeM",
+                                      "name": "AI Stage L2 Classify Title",
+                                      "fill": "#23334D",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "L2 분류",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "700"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "ptjhq",
+                                      "name": "AI Stage L2 Classify Task",
+                                      "fill": "#6B7B95",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "유형 및 우선순위 분류",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 10
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "Obax9",
+                                      "name": "AI Stage L2 Classify Status",
+                                      "fill": "#DDF1E5",
+                                      "cornerRadius": 14,
+                                      "padding": [
+                                        5,
+                                        9
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "F3bzu",
+                                          "name": "AI Stage L2 Classify Status Label",
+                                          "fill": "#24633E",
+                                          "content": "연결 완료",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "f0jFJ",
+                                  "name": "Classify to Analysis",
+                                  "width": 40,
+                                  "height": 78,
+                                  "layout": "vertical",
+                                  "gap": 4,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "juRNr",
+                                      "name": "Classify to Analysis Arrow",
+                                      "width": 14,
+                                      "height": 14,
+                                      "icon": "arrow-right",
+                                      "library": "lucide",
+                                      "fill": "#8A99B3"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "g19Vd",
+                                  "name": "AI Stage L2 Analysis",
+                                  "width": 190,
+                                  "fill": "#F0F8F3",
+                                  "cornerRadius": 10,
+                                  "stroke": "#A8D5B9",
+                                  "strokeWidth": 1,
+                                  "layout": "vertical",
+                                  "gap": 6,
+                                  "padding": 12,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "K1vPh",
+                                      "name": "AI Stage L2 Analysis Title",
+                                      "fill": "#23334D",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "L2 분석",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "700"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "mMNFD",
+                                      "name": "AI Stage L2 Analysis Task",
+                                      "fill": "#6B7B95",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "조사 · 보고서 생성",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 10
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "jCOKT",
+                                      "name": "AI Stage L2 Analysis Status",
+                                      "fill": "#DDF1E5",
+                                      "cornerRadius": 14,
+                                      "padding": [
+                                        5,
+                                        9
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "yZr8z",
+                                          "name": "AI Stage L2 Analysis Status Label",
+                                          "fill": "#24633E",
+                                          "content": "연결 완료",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "Q9iUFG",
+                                  "name": "Analysis Output Edge",
+                                  "width": 40,
+                                  "height": 78,
+                                  "layout": "vertical",
+                                  "gap": 4,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "RkojW",
+                                      "name": "Analysis Output Edge Arrow",
+                                      "width": 14,
+                                      "height": 14,
+                                      "icon": "arrow-right",
+                                      "library": "lucide",
+                                      "fill": "#8A99B3"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "j2yWN",
+                                  "name": "Analysis Output",
+                                  "width": 126,
+                                  "fill": "#EEF4FF",
+                                  "cornerRadius": 10,
+                                  "stroke": "#A9BFE4",
+                                  "strokeWidth": 1,
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "padding": 12,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "p35kYz",
+                                      "name": "Output Type",
+                                      "fill": "#DDE9FF",
+                                      "cornerRadius": 14,
+                                      "padding": [
+                                        5,
+                                        9
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "H8tr1",
+                                          "name": "Output Type Label",
+                                          "fill": "#315D9E",
+                                          "content": "OUTPUT",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "GZdtf",
+                                      "name": "Output Title",
+                                      "fill": "#23334D",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "분석 결과",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 11,
+                                      "fontWeight": "700"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "C57zR",
+                          "name": "Optional Hunt Flow",
+                          "width": "fill_container",
+                          "fill": "#FAFBFD",
+                          "cornerRadius": 12,
+                          "stroke": "#DCE3ED",
+                          "strokeWidth": 1,
+                          "layout": "vertical",
+                          "gap": 10,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "o4rDP3",
+                              "name": "Hunting Pipeline Header",
+                              "width": "fill_container",
+                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "text",
-                                  "id": "oBQip",
-                                  "name": "Chip Name",
-                                  "fill": "#23334D",
-                                  "content": "분류",
+                                  "id": "khuIB",
+                                  "name": "Hunting Pipeline Label",
+                                  "fill": "#5F6E83",
+                                  "content": "헌팅 파이프라인",
                                   "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "600"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "J8CLD5",
-                                  "name": "Chip State",
-                                  "fill": "#1C6B3A",
-                                  "content": "연결됨",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
+                                  "fontSize": 10,
+                                  "fontWeight": "700"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
-                              "id": "oAYdH",
-                              "name": "Chip 조사",
-                              "fill": "#E9F8F0",
-                              "cornerRadius": 16,
-                              "gap": 6,
-                              "padding": [
-                                7,
-                                12
-                              ],
+                              "id": "I6SThc",
+                              "name": "Hunting Pipeline Flow",
+                              "width": "fill_container",
+                              "gap": 12,
+                              "alignItems": "center",
                               "children": [
                                 {
-                                  "type": "text",
-                                  "id": "mjdbI",
-                                  "name": "Chip Name",
-                                  "fill": "#23334D",
-                                  "content": "조사",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "600"
+                                  "type": "frame",
+                                  "id": "Sboti",
+                                  "name": "AI Stage L3 Hypothesis",
+                                  "width": 210,
+                                  "fill": "#F4F6FA",
+                                  "cornerRadius": 10,
+                                  "stroke": "#D7DFEA",
+                                  "strokeWidth": 1,
+                                  "layout": "vertical",
+                                  "gap": 6,
+                                  "padding": 12,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "R4CDA",
+                                      "name": "AI Stage L3 Hypothesis Title",
+                                      "fill": "#23334D",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "L3 가설 생성",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "700"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "n01Q4U",
+                                      "name": "AI Stage L3 Hypothesis Task",
+                                      "fill": "#6B7B95",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "가설 후보 생성",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 10
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mIQdA",
+                                      "name": "AI Stage L3 Hypothesis Status",
+                                      "fill": "#E2E7EF",
+                                      "cornerRadius": 14,
+                                      "padding": [
+                                        5,
+                                        9
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "H59ftX",
+                                          "name": "AI Stage L3 Hypothesis Status Label",
+                                          "fill": "#5F6E83",
+                                          "content": "미연결",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "RsBgm",
+                                  "name": "Hypothesis Edge",
+                                  "width": 40,
+                                  "height": 78,
+                                  "layout": "vertical",
+                                  "gap": 4,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "nVVHl",
+                                      "name": "Hypothesis Edge Label",
+                                      "fill": "#6B7B95",
+                                      "content": "승인",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 9,
+                                      "fontWeight": "500"
+                                    },
+                                    {
+                                      "type": "icon",
+                                      "id": "J7O2Be",
+                                      "name": "Hypothesis Edge Arrow",
+                                      "width": 14,
+                                      "height": 14,
+                                      "icon": "arrow-right",
+                                      "library": "lucide",
+                                      "fill": "#8A99B3"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "mfu2Z",
+                                  "name": "AI Stage L3 Validation",
+                                  "width": 210,
+                                  "fill": "#F4F6FA",
+                                  "cornerRadius": 10,
+                                  "stroke": "#D7DFEA",
+                                  "strokeWidth": 1,
+                                  "layout": "vertical",
+                                  "gap": 6,
+                                  "padding": 12,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "d8R8cH",
+                                      "name": "AI Stage L3 Validation Title",
+                                      "fill": "#23334D",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "L3 가설 검증",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "700"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "C6SRi",
+                                      "name": "AI Stage L3 Validation Task",
+                                      "fill": "#6B7B95",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "근거 수집 및 검증",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 10
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "v5miy",
+                                      "name": "AI Stage L3 Validation Status",
+                                      "fill": "#E2E7EF",
+                                      "cornerRadius": 14,
+                                      "padding": [
+                                        5,
+                                        9
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "jGMBF",
+                                          "name": "AI Stage L3 Validation Status Label",
+                                          "fill": "#5F6E83",
+                                          "content": "미연결",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 10,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    }
+                                  ]
                                 },
                                 {
                                   "type": "text",
-                                  "id": "nEABC",
-                                  "name": "Chip State",
-                                  "fill": "#1C6B3A",
-                                  "content": "연결됨",
+                                  "id": "y1SLq",
+                                  "name": "Hunt Result",
+                                  "fill": "#6B7B95",
+                                  "textGrowth": "fixed-width",
+                                  "width": 200,
+                                  "content": "검증 결과 → Case 반영",
                                   "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "LZdyI",
-                              "name": "Chip 보고서",
-                              "fill": "#E9F8F0",
-                              "cornerRadius": 16,
-                              "gap": 6,
-                              "padding": [
-                                7,
-                                12
-                              ],
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "y4s2zk",
-                                  "name": "Chip Name",
-                                  "fill": "#23334D",
-                                  "content": "보고서",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
+                                  "fontSize": 10,
                                   "fontWeight": "600"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "T5YNw",
-                                  "name": "Chip State",
-                                  "fill": "#1C6B3A",
-                                  "content": "연결됨",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "f5xgaL",
-                              "name": "Chip 가설",
-                              "fill": "#FFF7E6",
-                              "cornerRadius": 16,
-                              "gap": 6,
-                              "padding": [
-                                7,
-                                12
-                              ],
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "I1Ne3",
-                                  "name": "Chip Name",
-                                  "fill": "#23334D",
-                                  "content": "가설",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "600"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "Ys3oV",
-                                  "name": "Chip State",
-                                  "fill": "#7A5410",
-                                  "content": "미연결",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "jfb4R",
-                              "name": "Chip 검증",
-                              "fill": "#FFF7E6",
-                              "cornerRadius": 16,
-                              "gap": 6,
-                              "padding": [
-                                7,
-                                12
-                              ],
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "dVqRP",
-                                  "name": "Chip Name",
-                                  "fill": "#23334D",
-                                  "content": "검증",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "600"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "CwzK2",
-                                  "name": "Chip State",
-                                  "fill": "#7A5410",
-                                  "content": "미연결",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
                                 }
                               ]
                             }
@@ -50647,715 +51165,6 @@
                               "fontFamily": "Inter",
                               "fontSize": 14,
                               "fontWeight": "600"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "TFLn2",
-                      "name": "Pipeline Flow",
-                      "width": "fill_container",
-                      "fill": "$app-surface",
-                      "cornerRadius": 18,
-                      "stroke": "$app-border",
-                      "strokeWidth": 1,
-                      "layout": "vertical",
-                      "gap": 14,
-                      "padding": 24,
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "Ieahv",
-                          "name": "Card Title",
-                          "fill": "$app-ink",
-                          "content": "파이프 순서",
-                          "fontFamily": "Inter",
-                          "fontSize": 15,
-                          "fontWeight": "600"
-                        },
-                        {
-                          "type": "text",
-                          "id": "i3W8Wo",
-                          "name": "Flow Note",
-                          "fill": "#6B7B95",
-                          "content": "LLM 준비 상태만 보여 줘요. 워커가 실행 중인지는 보여 주지 않아요.",
-                          "fontFamily": "Inter",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
-                        },
-                        {
-                          "type": "frame",
-                          "id": "HSsOj",
-                          "name": "Main Line",
-                          "width": "fill_container",
-                          "gap": 4,
-                          "children": [
-                            {
-                              "type": "frame",
-                              "id": "YwEke",
-                              "name": "Node 정규화",
-                              "width": 132,
-                              "fill": "#FFFFFF",
-                              "cornerRadius": 10,
-                              "stroke": "#D5DCE8",
-                              "strokeWidth": 1,
-                              "layout": "vertical",
-                              "gap": 4,
-                              "padding": 10,
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "ZmlTX",
-                                  "name": "Node Name",
-                                  "fill": "#23334D",
-                                  "content": "정규화",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "700"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "e1i6j",
-                                  "name": "Node Tasks",
-                                  "fill": "#6B7B95",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "LLM 안 씀",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "Y03grX",
-                                  "name": "Node State",
-                                  "fill": "#1C6B3A",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "LLM 불필요",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "600"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "am59Y",
-                              "name": "Edge",
-                              "layout": "vertical",
-                              "padding": [
-                                16,
-                                0,
-                                0,
-                                0
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "icon",
-                                  "id": "cXoC1",
-                                  "name": "Arrow",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "arrow-right",
-                                  "library": "lucide",
-                                  "fill": "#8A99B3"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "izFhI",
-                              "name": "Node Ticket 생성",
-                              "width": 132,
-                              "fill": "#FFFFFF",
-                              "cornerRadius": 10,
-                              "stroke": "#D5DCE8",
-                              "strokeWidth": 1,
-                              "layout": "vertical",
-                              "gap": 4,
-                              "padding": 10,
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "iX2La",
-                                  "name": "Node Name",
-                                  "fill": "#23334D",
-                                  "content": "Ticket 생성",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "700"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "JUjlA",
-                                  "name": "Node Tasks",
-                                  "fill": "#6B7B95",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "LLM 안 씀",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "WFoTf",
-                                  "name": "Node State",
-                                  "fill": "#1C6B3A",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "LLM 불필요",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "600"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "Ou9Fn",
-                              "name": "Edge",
-                              "layout": "vertical",
-                              "padding": [
-                                16,
-                                0,
-                                0,
-                                0
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "icon",
-                                  "id": "d6uftW",
-                                  "name": "Arrow",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "arrow-right",
-                                  "library": "lucide",
-                                  "fill": "#8A99B3"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "S9pYW",
-                              "name": "Node L1 판정",
-                              "width": 132,
-                              "fill": "#FFFFFF",
-                              "cornerRadius": 10,
-                              "stroke": "#D5DCE8",
-                              "strokeWidth": 1,
-                              "layout": "vertical",
-                              "gap": 4,
-                              "padding": 10,
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "aLhcT",
-                                  "name": "Node Name",
-                                  "fill": "#23334D",
-                                  "content": "L1 판정",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "700"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "CS8D0",
-                                  "name": "Node Tasks",
-                                  "fill": "#6B7B95",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "알럿 1차 판정, Ticket 판정",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "wQFWp",
-                                  "name": "Node State",
-                                  "fill": "#1C6B3A",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "기본 모델",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "600"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "XFXnK",
-                              "name": "Edge",
-                              "layout": "vertical",
-                              "padding": [
-                                16,
-                                0,
-                                0,
-                                0
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "icon",
-                                  "id": "X3wnZx",
-                                  "name": "Arrow",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "arrow-right",
-                                  "library": "lucide",
-                                  "fill": "#8A99B3"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "JlVv7",
-                              "name": "Node Ticket 색인",
-                              "width": 132,
-                              "fill": "#FFFFFF",
-                              "cornerRadius": 10,
-                              "stroke": "#D5DCE8",
-                              "strokeWidth": 1,
-                              "layout": "vertical",
-                              "gap": 4,
-                              "padding": 10,
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "rbW4a",
-                                  "name": "Node Name",
-                                  "fill": "#23334D",
-                                  "content": "Ticket 색인",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "700"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "m73ES",
-                                  "name": "Node Tasks",
-                                  "fill": "#6B7B95",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "LLM 안 씀",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "v9PkA",
-                                  "name": "Node State",
-                                  "fill": "#1C6B3A",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "LLM 불필요",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "600"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "EB3dV",
-                              "name": "Edge",
-                              "layout": "vertical",
-                              "padding": [
-                                16,
-                                0,
-                                0,
-                                0
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "icon",
-                                  "id": "KPXVj",
-                                  "name": "Arrow",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "arrow-right",
-                                  "library": "lucide",
-                                  "fill": "#8A99B3"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "qtjb9",
-                              "name": "Node L2 분류",
-                              "width": 132,
-                              "fill": "#FFFFFF",
-                              "cornerRadius": 10,
-                              "stroke": "#D5DCE8",
-                              "strokeWidth": 1,
-                              "layout": "vertical",
-                              "gap": 4,
-                              "padding": 10,
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "jZViW",
-                                  "name": "Node Name",
-                                  "fill": "#23334D",
-                                  "content": "L2 분류",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "700"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "Wp7CF",
-                                  "name": "Node Tasks",
-                                  "fill": "#6B7B95",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "분류",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "AEZnX",
-                                  "name": "Node State",
-                                  "fill": "#1C6B3A",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "기본 모델",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "600"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "gUnds",
-                              "name": "Edge",
-                              "layout": "vertical",
-                              "padding": [
-                                16,
-                                0,
-                                0,
-                                0
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "icon",
-                                  "id": "biKNN",
-                                  "name": "Arrow",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "arrow-right",
-                                  "library": "lucide",
-                                  "fill": "#8A99B3"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "ThN9p",
-                              "name": "Node L2 분석",
-                              "width": 132,
-                              "fill": "#FFFFFF",
-                              "cornerRadius": 10,
-                              "stroke": "#D5DCE8",
-                              "strokeWidth": 1,
-                              "layout": "vertical",
-                              "gap": 4,
-                              "padding": 10,
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "OJVcC",
-                                  "name": "Node Name",
-                                  "fill": "#23334D",
-                                  "content": "L2 분석",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "700"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "DZl1l",
-                                  "name": "Node Tasks",
-                                  "fill": "#6B7B95",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "조사, 보고서",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "SBZIm",
-                                  "name": "Node State",
-                                  "fill": "#1C6B3A",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "기본 모델",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "600"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "K1Sj0X",
-                              "name": "Edge",
-                              "layout": "vertical",
-                              "padding": [
-                                16,
-                                0,
-                                0,
-                                0
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "vlFhb",
-                                  "name": "Edge Label",
-                                  "fill": "#6B7B95",
-                                  "content": "사람 승인",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 10,
-                                  "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "icon",
-                                  "id": "Tgt4S",
-                                  "name": "Arrow",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "arrow-right",
-                                  "library": "lucide",
-                                  "fill": "#8A99B3"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "HQIiV",
-                              "name": "Node Case 색인",
-                              "width": 132,
-                              "fill": "#FFFFFF",
-                              "cornerRadius": 10,
-                              "stroke": "#D5DCE8",
-                              "strokeWidth": 1,
-                              "layout": "vertical",
-                              "gap": 4,
-                              "padding": 10,
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "VDjrd",
-                                  "name": "Node Name",
-                                  "fill": "#23334D",
-                                  "content": "Case 색인",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "700"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "hHxIn",
-                                  "name": "Node Tasks",
-                                  "fill": "#6B7B95",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "LLM 안 씀",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "u59xLB",
-                                  "name": "Node State",
-                                  "fill": "#1C6B3A",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "LLM 불필요",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "600"
-                                }
-                              ]
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "q5MoC",
-                          "name": "Hunt Line",
-                          "width": "fill_container",
-                          "gap": 4,
-                          "children": [
-                            {
-                              "type": "frame",
-                              "id": "KtA5C",
-                              "name": "Column Offset",
-                              "width": 154,
-                              "height": 1
-                            },
-                            {
-                              "type": "frame",
-                              "id": "ZNIf2",
-                              "name": "Node L3 가설 생성",
-                              "width": 132,
-                              "fill": "#FFF7E6",
-                              "cornerRadius": 10,
-                              "stroke": "#C98A12",
-                              "strokeWidth": 1,
-                              "layout": "vertical",
-                              "gap": 4,
-                              "padding": 10,
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "vzWUD",
-                                  "name": "Node Name",
-                                  "fill": "#23334D",
-                                  "content": "L3 가설 생성",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "700"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "n0f5iH",
-                                  "name": "Node Tasks",
-                                  "fill": "#6B7B95",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "가설",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "QGV9I",
-                                  "name": "Node State",
-                                  "fill": "#7A5410",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "미연결로 대기",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "600"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "P2fd9",
-                              "name": "Edge",
-                              "layout": "vertical",
-                              "padding": [
-                                16,
-                                0,
-                                0,
-                                0
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "icon",
-                                  "id": "xkP37",
-                                  "name": "Arrow",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "arrow-right",
-                                  "library": "lucide",
-                                  "fill": "#8A99B3"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "j3uro",
-                              "name": "Node L3 가설 검증",
-                              "width": 132,
-                              "fill": "#FFF7E6",
-                              "cornerRadius": 10,
-                              "stroke": "#C98A12",
-                              "strokeWidth": 1,
-                              "layout": "vertical",
-                              "gap": 4,
-                              "padding": 10,
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "y21JR",
-                                  "name": "Node Name",
-                                  "fill": "#23334D",
-                                  "content": "L3 가설 검증",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "700"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "TAXZ6",
-                                  "name": "Node Tasks",
-                                  "fill": "#6B7B95",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "검증",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "bFfxE",
-                                  "name": "Node State",
-                                  "fill": "#7A5410",
-                                  "textGrowth": "fixed-width",
-                                  "width": "fill_container",
-                                  "content": "미연결로 대기",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 11,
-                                  "fontWeight": "600"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "Mw6Ak",
-                              "name": "Join Edge",
-                              "padding": [
-                                16,
-                                0,
-                                0,
-                                4
-                              ],
-                              "children": [
-                                {
-                                  "type": "icon",
-                                  "id": "HBPI8",
-                                  "name": "Join Arrow",
-                                  "width": 16,
-                                  "height": 16,
-                                  "icon": "corner-right-up",
-                                  "library": "lucide",
-                                  "fill": "#8A99B3"
-                                }
-                              ]
                             }
                           ]
                         }
@@ -52793,11 +52602,11 @@
                   "type": "frame",
                   "id": "XvRpF",
                   "name": "Register Dialog",
-                  "width": 520,
+                  "width": 754,
                   "fill": "#FFFFFF",
                   "cornerRadius": 12,
                   "layout": "vertical",
-                  "gap": 12,
+                  "gap": 14,
                   "padding": 24,
                   "children": [
                     {
@@ -52989,7 +52798,7 @@
                               "id": "OKM8R",
                               "name": "Input Value",
                               "fill": "#23334D",
-                              "content": "gpt-oss-120b",
+                              "content": "model-name",
                               "fontFamily": "Inter",
                               "fontSize": 14,
                               "fontWeight": "normal"
@@ -53050,8 +52859,18 @@
                       "id": "aYOm1",
                       "name": "Task Picker",
                       "width": "fill_container",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 10,
+                      "stroke": "#D5DCE8",
+                      "strokeWidth": 1,
                       "layout": "vertical",
-                      "gap": 8,
+                      "gap": 14,
+                      "padding": [
+                        14,
+                        16,
+                        16,
+                        16
+                      ],
                       "children": [
                         {
                           "type": "text",
@@ -53067,22 +52886,23 @@
                           "type": "frame",
                           "id": "w5Dy7G",
                           "name": "Group L1",
-                          "gap": 14,
-                          "alignItems": "center",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 8,
                           "children": [
                             {
                               "type": "frame",
                               "id": "S8FZ3Z",
-                              "name": "Check L1",
-                              "gap": 6,
+                              "name": "Check L1 - Checked",
+                              "gap": 9,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "icon",
                                   "id": "cvigk",
                                   "name": "Box",
-                                  "width": 14,
-                                  "height": 14,
+                                  "width": 20,
+                                  "height": 20,
                                   "icon": "square-check",
                                   "library": "lucide",
                                   "fill": "#2E66D2"
@@ -53094,66 +52914,82 @@
                                   "fill": "#23334D",
                                   "content": "L1",
                                   "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
+                                  "fontSize": 14,
+                                  "fontWeight": "600"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
-                              "id": "LbFdc",
-                              "name": "Check 알럿 1차 판정",
-                              "gap": 6,
-                              "alignItems": "center",
+                              "id": "q0Ifz",
+                              "name": "L1 Subtasks",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 8,
+                              "padding": [
+                                0,
+                                0,
+                                0,
+                                24
+                              ],
                               "children": [
                                 {
-                                  "type": "icon",
-                                  "id": "fNmI8",
-                                  "name": "Box",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "square-check",
-                                  "library": "lucide",
-                                  "fill": "#2E66D2"
+                                  "type": "frame",
+                                  "id": "LbFdc",
+                                  "name": "Check 알럿 1차 판정",
+                                  "gap": 6,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "fNmI8",
+                                      "name": "Box",
+                                      "width": 14,
+                                      "height": 14,
+                                      "icon": "square-check",
+                                      "library": "lucide",
+                                      "fill": "#2E66D2"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "HC2Vn",
+                                      "name": "Check Label",
+                                      "fill": "#23334D",
+                                      "content": "알럿 1차 판정",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
                                 },
                                 {
-                                  "type": "text",
-                                  "id": "HC2Vn",
-                                  "name": "Check Label",
-                                  "fill": "#23334D",
-                                  "content": "알럿 1차 판정",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "F58bp",
-                              "name": "Check Ticket 판정",
-                              "gap": 6,
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "icon",
-                                  "id": "wUUm5",
-                                  "name": "Box",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "square-check",
-                                  "library": "lucide",
-                                  "fill": "#2E66D2"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "lwrvf",
-                                  "name": "Check Label",
-                                  "fill": "#23334D",
-                                  "content": "Ticket 판정",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
+                                  "type": "frame",
+                                  "id": "F58bp",
+                                  "name": "Check Ticket 판정",
+                                  "gap": 6,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "wUUm5",
+                                      "name": "Box",
+                                      "width": 14,
+                                      "height": 14,
+                                      "icon": "square-check",
+                                      "library": "lucide",
+                                      "fill": "#2E66D2"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "lwrvf",
+                                      "name": "Check Label",
+                                      "fill": "#23334D",
+                                      "content": "Ticket 판정",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
                                 }
                               ]
                             }
@@ -53163,24 +52999,26 @@
                           "type": "frame",
                           "id": "Q77h4Q",
                           "name": "Group L2",
-                          "gap": 14,
-                          "alignItems": "center",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 8,
                           "children": [
                             {
                               "type": "frame",
                               "id": "eBTFU",
-                              "name": "Check L2",
-                              "gap": 6,
+                              "name": "Check L2 - Indeterminate",
+                              "gap": 9,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "icon",
                                   "id": "H85ONR",
-                                  "name": "Box",
-                                  "width": 14,
-                                  "height": 14,
+                                  "name": "Indeterminate Box",
+                                  "width": 20,
+                                  "height": 20,
                                   "icon": "square-minus",
                                   "library": "lucide",
+                                  "weight": 600,
                                   "fill": "#2E66D2"
                                 },
                                 {
@@ -53190,95 +53028,82 @@
                                   "fill": "#23334D",
                                   "content": "L2",
                                   "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
+                                  "fontSize": 14,
+                                  "fontWeight": "600"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
-                              "id": "MO1bW",
-                              "name": "Check 분류",
-                              "gap": 6,
-                              "alignItems": "center",
+                              "id": "BSw7j",
+                              "name": "L2 Subtasks",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 8,
+                              "padding": [
+                                0,
+                                0,
+                                0,
+                                24
+                              ],
                               "children": [
                                 {
-                                  "type": "icon",
-                                  "id": "DOYy7",
-                                  "name": "Box",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "square-check",
-                                  "library": "lucide",
-                                  "fill": "#2E66D2"
+                                  "type": "frame",
+                                  "id": "MO1bW",
+                                  "name": "Check 분류",
+                                  "gap": 6,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "DOYy7",
+                                      "name": "Box",
+                                      "width": 14,
+                                      "height": 14,
+                                      "icon": "square-check",
+                                      "library": "lucide",
+                                      "fill": "#2E66D2"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "okIq4",
+                                      "name": "Check Label",
+                                      "fill": "#23334D",
+                                      "content": "분류",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
                                 },
                                 {
-                                  "type": "text",
-                                  "id": "okIq4",
-                                  "name": "Check Label",
-                                  "fill": "#23334D",
-                                  "content": "분류",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "s3r47",
-                              "name": "Check 조사",
-                              "gap": 6,
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "icon",
-                                  "id": "j6QDRo",
-                                  "name": "Box",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "square",
-                                  "library": "lucide",
-                                  "fill": "#2E66D2"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "qTvJI",
-                                  "name": "Check Label",
-                                  "fill": "#23334D",
-                                  "content": "조사",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "veywK",
-                              "name": "Check 보고서 (다른 모델 사용 중)",
-                              "gap": 6,
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "icon",
-                                  "id": "SOW8p",
-                                  "name": "Box",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "square",
-                                  "library": "lucide",
-                                  "fill": "#A4AFBD"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "S6m4T",
-                                  "name": "Check Label",
-                                  "fill": "#8A99B3",
-                                  "content": "보고서 (다른 모델 사용 중)",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
+                                  "type": "frame",
+                                  "id": "s3r47",
+                                  "name": "Check 조사",
+                                  "gap": 6,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "j6QDRo",
+                                      "name": "Box",
+                                      "width": 14,
+                                      "height": 14,
+                                      "icon": "square",
+                                      "library": "lucide",
+                                      "fill": "#2E66D2"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "qTvJI",
+                                      "name": "Check Label",
+                                      "fill": "#23334D",
+                                      "content": "조사",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
                                 }
                               ]
                             }
@@ -53288,22 +53113,23 @@
                           "type": "frame",
                           "id": "m0n3Ee",
                           "name": "Group L3",
-                          "gap": 14,
-                          "alignItems": "center",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 8,
                           "children": [
                             {
                               "type": "frame",
                               "id": "l4dCuO",
-                              "name": "Check L3",
-                              "gap": 6,
+                              "name": "Check L3 - Unchecked",
+                              "gap": 9,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "icon",
                                   "id": "YTIOA",
                                   "name": "Box",
-                                  "width": 14,
-                                  "height": 14,
+                                  "width": 20,
+                                  "height": 20,
                                   "icon": "square",
                                   "library": "lucide",
                                   "fill": "#2E66D2"
@@ -53315,66 +53141,82 @@
                                   "fill": "#23334D",
                                   "content": "L3",
                                   "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
+                                  "fontSize": 14,
+                                  "fontWeight": "600"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
-                              "id": "P0quT",
-                              "name": "Check 가설",
-                              "gap": 6,
-                              "alignItems": "center",
+                              "id": "ja4dS",
+                              "name": "L3 Subtasks",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 8,
+                              "padding": [
+                                0,
+                                0,
+                                0,
+                                24
+                              ],
                               "children": [
                                 {
-                                  "type": "icon",
-                                  "id": "oKJie",
-                                  "name": "Box",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "square",
-                                  "library": "lucide",
-                                  "fill": "#2E66D2"
+                                  "type": "frame",
+                                  "id": "P0quT",
+                                  "name": "Check 가설",
+                                  "gap": 6,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "oKJie",
+                                      "name": "Box",
+                                      "width": 14,
+                                      "height": 14,
+                                      "icon": "square",
+                                      "library": "lucide",
+                                      "fill": "#2E66D2"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "kTa63",
+                                      "name": "Check Label",
+                                      "fill": "#23334D",
+                                      "content": "가설",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
                                 },
                                 {
-                                  "type": "text",
-                                  "id": "kTa63",
-                                  "name": "Check Label",
-                                  "fill": "#23334D",
-                                  "content": "가설",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "VLpx8",
-                              "name": "Check 검증",
-                              "gap": 6,
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "icon",
-                                  "id": "D0bZzH",
-                                  "name": "Box",
-                                  "width": 14,
-                                  "height": 14,
-                                  "icon": "square",
-                                  "library": "lucide",
-                                  "fill": "#2E66D2"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "tOHNk",
-                                  "name": "Check Label",
-                                  "fill": "#23334D",
-                                  "content": "검증",
-                                  "fontFamily": "Inter",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal"
+                                  "type": "frame",
+                                  "id": "VLpx8",
+                                  "name": "Check 검증",
+                                  "gap": 6,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "D0bZzH",
+                                      "name": "Box",
+                                      "width": 14,
+                                      "height": 14,
+                                      "icon": "square",
+                                      "library": "lucide",
+                                      "fill": "#2E66D2"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "tOHNk",
+                                      "name": "Check Label",
+                                      "fill": "#23334D",
+                                      "content": "검증",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
                                 }
                               ]
                             }
