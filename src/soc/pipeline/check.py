@@ -27,7 +27,7 @@ from soc.tools.registry import used_tools
 Probe = Callable[[dict[str, Any]], None]
 SIMILAR_TOOL = "search_similar_cases"
 PIPE_STAGES = ("l1", "l2")  # 파이프가 늘 띄우는 에이전트 단계(D-054). L3는 띄우지 않는다
-# 이벤트 LLM 정규화는 설정으로 켠 파이프에서만 띄운다(#424, D-101). 켜지 않았으면 점검하지 않는다
+# 이벤트 LLM 정규화는 설정으로 켠 파이프에서만 띄운다(#424, D-102). 켜지 않았으면 점검하지 않는다
 OPTIONAL_STAGES = ("norm",)
 CONNECT_TIMEOUT = 5
 

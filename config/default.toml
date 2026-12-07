@@ -50,7 +50,7 @@ max_input_chars = 64000
 reasoning_effort = "medium"
 max_tool_result_chars = 8000
 
-# norm: 룰이 정규화하지 못한 이벤트를 LLM이 OCSF 매핑으로 정규화하는 run(#424, D-101).
+# norm: 룰이 정규화하지 못한 이벤트를 LLM이 OCSF 매핑으로 정규화하는 run(#424, D-102).
 # 스키마 조회 도구 3개가 클래스·객체 정의를 쪽으로 나눠 주므로 도구 결과는 L3와 같은 8,000자다.
 # 이벤트 하나의 최악 입력은 지시문 약 6,500 + 입력 약 9,000 + 도구 결과 누적 약 29,500자라 56,000자로
 # 잡았다(계획 424 "방법" 2). model을 적으면 이 단계만 그 모델을 쓰고, 비우거나 없으면 [llm].model이다.
@@ -94,7 +94,7 @@ poll_limit = 10
 workers = ["soc.l3.hunt.generate:build_worker", "soc.l3.hunt.verify:build_worker"]
 
 [executor.norm]
-# 룰이 못 다룬 이벤트의 LLM 정규화(#424, D-101). 기본은 꺼짐이다. 켜려면 config/local.toml에서
+# 룰이 못 다룬 이벤트의 LLM 정규화(#424, D-102). 기본은 꺼짐이다. 켜려면 config/local.toml에서
 # interval_seconds를 바꾼다(권장 60). python -m soc.agent와 python -m soc.pipeline 둘 다 이 값으로
 # 켠다. 알럿 정규화 스레드와 다른 스레드다. 환경변수 DATABASE_URL과 [llm]이 필요하다.
 interval_seconds = 0
@@ -586,7 +586,7 @@ lease_seconds = 600
 # 결과를 저장하는 DB의 접속 시간 상한(초)
 connect_timeout_seconds = 5
 
-# 룰이 못 다룬 이벤트의 LLM 정규화(#424, D-101). [executor.norm]을 켜면 돈다.
+# 룰이 못 다룬 이벤트의 LLM 정규화(#424, D-102). [executor.norm]을 켜면 돈다.
 # max_attempts: 원본 하나에 모델을 실행하는 최대 횟수(검증 실패·형식 오류·상한 초과가 센다. rate limit·
 #   제공자 오류·취소는 세지 않고 retry_delay_seconds 뒤에 다시 한다). 넘으면 gave_up이고 Base Event는 그대로다.
 # block_after_failures: 같은 서명이 연속으로 이만큼 실패하면 blocked. 사람이 unblock으로 푼다.

@@ -1,4 +1,4 @@
-"""0008·0113을 늦게 적용해도 되는지, agent_logs가 norm·raw를 받는지(db, #424)."""
+"""0009·0113을 늦게 적용해도 되는지, agent_logs가 norm·raw를 받는지(db, #424)."""
 
 import shutil
 from pathlib import Path
@@ -11,7 +11,7 @@ from soc.ids import new_id
 
 pytestmark = pytest.mark.db
 
-LATE = ("0008_agent_log_norm.sql", "0113_event_llm_normalize.sql")
+LATE = ("0009_agent_log_norm.sql", "0113_event_llm_normalize.sql")
 INSERT = (
     "INSERT INTO agent_logs (id, run_id, stage, subject_type, subject_id, seq, kind, name, input,"
     " outcome, started_at, duration_ms, details)"
@@ -33,7 +33,7 @@ def late_applied(temp_database: str, tmp_path: Path, capsys: pytest.CaptureFixtu
     applied = migrate(temp_database)
     warning = capsys.readouterr().err
     assert applied == list(LATE)
-    assert "0008" in warning  # 더 큰 번호 뒤에 적용한다는 경고가 정상이다
+    assert "0009" in warning  # 더 큰 번호 뒤에 적용한다는 경고가 정상이다
     return temp_database
 
 

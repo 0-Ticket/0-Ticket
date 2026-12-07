@@ -1,4 +1,4 @@
-"""룰이 못 다룬 이벤트의 LLM 정규화 워커와 사람이 쓰는 명령(#424, D-101).
+"""룰이 못 다룬 이벤트의 LLM 정규화 워커와 사람이 쓰는 명령(#424, D-102).
 
 대상은 정규화가 끝났지만 Base Event로 남은 이벤트 원본(`outcome = fallback`이고 사유가
 unsupported_event_mapping·class_validation_failed)이다. 발급분(source = issued)과 failed 행은
