@@ -34,6 +34,10 @@ class 0에서 다른 클래스로만 다시 쓴다. 실행은 실행기의 별�
 
 ## 계획과 달라진 점
 
+- **결정 번호는 D-100이 아니라 D-101이다.** 개발 중 `origin/main`에 #442(#444)가 L2 분류 규칙을 D-100으로 먼저
+  써서 이 이슈의 결정을 D-101로 옮겼다(2026-12-07, `origin/main` 2162e44로 rebase). #442의 D-100 행과 그 기록은
+  그대로 두었고, 계획 파일의 "후보 D-100"은 고치지 않았다(지난 계획은 고쳐 쓰지 않는다). 마이그레이션 0008·0113은
+  겹치지 않아 그대로다. 코드·설정·문서의 `D-100` 표기는 #424가 쓴 곳만 `D-101`로 바꿨다.
 - **사유 코드를 더했다.** 검증기 사유 코드에 `type_mismatch`(타입·배열 여부)와 `unknown_class`를 더했다(계획의
   일곱 개는 매핑 계층까지 합친 이름이다). 매핑 계층 코드는 `from_missing`·`transform_failed`·
   `transform_unknown`·`entry_invalid`·`target_not_allowed`·`target_conflict`다.
@@ -63,11 +67,20 @@ class 0에서 다른 클래스로만 다시 쓴다. 실행은 실행기의 별�
   헷갈린 값을 거른다).
 - **기존 테스트의 기대값을 바꿨다**(지우거나 건너뛴 것은 없다): `test_tools_registry`의 도구 이름 목록,
   `test_pipeline_config`의 기본 `[executor]` 단계 집합, `test_db_tables`의 마이그레이션·표 목록,
-  `tests/contract_samples.py`의 계약 이름, `test_contracts`의 왕복 비교(`by_alias`와, 입력에 없는 선택 필드의
-  None 제외).
+  `tests/contract_samples.py`의 계약 이름.
+- **`test_contracts`의 왕복 비교는 `event_mapping`에만 느슨하다.** `test_valid_samples_pass_without_losing_fields`는
+  계약 검증을 통과한 모델을 `model_dump`해 샘플과 같은지 본다. `event_mapping`은 (1) 항목마다 `from`과 `const` 중 하나만
+  쓰므로 안 쓴 선택 필드(`from`·`const`·`transform`·`value_map`)가 생성 모델에서 None으로 채워지고, (2) JSON 키 `from`이
+  파이썬 예약어라 필드 이름이 `from_`(별칭 `from`)이어서 기본 덤프와 샘플이 다르다. 그래서 `LENIENT_ROUNDTRIP = {"event_mapping"}`
+  에만 `by_alias=True`로 덤프하고 입력에 없고 None인 키만 빼고 비교한다. 다른 계약은 원래의 엄격한 비교 그대로다
+  (`origin/main`과 같은 코드 경로). 이 계약에서도 값이 있는 키가 더해지거나 사라지면 잡힌다. 놓치는 것은 "입력에
+  없는 선택 필드가 None으로 더해지는 변화"뿐이고, 이 계약의 선택 필드는 모두 그런 필드다. 계약 담당 확인 대상이 늘지
+  않도록 계약 파일은 그대로 두고 테스트만 좁혔다.
 
 ## 다음 사람이 알아야 할 것
 
+- **rebase.** `origin/main` 2162e44(#442)에 rebase했다. #442는 `docs/decisions.md`(D-100, 기록)와 L2 분류 워커만
+  바꿔 충돌은 기록 절 한 곳이었다(두 줄을 모두 남겼다).
 - **켜는 법.** `config/local.toml`에 `[executor.norm] interval_seconds = 60`과 `[llm]`(모델·주소·키 환경변수)을 적고
   환경변수 `DATABASE_URL`이 있어야 한다. `python -m soc.agent`와 `python -m soc.pipeline` 둘 다 이 값으로 켠다.
   단계별 모델은 `[agent.norm] model = "..."`(비면 `[llm].model`)다. 한도는 `[normalize.llm]`이다.
@@ -154,6 +167,7 @@ class 0에서 다른 클래스로만 다시 쓴다. 실행은 실행기의 별�
   | 남은 Base Event 폴백 | 8 = 15 − 7 |
   | 클래스별 이벤트 | 0: 11, 4001: 2, 4002: 6, 6003: 7(룰 정규화 7건, LLM 6003은 0건) |
 
+  **이 건수는 가짜 모델이 정해 둔 답으로 실패·재시도·차단 경로를 태운 결과이며 실제 모델의 성공률이 아니다.**
   못 푼 문서는 Base Event 그대로 남고(`gave_up`), 같은 서명이 연속 실패하면 모델 호출이 멈춘다(원본마다 3번씩
   부르지 않는다).
 - 지시문(`compose_instructions`) 4,647자, 최악 입력의 마지막 모델 호출 47,854자(한도 56,000자):
