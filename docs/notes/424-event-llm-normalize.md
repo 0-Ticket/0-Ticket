@@ -122,7 +122,8 @@ class 0에서 다른 클래스로만 다시 쓴다. 실행은 실행기의 별�
 
 ## 확인 방법
 
-2026-12-07, Windows, `PYTHONUTF8=1`. 실제 모델·ELK·공용 DB·개발 DB는 쓰지 않았다.
+2026-12-07, Windows, `PYTHONUTF8=1`. 아래는 `origin/main` 2162e44(#442)로 rebase하고 결정 번호를 D-101로 옮긴 뒤의
+결과다. 실제 모델·ELK·공용 DB·개발 DB는 쓰지 않았다.
 
 - `uv run ruff format --check .`(623개 통과), `uv run ruff check .`: 통과.
 - `uv run pytest`: 3,834 통과, 0 실패(1,035개 제외). 이 이슈 전 기본 실행은 3,680이었다(#423 기록).
@@ -131,10 +132,12 @@ class 0에서 다른 클래스로만 다시 쓴다. 실행은 실행기의 별�
   `eslint` 오류 0(기존 경고 1)이다. `prettier --check .`는 작업 폴더가 CRLF라 이 이슈가 손대지 않은 파일까지 73개를
   지적한다(#422 기록과 같다). 커밋한 `frontend/`를 LF로 내보낸 사본은 `prettier --check .`를 통과했고, 새 생성 파일
   `contract-event_mapping.ts`·`contract-agent_log.ts`는 작업 폴더에서도 통과했다. 처음 `test`를 돌릴 때
-  `ticket-detail.test.tsx` 한 건이 db 테스트와 동시에 돌던 부하로 시간이 걸려 실패했고, 그 파일만 다시 돌리면
-  통과했다. 전체를 다시 돌려 262건 통과를 확인했다.
+  `ticket-detail.test.tsx` 한 건이 db 테스트 직후 부하가 남은 상태에서 시간이 걸려 실패했다(rebase 뒤에도 한 번
+  더 같았다). 그 파일만 다시 돌리거나 전체를 다시 돌리면 262건이 모두 통과한다. 이 이슈가 손대지 않은 화면 테스트다.
+  `contracts:check`는 rebase로 작업 폴더의 생성 파일 두 개가 CRLF로 다시 쓰여 "차이"로 나왔고(`git ls-files --eol`은
+  인덱스 LF), `node scripts/generate.mjs`로 다시 만들면 38개 일치하고 `git diff`는 비어 있다.
 - db(임시 컨테이너 `soc424-pg`, `postgres:16-alpine`, 끝나고 삭제): `PYTHONUTF8=1 uv run pytest -m "db and not qdrant"`
-  **978 통과, 0 실패**(25분). 이 이슈의 db 테스트:
+  **984 통과, 0 실패**(23분. rebase 전 978 + 늦게 적용 테스트 3 + #442의 db 테스트). 이 이슈의 db 테스트:
 
   | 파일 | 통과 |
   |---|---|
@@ -143,7 +146,7 @@ class 0에서 다른 클래스로만 다시 쓴다. 실행은 실행기의 별�
   | `tests/test_agent_log_norm_db.py`(0008·0113을 0313·0112까지 적용한 DB에 늦게 적용, CHECK) | 3 |
   | `tests/test_db_tables.py`(마이그레이션·표 목록) | 전체 실행에 포함 |
 
-  `test_agent_log_norm_db.py`는 전체 실행을 시작한 뒤에 만들어 따로 돌려 3건 통과를 확인했다. 기존
+  기존
   정규화·근거 발급·파이프·랩 사이클 db 테스트(`tests/normalize/`, `test_evidence_issue_db.py`, `test_pipeline_db.py`,
   `test_lab_cycle_db.py`)는 전체 실행에서 통과했다.
 - 테스트 ID 대조: 지운 테스트 함수 0개. 바꾼 기존 테스트 줄은 `test_tools_registry`(도구 이름 목록),
