@@ -26,6 +26,7 @@ import { failure, useLiveQuery } from "./live";
 import { IncidentPage } from "./incident/page";
 import { INCIDENT_ID } from "./links";
 import { ListView } from "./list-view";
+import { LlmPage } from "./llm/page";
 import { PolicyPage } from "./policy-page";
 import { UsersPage } from "./users/users-page";
 
@@ -69,7 +70,9 @@ export function Workspace({ me }: { me: Me }) {
         ? "users"
         : location.pathname === "/policy"
           ? "policy"
-          : null;
+          : location.pathname === "/llm"
+            ? "llm"
+            : null;
   const waiting = resource === "cases" && search.get("tab") === "waiting";
   // Permission needed to open this screen. Without it no request is sent; the screen says so.
   const needed: string | null = isHome
@@ -80,12 +83,17 @@ export function Workspace({ me }: { me: Me }) {
         ? "user.read"
         : page === "policy"
           ? "policy.read"
-          : resource
-            ? waiting
-              ? "incident.read"
-              : resourcePermission[resource]
-            : null;
-  const denied = needed !== null && !can([needed]);
+          : page === "llm"
+            ? "admin" // a role, not a permission (#446)
+            : resource
+              ? waiting
+                ? "incident.read"
+                : resourcePermission[resource]
+              : null;
+  const denied =
+    needed === "admin"
+      ? me.role !== "admin"
+      : needed !== null && !can([needed]);
   const mayDashboard = can(["dashboard.read"]);
   const dashboard = useLiveQuery<Dashboard>(["dashboard"], "dashboard", {
     enabled: !denied && mayDashboard && (isHome || resource !== null),
@@ -161,6 +169,14 @@ export function Workspace({ me }: { me: Me }) {
               </NoAccess>
             ),
           )}
+          {me.role === "admin" && (
+            <NavLink to="/llm">
+              <span className="menu-icon">
+                <LineIcon name="cpu" size={20} />
+              </span>
+              LLM 설정
+            </NavLink>
+          )}
         </nav>
         <div className="user-area">
           <div className="user-row">
@@ -199,7 +215,9 @@ export function Workspace({ me }: { me: Me }) {
                           ? "사용자 관리"
                           : page === "policy"
                             ? "Ticket 정책"
-                            : "설정"
+                            : page === "llm"
+                              ? "LLM 설정"
+                              : "설정"
                         : resource
                           ? titles[resource]
                           : "페이지를 찾을 수 없습니다"}
@@ -222,6 +240,8 @@ export function Workspace({ me }: { me: Me }) {
             <UsersPage />
           ) : page === "policy" ? (
             <PolicyPage />
+          ) : page === "llm" ? (
+            <LlmPage />
           ) : !isHome &&
             !resource ? null : !mayDashboard ? null : dashboard.isPending ||
             (policyNeeded && policy.isPending) ? (

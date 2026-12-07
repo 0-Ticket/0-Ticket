@@ -2789,3 +2789,133 @@ a.incident-row-link:hover strong {
   cursor: pointer;
   font-weight: 600;
 }
+
+/* LLM settings (#447) */
+.llm-page {
+  display: grid;
+  gap: 16px;
+}
+.llm-page .card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+.llm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.llm-chips li {
+  display: flex;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 16px;
+  font-size: 12px;
+  background: var(--success-bg);
+  color: #1c6b3a;
+}
+.llm-chips li[data-state="waiting"] {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.llm-table,
+.llm-flow-scroll {
+  align-self: stretch;
+  overflow-x: auto;
+}
+.llm-table td {
+  padding: 10px;
+  font-size: 12px;
+}
+.llm-flow {
+  position: relative;
+  margin-top: 14px;
+}
+.llm-flow svg {
+  position: absolute;
+  overflow: visible;
+  fill: #8a99b3;
+}
+.llm-flow path {
+  stroke: #8a99b3;
+}
+.llm-flow svg > g > path {
+  fill: none;
+}
+.llm-flow text {
+  font-size: 10px;
+  text-anchor: middle;
+}
+.llm-flow li {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 11px;
+}
+.llm-flow li[data-state="waiting"] {
+  border-color: var(--warn-icon);
+  background: var(--warn-bg);
+}
+.llm-flow li span {
+  color: var(--muted);
+}
+.llm-flow li em {
+  font-style: normal;
+  font-weight: 600;
+}
+/* The drawn lines are decoration; this list says the same thing to a screen reader. */
+.llm-edges {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* Tailwind's reset drops the margin that centres a modal dialog. */
+.llm-dialog {
+  margin: auto;
+  width: min(520px, calc(100vw - 32px));
+}
+.llm-dialog fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.llm-dialog select,
+.llm-dialog .field input {
+  height: 40px;
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
+  padding: 0 14px;
+}
+.llm-key-kept {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.llm-tasks div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.llm-tasks label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.llm-tasks small {
+  color: var(--muted);
+}
+.llm-ok {
+  color: #1c6b3a;
+}

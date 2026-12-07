@@ -20,6 +20,8 @@ export class ApiError extends Error {
     public code: string,
     public fields: string[] = [],
     public state: string | null = null,
+    // The whole error body, for screens that show more than the code (#447).
+    public detail: Record<string, unknown> = {},
   ) {
     super(
       status === 404
@@ -60,6 +62,7 @@ async function request<T>(
       typeof error.error === "string" ? error.error : "unknown",
       Array.isArray(error.fields) ? error.fields.map(String) : [],
       typeof error.status === "string" ? error.status : null,
+      error as Record<string, unknown>,
     );
   }
   return response.status === 204
@@ -74,7 +77,7 @@ export function get<T>(
   return request<T>("GET", path, undefined, signal, auto);
 }
 export function send<T = void>(
-  method: "POST" | "PUT" | "PATCH",
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
 ): Promise<T> {
