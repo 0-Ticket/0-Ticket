@@ -1,0 +1,40 @@
+{
+  "description": "#445 손으로 만든 샘플. 같은 웹 서버를 노린 escalated Ticket 5건이 한꺼번에 대기하는 상황이다. q4는 서로 다른 공격 두 묶음(A SQL 삽입 3건, B 경로 조작 2건, 출발지가 다름)이고 q5는 같은 SQL 삽입 5건에 출발지 IP만 다르다. tickets의 각 줄과 attacks 템플릿으로 raw 기록·Alert·Ticket 한 벌과 가짜 SIEM 접근 로그 한 건을 만든다. group이 같은 Ticket은 한 Incident에 묶여야 한다. 주소는 문서용 198.51.100.0/24·192.0.2.0/24·203.0.113.0/24, 이름은 가짜다. 모델에게 가는 값(판정 이유, 원문, 로그)에는 합성 데이터라는 표시를 넣지 않는다. 요약을 쓰는 쪽(#442 전)만 불리해지기 때문이다.",
+  "now": 1793764800000,
+  "target": {"host": "shop-web-01", "ip": "203.0.113.10"},
+  "log_index": ".ds-logs-nginx.access-default-2026.11.04-000001",
+  "attacks": {
+    "sqli": {
+      "attack_type": "SQL Injection",
+      "ticket_title": "shop-web-01 SQL 삽입 시도",
+      "alert_title": "Web attack: SQL injection attempt",
+      "rule_id": "web-sqli-1001",
+      "message": "SQL injection pattern in GET {path} from {src_ip}",
+      "reason": "요청 매개변수에 SQL 삽입 문자열이 있었고 차단됐다"
+    },
+    "traversal": {
+      "attack_type": "Path Traversal",
+      "ticket_title": "shop-web-01 경로 조작 시도",
+      "alert_title": "Web attack: path traversal attempt",
+      "rule_id": "web-traversal-1002",
+      "message": "Path traversal pattern in GET {path} from {src_ip}",
+      "reason": "파일 매개변수에 상위 경로 이동 문자열이 있었고 차단됐다"
+    }
+  },
+  "scenarios": {
+    "q4": [
+      {"group": "A", "attack": "sqli", "src_ip": "198.51.100.23", "time": 1793764100000, "path": "/products", "query": "id=1%27%20OR%20%271%27%3D%271", "status": 403},
+      {"group": "A", "attack": "sqli", "src_ip": "198.51.100.23", "time": 1793764110000, "path": "/products", "query": "id=1%20UNION%20SELECT%20null%2Cnull", "status": 403},
+      {"group": "A", "attack": "sqli", "src_ip": "198.51.100.23", "time": 1793764120000, "path": "/products", "query": "id=1%3B%20SELECT%20sleep%285%29", "status": 403},
+      {"group": "B", "attack": "traversal", "src_ip": "192.0.2.77", "time": 1793764130000, "path": "/download", "query": "file=..%2F..%2F..%2Fetc%2Fpasswd", "status": 403},
+      {"group": "B", "attack": "traversal", "src_ip": "192.0.2.77", "time": 1793764140000, "path": "/download", "query": "file=..%2F..%2F..%2Fetc%2Fhosts", "status": 403}
+    ],
+    "q5": [
+      {"group": "A", "attack": "sqli", "src_ip": "198.51.100.23", "time": 1793764100000, "path": "/products", "query": "id=1%27%20OR%20%271%27%3D%271", "status": 403},
+      {"group": "A", "attack": "sqli", "src_ip": "198.51.100.41", "time": 1793764110000, "path": "/products", "query": "id=1%27%20OR%20%271%27%3D%271", "status": 403},
+      {"group": "A", "attack": "sqli", "src_ip": "198.51.100.57", "time": 1793764120000, "path": "/products", "query": "id=1%27%20OR%20%271%27%3D%271", "status": 403},
+      {"group": "A", "attack": "sqli", "src_ip": "192.0.2.14", "time": 1793764130000, "path": "/products", "query": "id=1%27%20OR%20%271%27%3D%271", "status": 403},
+      {"group": "A", "attack": "sqli", "src_ip": "203.0.113.77", "time": 1793764140000, "path": "/products", "query": "id=1%27%20OR%20%271%27%3D%271", "status": 403}
+    ]
+  }
+}
