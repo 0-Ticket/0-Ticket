@@ -50696,7 +50696,7 @@
                               "type": "frame",
                               "id": "YwEke",
                               "name": "Node 정규화",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFFFFF",
                               "cornerRadius": 10,
                               "stroke": "#D5DCE8",
@@ -50770,7 +50770,7 @@
                               "type": "frame",
                               "id": "izFhI",
                               "name": "Node Ticket 생성",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFFFFF",
                               "cornerRadius": 10,
                               "stroke": "#D5DCE8",
@@ -50844,7 +50844,7 @@
                               "type": "frame",
                               "id": "S9pYW",
                               "name": "Node L1 판정",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFFFFF",
                               "cornerRadius": 10,
                               "stroke": "#D5DCE8",
@@ -50918,7 +50918,7 @@
                               "type": "frame",
                               "id": "JlVv7",
                               "name": "Node Ticket 색인",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFFFFF",
                               "cornerRadius": 10,
                               "stroke": "#D5DCE8",
@@ -50992,7 +50992,7 @@
                               "type": "frame",
                               "id": "qtjb9",
                               "name": "Node L2 분류",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFFFFF",
                               "cornerRadius": 10,
                               "stroke": "#D5DCE8",
@@ -51066,7 +51066,7 @@
                               "type": "frame",
                               "id": "ThN9p",
                               "name": "Node L2 분석",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFFFFF",
                               "cornerRadius": 10,
                               "stroke": "#D5DCE8",
@@ -51150,7 +51150,7 @@
                               "type": "frame",
                               "id": "HQIiV",
                               "name": "Node Case 색인",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFFFFF",
                               "cornerRadius": 10,
                               "stroke": "#D5DCE8",
@@ -51206,9 +51206,16 @@
                           "children": [
                             {
                               "type": "frame",
+                              "id": "KtA5C",
+                              "name": "Column Offset",
+                              "width": 154,
+                              "height": 1
+                            },
+                            {
+                              "type": "frame",
                               "id": "ZNIf2",
                               "name": "Node L3 가설 생성",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFF7E6",
                               "cornerRadius": 10,
                               "stroke": "#C98A12",
@@ -51282,7 +51289,7 @@
                               "type": "frame",
                               "id": "j3uro",
                               "name": "Node L3 가설 검증",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFF7E6",
                               "cornerRadius": 10,
                               "stroke": "#C98A12",
@@ -51326,18 +51333,31 @@
                                   "fontWeight": "600"
                                 }
                               ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Mw6Ak",
+                              "name": "Join Edge",
+                              "padding": [
+                                16,
+                                0,
+                                0,
+                                4
+                              ],
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "HBPI8",
+                                  "name": "Join Arrow",
+                                  "width": 16,
+                                  "height": 16,
+                                  "icon": "corner-right-up",
+                                  "library": "lucide",
+                                  "fill": "#8A99B3"
+                                }
+                              ]
                             }
                           ]
-                        },
-                        {
-                          "type": "text",
-                          "id": "z5lWw",
-                          "name": "Merge Note",
-                          "fill": "#6B7B95",
-                          "content": "L3 가설 검증 → Ticket 색인",
-                          "fontFamily": "Inter",
-                          "fontSize": 11,
-                          "fontWeight": "normal"
                         }
                       ]
                     }
@@ -52081,7 +52101,7 @@
                               "type": "frame",
                               "id": "prVVP",
                               "name": "Node 정규화",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFFFFF",
                               "cornerRadius": 10,
                               "stroke": "#D5DCE8",
@@ -52155,7 +52175,7 @@
                               "type": "frame",
                               "id": "b4c6u7",
                               "name": "Node Ticket 생성",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFFFFF",
                               "cornerRadius": 10,
                               "stroke": "#D5DCE8",
@@ -52229,7 +52249,7 @@
                               "type": "frame",
                               "id": "vzE1N",
                               "name": "Node L1 판정",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFFFFF",
                               "cornerRadius": 10,
                               "stroke": "#D5DCE8",
@@ -52303,7 +52323,7 @@
                               "type": "frame",
                               "id": "ZFoUi",
                               "name": "Node Ticket 색인",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFFFFF",
                               "cornerRadius": 10,
                               "stroke": "#D5DCE8",
@@ -52377,7 +52397,7 @@
                               "type": "frame",
                               "id": "tuUaN",
                               "name": "Node L2 분류",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFFFFF",
                               "cornerRadius": 10,
                               "stroke": "#D5DCE8",
@@ -52451,7 +52471,7 @@
                               "type": "frame",
                               "id": "yzreg",
                               "name": "Node L2 분석",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFFFFF",
                               "cornerRadius": 10,
                               "stroke": "#D5DCE8",
@@ -52535,7 +52555,7 @@
                               "type": "frame",
                               "id": "n10PV",
                               "name": "Node Case 색인",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFFFFF",
                               "cornerRadius": 10,
                               "stroke": "#D5DCE8",
@@ -52591,9 +52611,16 @@
                           "children": [
                             {
                               "type": "frame",
+                              "id": "VJbvl",
+                              "name": "Column Offset",
+                              "width": 154,
+                              "height": 1
+                            },
+                            {
+                              "type": "frame",
                               "id": "DOwK1",
                               "name": "Node L3 가설 생성",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFF7E6",
                               "cornerRadius": 10,
                               "stroke": "#C98A12",
@@ -52667,7 +52694,7 @@
                               "type": "frame",
                               "id": "l5eEBH",
                               "name": "Node L3 가설 검증",
-                              "width": 140,
+                              "width": 132,
                               "fill": "#FFF7E6",
                               "cornerRadius": 10,
                               "stroke": "#C98A12",
@@ -52711,18 +52738,31 @@
                                   "fontWeight": "600"
                                 }
                               ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "T678nR",
+                              "name": "Join Edge",
+                              "padding": [
+                                16,
+                                0,
+                                0,
+                                4
+                              ],
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "aUGnj",
+                                  "name": "Join Arrow",
+                                  "width": 16,
+                                  "height": 16,
+                                  "icon": "corner-right-up",
+                                  "library": "lucide",
+                                  "fill": "#8A99B3"
+                                }
+                              ]
                             }
                           ]
-                        },
-                        {
-                          "type": "text",
-                          "id": "z9h0Fs",
-                          "name": "Merge Note",
-                          "fill": "#6B7B95",
-                          "content": "L3 가설 검증 → Ticket 색인",
-                          "fontFamily": "Inter",
-                          "fontSize": 11,
-                          "fontWeight": "normal"
                         }
                       ]
                     }
