@@ -77,6 +77,22 @@ def test_task_passes_graph_paths_and_candidate_summary() -> None:
     assert not contains_forbidden(task.prompt.text)
 
 
+def test_candidate_source_ips_are_sent_only_when_there_are_values() -> None:
+    base = candidates()[0]
+    with_sources = Candidate(base.incident, base.paths, source_ips=("198.51.100.7", "2001:db8::1"))
+
+    task = make_task(
+        candidate_context(),
+        (with_sources, base),
+        {"coverage": "complete", "reason": "paths_found", "phase": "initial"},
+    )
+
+    first, second = task.data["candidates"]
+    assert first["source_ips"] == ["198.51.100.7", "2001:db8::1"]
+    # 값이 없으면 빈 목록 대신 키를 뺀다
+    assert "source_ips" not in second
+
+
 def test_result_accepts_ticket_shown_in_graph_path() -> None:
     found = candidates()
 
@@ -347,6 +363,7 @@ def full_candidates() -> tuple[Candidate, ...]:
                 tuple(lists["destinations"]),
                 tuple(lists["attack_types"]),
                 tuple(lists["detection_names"]),
+                tuple(lists["source_ips"]),
             )
         )
     return tuple(found)
@@ -390,7 +407,7 @@ def test_full_candidate_input_fits_the_first_call_budget() -> None:
     )
     summary = task.data["candidates"][0]
     assert len(summary["destinations"]) == len(summary["attack_types"]) == 5
-    assert len(summary["detection_names"]) == 5
+    assert len(summary["detection_names"]) == len(summary["source_ips"]) == 5
 
     size, limit = first_call_size(task, CONFIG)
 

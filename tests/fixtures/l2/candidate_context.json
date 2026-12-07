@@ -21,6 +21,8 @@
       "title": "ModSecurity sample title",
       "entities": [
         {"type": "host", "value": "WEB-01", "role": "target"},
+        {"type": "ip", "value": "2001:DB8:0:0::1", "role": "src"},
+        {"type": "ip", "value": "198.51.100.7:443", "role": "src"},
         {"type": "url", "value": "https://user:secret@Cdn.Example.com:8443/path/x?token=abc#frag", "role": "dst"}
       ],
       "types": ["attack-sqli"],
@@ -55,6 +57,8 @@
     {"type": "domain", "value": "late.example.com", "role": "dst"},
     {"type": "url", "value": "http://203.0.113.9/payload", "role": "dst"},
     {"type": "domain", "value": "cdn.example.com", "role": "dst"},
-    {"type": "ip", "value": "192.0.2.50", "role": "dst"}
+    {"type": "ip", "value": "192.0.2.50", "role": "dst"},
+    {"type": "ip", "value": "2001:db8::1", "role": "src"},
+    {"type": "ip", "value": "203.0.113.20", "role": "src"}
   ]
 }
