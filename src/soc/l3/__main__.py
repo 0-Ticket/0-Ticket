@@ -13,6 +13,9 @@ import argparse
 import os
 import sys
 
+import psycopg
+
+from soc.agent import llm_store
 from soc.l3.config import load_config
 from soc.l3.hunt.command import run_hunt
 from soc.l3.hunt.dev_seed import run_dev_seed
@@ -45,6 +48,19 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "dev-seed":
         return run_dev_seed(database_url, remove=args.remove, err=err)
+    if database_url:
+        try:
+            ready = llm_store.ready_slots(database_url)
+        except psycopg.Error:
+            pass  # run_hunt가 같은 DB 오류를 알린다
+        else:
+            missing = [s for s in ("l3_hypothesize", "l3_verify") if s not in ready]
+            if missing:
+                err(
+                    f"LLM 미설정: {', '.join(missing)}. LLM 설정 API로 연결한다"
+                    "(등록돼 있으면 LLM_MASTER_KEY를 확인한다)"
+                )
+                return 2
     return run_hunt(load_config()["l3"], database_url, err=err)
 
 

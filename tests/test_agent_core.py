@@ -8,7 +8,7 @@ import pytest
 from agents.tracing import TracingProcessor, set_trace_processors, set_tracing_disabled
 from fake_model import FakeModel
 
-from soc.agent import FAILURES, AgentResult, AgentTask, TaskPrompt, run_agent
+from soc.agent import FAILURES, AgentResult, AgentTask, TaskPrompt, llm_store, run_agent
 from soc.agent.agent_log import LogWriteError, MemoryLogSink
 from soc.agent.runner import run_task
 from soc.contracts import validate_contract
@@ -19,7 +19,7 @@ CONFIG: dict[str, Any] = {
     "llm": {
         "base_url": "",
         "model": "",
-        "api_key_env": "LLM_API_KEY",
+        "api_key_env": "SAMPLE_API_KEY",
         "strict_mode": True,
         "timeout_seconds": 60,
         "rate_limit_retries": 3,
@@ -277,6 +277,11 @@ def test_run_agent_without_llm_settings_is_provider_error(monkeypatch: pytest.Mo
     monkeypatch.setenv("DATABASE_URL", "postgresql://soc@127.0.0.1:1/soc")
     monkeypatch.setattr("soc.agent.runner.PostgresLogSink", lambda *a, **k: MemoryLogSink())
     monkeypatch.setattr("soc.agent.runner.load_config", lambda: CONFIG)
+
+    def not_configured(url: str, task: str) -> None:
+        raise llm_store.NotConfigured("LLM 미설정")
+
+    monkeypatch.setattr(llm_store, "load_connection", not_configured)
     result = run_agent(make_task())
     assert result.ok is False
     assert result.failure == "provider_error"
@@ -399,7 +404,7 @@ def test_log_error_keeps_prior_failure_in_detail(scenario: str, prior: str) -> N
 
 
 def test_rows_are_redacted(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LLM_API_KEY", "FAKE-ENV-SECRET-3333")
+    monkeypatch.setenv("SAMPLE_API_KEY", "FAKE-ENV-SECRET-3333")
     _, _, sink = run("secrets")
     text = json.dumps(sink.rows, ensure_ascii=False)
     for secret in (

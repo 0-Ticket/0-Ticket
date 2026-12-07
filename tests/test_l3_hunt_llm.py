@@ -3,8 +3,9 @@
 DB도 쓰지만 db 마커는 붙이지 않는다. CI의 db job(uv run pytest -m db)이 이 테스트를
 고르지 않게 하기 위해서다.
 
-실행: DATABASE_URL=… LLM_API_KEY=… uv run pytest -m llm tests/test_l3_hunt_llm.py
-- 모델 연결은 config/local.toml의 [llm](키는 환경변수 LLM_API_KEY), 도구 허용 목록도 그 설정을 쓴다
+실행: DATABASE_URL=… LLM_MASTER_KEY=… uv run pytest -m llm tests/test_l3_hunt_llm.py
+- 모델 연결은 DATABASE_URL의 개발 DB에 등록한 LLM(python -m soc.agent.dev_llm_seed)이고,
+  도구 허용 목록도 그 설정을 쓴다
 - 임시 DB에 개발용 시드를 넣고 위협 있음 Hunt 하나를 운영 경로(run_agent)로 검증한다
 - 도구는 테스트가 만든 임시 읽기 계정(soc_agent_reader 멤버)으로 임시 DB를 읽는다
 - 결과 값(confirmed인지)은 모델마다 달라 단언하지 않는다. 출력 계약 통과와 Agent Log만 본다
@@ -18,6 +19,7 @@ from datetime import UTC, datetime
 import psycopg
 import pytest
 from conftest import HiddenUrl
+from llm_support import copy_settings
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
@@ -33,9 +35,13 @@ READER = "soc_agent_reader"
 
 
 @pytest.fixture
-def seeded(temp_database: HiddenUrl, monkeypatch: pytest.MonkeyPatch) -> Iterator[HiddenUrl]:
+def seeded(
+    database_url: HiddenUrl, temp_database: HiddenUrl, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[HiddenUrl]:
     """시드를 넣은 임시 DB. run_agent·도구가 이 DB를 쓰게 환경변수를 바꾼다."""
     migrate(temp_database)
+    if not copy_settings(database_url, temp_database):
+        pytest.skip("개발 DB에 LLM이 없다. python -m soc.agent.dev_llm_seed로 등록한다")
     name = f"soc_test_reader_{secrets.token_hex(4)}"
     password = secrets.token_urlsafe(16)
     with psycopg.connect(temp_database, autocommit=True) as admin:

@@ -4,8 +4,8 @@
 attack.json)를 임시 DB에 넣고, 가설 생성 run이 get_attack_actor를 부르는지와 검증 run이 부르는지를
 Agent Log로 센다. 결과 값은 모델마다 달라 단언하지 않고 출력 계약 통과와 Agent Log만 본다.
 
-실행: DATABASE_URL=… LLM_API_KEY=… uv run pytest -m llm -s tests/test_l3_hunt_actor_llm.py
-- 모델 연결은 config/local.toml의 [llm](키는 환경변수 LLM_API_KEY)을 쓴다
+실행: DATABASE_URL=… LLM_MASTER_KEY=… uv run pytest -m llm -s tests/test_l3_hunt_actor_llm.py
+- 모델 연결은 DATABASE_URL의 개발 DB에 등록한 LLM(python -m soc.agent.dev_llm_seed)이다
 - 실제 호출 비용이 든다(가설 생성 1번, 검증 최대 1번, 각각 최대 [agent.l3] max_turns 턴)
 - -s로 돌리면 도구 호출 수와 부른 이름, 근거·모델 단독 기법 수가 한 줄로 나온다(건수만, 본문 없음)
 """
@@ -19,6 +19,7 @@ from pathlib import Path
 import psycopg
 import pytest
 from conftest import HiddenUrl
+from llm_support import copy_settings
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
@@ -37,8 +38,12 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 @pytest.fixture
-def seeded(temp_database: HiddenUrl, monkeypatch: pytest.MonkeyPatch) -> Iterator[HiddenUrl]:
+def seeded(
+    database_url: HiddenUrl, temp_database: HiddenUrl, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[HiddenUrl]:
     migrate(temp_database)
+    if not copy_settings(database_url, temp_database):
+        pytest.skip("개발 DB에 LLM이 없다. python -m soc.agent.dev_llm_seed로 등록한다")
     name = f"soc_test_reader_{secrets.token_hex(4)}"
     password = secrets.token_urlsafe(16)
     now = datetime.now(UTC)

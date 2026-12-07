@@ -18,7 +18,7 @@ ENV = {
     "ELK_URL": "https://elk.example.com:9200",
     "ELK_API_KEY": SECRET,
     "QDRANT_URL": "http://qdrant.example.com:6333",
-    "LLM_API_KEY": SECRET,
+    "SAMPLE_API_KEY": SECRET,
 }
 
 

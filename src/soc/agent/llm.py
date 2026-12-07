@@ -1,14 +1,13 @@
 """LLM 연결, 429 재시도 래퍼, 입력 글자 수(#210).
 
 연결은 OpenAIChatCompletionsModel + AsyncOpenAI(base_url=...) 하나다(기본 LLM, D-009). 제공자는
-[llm]의 base_url·model·api_key_env 값으로만 바뀌고, 제공자별 분기는 두지 않는다.
+DB에 등록한 base URL·모델·키(soc.agent.llm_store)로만 바뀌고, 제공자별 분기는 두지 않는다.
 재시도는 RetryingModel 하나만 한다.
 openai 자체 재시도(max_retries=0)와 SDK의 ModelSettings.retry는 끈다.
 """
 
 import json
 import math
-import os
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from typing import Any
 
@@ -18,58 +17,48 @@ from agents import OpenAIChatCompletionsModel
 from agents.models.interface import Model
 
 from soc.agent.agent_log import jsonable
+from soc.agent.llm_store import LLMConfigError, LLMConnection, check_base_url
 
-# 키가 필요 없는 제공자(Ollama 등, api_key_env = "")에 보내는 고정 값. 비밀이 아니다.
+# 키가 없는 로컬 모델([llm] allowed_local_hosts)에 보내는 고정 값. 비밀이 아니다.
 PLACEHOLDER_API_KEY = "no-key"
 MAX_WAIT_SECONDS = 60.0
 
 Sleep = Callable[[float], Awaitable[None]]
 
 
-class LLMConfigError(Exception):
-    """연결 설정이 없거나 키 환경변수가 없다. 메시지에 주소·키를 넣지 않는다."""
-
-
 def build_client(
     config: Mapping[str, Any],
-    environ: Mapping[str, str] | None = None,
+    connection: LLMConnection,
     http_client: httpx2.AsyncClient | None = None,
 ) -> tuple[openai.AsyncOpenAI, str]:
-    """설정의 [llm]으로 openai 클라이언트를 만든다. (클라이언트, 모델 이름)을 돌려준다.
+    """DB의 연결 하나와 [llm] 호출 설정으로 openai 클라이언트를 만든다. (클라이언트, 모델 이름).
 
     run_agent는 run마다 이것을 만들고 끝날 때 닫는다(#280). http_client는 테스트가 가짜 전송
-    계층을 넣는 자리다. 만들 때 네트워크에 접속하지 않는다.
+    계층을 넣는 자리다. base URL의 DNS 결과를 여기서 다시 검사한다(#446).
     """
-    environ = os.environ if environ is None else environ
     llm = config["llm"]
-    base_url = str(llm.get("base_url", ""))
-    model_name = str(llm.get("model", ""))
-    if not base_url or not model_name:
+    if not connection.base_url or not connection.model:
         raise LLMConfigError("LLM 연결 설정이 없다")
-    key_env = str(llm.get("api_key_env", ""))
-    if key_env:
-        api_key = environ.get(key_env)
-        if not api_key:
-            raise LLMConfigError(f"LLM 키 환경변수({key_env})가 비어 있다")
-    else:
-        api_key = PLACEHOLDER_API_KEY
+    check_base_url(connection.base_url, llm.get("allowed_local_hosts", ()))
+    timeout = float(llm["timeout_seconds"])
     client = openai.AsyncOpenAI(
-        base_url=base_url,
-        api_key=api_key,
-        timeout=float(llm["timeout_seconds"]),
+        base_url=connection.base_url,
+        api_key=connection.api_key or PLACEHOLDER_API_KEY,
+        timeout=timeout,
         max_retries=0,
-        http_client=http_client,
+        # openai 기본 클라이언트는 리다이렉트를 따라간다. 검사한 주소 밖으로 나가지 않게 끈다
+        http_client=http_client or httpx2.AsyncClient(follow_redirects=False, timeout=timeout),
     )
-    return client, model_name
+    return client, connection.model
 
 
 def build_model(
     config: Mapping[str, Any],
-    environ: Mapping[str, str] | None = None,
+    connection: LLMConnection,
     http_client: httpx2.AsyncClient | None = None,
 ) -> tuple[Model, str]:
-    """설정의 [llm]으로 운영 모델을 만든다. (모델, Agent Log에 쓸 모델 이름)을 돌려준다."""
-    client, model_name = build_client(config, environ, http_client)
+    """(모델, Agent Log에 쓸 모델 이름)을 돌려준다."""
+    client, model_name = build_client(config, connection, http_client)
     return OpenAIChatCompletionsModel(model=model_name, openai_client=client), model_name
 
 

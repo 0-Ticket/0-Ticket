@@ -2,9 +2,10 @@
 
 import json
 
-from soc.api import auth_models, models, ui_models
+from soc.api import auth_models, llm_models, models, ui_models
 
 NAMES = {
+    llm_models: ("LlmStatus", "LlmList", "LlmItem", "LlmCheckResult"),
     models: ("HuntPage", "HuntDetail", "TicketingPolicyResponse"),
     auth_models: ("Me", "UserItem", "UserList", "PermissionList", "SignupResult"),
     ui_models: (

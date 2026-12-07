@@ -24,6 +24,7 @@ from conftest import HiddenUrl
 from fake_elk import FakeElk, make_settings, respond
 from fake_embedder import FakeEmbedder
 from fake_model import FakeModel
+from llm_support import connect_all
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from psycopg.rows import dict_row
@@ -104,6 +105,7 @@ def ok(output: dict[str, Any]) -> AgentResult:
 @pytest.fixture
 def db(temp_database: HiddenUrl) -> HiddenUrl:
     migrate(temp_database)
+    connect_all(temp_database)
     return temp_database
 
 

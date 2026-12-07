@@ -7,11 +7,13 @@ import httpx2
 import pytest
 from agents import OpenAIChatCompletionsModel
 from fake_model import FakeModel
+from llm_support import public_resolve
 from test_agent_core import CONFIG, REGISTRY, make_task, no_sleep
 
-from soc.agent import run_agent
+from soc.agent import llm_store, run_agent
 from soc.agent.agent_log import MemoryLogSink
-from soc.agent.llm import PLACEHOLDER_API_KEY, LLMConfigError, build_model, input_chars
+from soc.agent.llm import PLACEHOLDER_API_KEY, build_model, input_chars
+from soc.agent.llm_store import LLMConfigError, LLMConnection
 from soc.agent.runner import run_task
 from soc.contracts import validate_contract
 
@@ -19,22 +21,19 @@ FAKE_KEY = "fake-llm-key-5555"
 FOUNDRY_URL = "https://fake-resource.openai.azure.com/openai/v1/"
 
 PROVIDERS = {
-    "foundry": {
-        "base_url": FOUNDRY_URL,
-        "model": "gpt-oss-120b-deploy",
-        "api_key_env": "LLM_API_KEY",
-    },
-    "groq": {
-        "base_url": "https://api.groq.com/openai/v1",
-        "model": "openai/gpt-oss-120b",
-        "api_key_env": "LLM_API_KEY",
-    },
-    "ollama": {"base_url": "http://localhost:11434/v1", "model": "gpt-oss:20b", "api_key_env": ""},
+    "foundry": LLMConnection(FOUNDRY_URL, "gpt-oss-120b-deploy", FAKE_KEY),
+    "groq": LLMConnection("https://api.groq.com/openai/v1", "openai/gpt-oss-120b", FAKE_KEY),
+    "ollama": LLMConnection("http://localhost:11434/v1", "gpt-oss:20b", None),
 }
 
 
 def llm_config(**llm: Any) -> dict[str, Any]:
-    return {**CONFIG, "llm": {**CONFIG["llm"], **llm}}
+    return {**CONFIG, "llm": {**CONFIG["llm"], "allowed_local_hosts": ["localhost:11434"], **llm}}
+
+
+@pytest.fixture(autouse=True)
+def fake_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(llm_store, "_resolve", public_resolve)
 
 
 def stage_config(**l1: Any) -> dict[str, Any]:
@@ -64,60 +63,50 @@ def run(scenario: str, *, config: dict[str, Any] = CONFIG, sleep: Any = no_sleep
     return result, model, sink
 
 
-# 연결: 설정의 base_url·model·키 처리를 그대로 쓴다
+# 연결: DB에서 읽은 base_url·model·키를 그대로 쓴다
 
 
 @pytest.mark.parametrize("provider", sorted(PROVIDERS))
-def test_client_uses_config_values(provider: str) -> None:
-    llm = PROVIDERS[provider]
-    model, name = build_model(llm_config(**llm), environ={"LLM_API_KEY": FAKE_KEY})
+def test_client_uses_connection_values(provider: str) -> None:
+    connection = PROVIDERS[provider]
+    model, name = build_model(llm_config(), connection)
     assert isinstance(model, OpenAIChatCompletionsModel)
-    assert name == llm["model"]
-    assert model.model == llm["model"]
+    assert name == connection.model
+    assert model.model == connection.model
     client = model._client
-    assert str(client.base_url).rstrip("/") == llm["base_url"].rstrip("/")
+    assert str(client.base_url).rstrip("/") == connection.base_url.rstrip("/")
     assert client.max_retries == 0  # 재시도는 우리 래퍼 하나만 한다
     assert client.timeout == 60
-    expected_key = FAKE_KEY if llm["api_key_env"] else PLACEHOLDER_API_KEY
-    assert client.api_key == expected_key
+    assert client.api_key == (connection.api_key or PLACEHOLDER_API_KEY)
 
 
 def test_timeout_comes_from_config() -> None:
-    model, _ = build_model(
-        llm_config(**PROVIDERS["groq"], timeout_seconds=15), environ={"LLM_API_KEY": FAKE_KEY}
-    )
+    model, _ = build_model(llm_config(timeout_seconds=15), PROVIDERS["groq"])
     assert model._client.timeout == 15
 
 
 @pytest.mark.parametrize(
-    "llm",
-    [
-        {"base_url": "", "model": "gpt-oss-120b"},
-        {"base_url": FOUNDRY_URL, "model": ""},
-    ],
+    "connection",
+    [LLMConnection("", "gpt-oss-120b", FAKE_KEY), LLMConnection(FOUNDRY_URL, "", FAKE_KEY)],
 )
-def test_empty_connection_settings_are_rejected(llm: dict[str, str]) -> None:
+def test_empty_connection_settings_are_rejected(connection: LLMConnection) -> None:
     with pytest.raises(LLMConfigError):
-        build_model(llm_config(**llm), environ={"LLM_API_KEY": FAKE_KEY})
+        build_model(llm_config(), connection)
 
 
-def test_missing_key_env_is_rejected_without_secrets() -> None:
-    with pytest.raises(LLMConfigError) as info:
-        build_model(llm_config(**PROVIDERS["foundry"]), environ={})
-    assert FOUNDRY_URL not in str(info.value)
-    assert "fake-resource" not in str(info.value)
-
-
-def test_run_agent_missing_key_is_provider_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("LLM_API_KEY", raising=False)
+def test_run_agent_broken_key_is_provider_error(monkeypatch: pytest.MonkeyPatch) -> None:
     # run_agent는 DATABASE_URL을 먼저 읽는다(#278). 기록기는 메모리로 바꾼다
     monkeypatch.setenv("DATABASE_URL", "postgresql://soc@127.0.0.1:1/soc")
     monkeypatch.setattr("soc.agent.runner.PostgresLogSink", lambda *a, **k: MemoryLogSink())
-    monkeypatch.setattr("soc.agent.runner.load_config", lambda: llm_config(**PROVIDERS["foundry"]))
+    monkeypatch.setattr("soc.agent.runner.load_config", llm_config)
+
+    def broken(url: str, task: str) -> None:
+        raise llm_store.MasterKeyError("LLM_MASTER_KEY로 저장한 키를 풀지 못했다")
+
+    monkeypatch.setattr(llm_store, "load_connection", broken)
     result = run_agent(make_task())
     assert result.ok is False
     assert result.failure == "provider_error"
-    assert "fake-resource" not in (result.detail or "")
 
 
 def test_reasoning_effort_per_stage() -> None:
@@ -141,8 +130,8 @@ def test_request_goes_to_base_url_with_model_effort_and_key() -> None:
         return httpx2.Response(200, json=_completion('{"decision": "undetermined"}'))
 
     model, _ = build_model(
-        llm_config(**PROVIDERS["foundry"]),
-        environ={"LLM_API_KEY": FAKE_KEY},
+        llm_config(),
+        PROVIDERS["foundry"],
         http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
     )
     result = run_task(
@@ -150,7 +139,7 @@ def test_request_goes_to_base_url_with_model_effort_and_key() -> None:
         model=model,
         model_name="gpt-oss-120b-deploy",
         log_sink=MemoryLogSink(),
-        config=llm_config(**PROVIDERS["foundry"]),
+        config=llm_config(),
         registry=REGISTRY,
         sleep=no_sleep,
     )
@@ -243,8 +232,7 @@ def test_non_429_errors_are_provider_error_without_retry(scenario: str) -> None:
 def test_failure_detail_has_no_key_or_address(
     scenario: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("LLM_API_KEY", FAKE_KEY)
-    result, _, _ = run(scenario, config=llm_config(**PROVIDERS["foundry"]))
+    result, _, _ = run(scenario, config=llm_config())
     detail = result.detail or ""
     assert result.failure in ("provider_error", "rate_limited")
     for secret in (FAKE_KEY, "llm.example.com", FOUNDRY_URL, "fake-resource", "invalid api key"):
@@ -259,10 +247,10 @@ def test_real_client_429_is_retried_then_rate_limited() -> None:
         calls.append(1)
         return httpx2.Response(429, headers={"retry-after": "3"}, json={"error": {}})
 
-    config = llm_config(**PROVIDERS["foundry"], rate_limit_retries=2)
+    config = llm_config(rate_limit_retries=2)
     model, _ = build_model(
         config,
-        environ={"LLM_API_KEY": FAKE_KEY},
+        PROVIDERS["foundry"],
         http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
     )
     sleep = SleepSpy()

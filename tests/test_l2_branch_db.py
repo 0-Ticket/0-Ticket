@@ -23,6 +23,7 @@ from soc.agent.config import load_config as load_agent_config
 from soc.agent.executor import Executor
 from soc.agent.llm import input_chars
 from soc.agent.runner import run_task, wrap_data
+from soc.agent.types import TASK_NAMES
 from soc.asset_lookup import AssetLookupError
 from soc.case_index.index import CaseIndexWorker
 from soc.contracts import to_datetime, validate_contract
@@ -3102,6 +3103,7 @@ class BurstRound:
                 }
             },
             resolve=lambda path: lambda _config: workers[path],
+            ready_slots=lambda: set(TASK_NAMES),
         )
         (stage,) = executor._threads
         self._round = stage._round

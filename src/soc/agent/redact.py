@@ -38,7 +38,7 @@ REDACTED = "[REDACTED]"
 _MIN_SECRET_LENGTH = 8
 _DATABASE_URL_ENVS = ("DATABASE_URL", "AGENT_DATABASE_URL")
 # 설정에 *_env로 적지 않고 boto3가 표준 자격증명 체인으로 직접 읽는 비밀(#397, D-090)
-_FIXED_SECRET_ENVS = ("AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")
+_FIXED_SECRET_ENVS = ("AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "LLM_MASTER_KEY")
 _SECRET_KEYS = frozenset(
     {
         "password",
@@ -124,11 +124,15 @@ _PATTERNS = (
 
 
 def build_redactor(
-    config: Mapping[str, Any], environ: Mapping[str, str] | None = None
+    config: Mapping[str, Any],
+    environ: Mapping[str, str] | None = None,
+    *,
+    extra: tuple[str, ...] = (),
 ) -> Callable[[Any], Any]:
     """설정과 환경변수로 가릴 값을 모아, JSON 값을 받아 가린 사본을 돌려주는 함수를 만든다."""
     environ = os.environ if environ is None else environ
-    secrets: set[str] = set()
+    # extra: DB에서 푼 LLM API 키처럼 환경변수에 없는 비밀(#446)
+    secrets: set[str] = {value for value in extra if len(value) >= _MIN_SECRET_LENGTH}
     for key, value in _items(config):
         if key.endswith("_env") and isinstance(value, str):
             secret = environ.get(value)

@@ -62,8 +62,21 @@ AUTH_OPERATIONS = {
     "/api/users/{user_id}/permissions": ["put"],
 }
 
+# LLM 연결 설정(#446). admin 전용이다
+LLM_OPERATIONS = {
+    "/api/llm/status": ["get"],
+    "/api/llm/connections": ["get", "post"],
+    "/api/llm/connections/{llm_id}": ["put", "delete"],
+    "/api/llm/check": ["post"],
+}
 API_PATHS = sorted(
-    [*READ_ONLY_PATHS, "/api/ticketing-policy", *AUTH_OPERATIONS, *REVIEW_OPERATIONS]
+    [
+        *READ_ONLY_PATHS,
+        "/api/ticketing-policy",
+        *AUTH_OPERATIONS,
+        *REVIEW_OPERATIONS,
+        *LLM_OPERATIONS,
+    ]
 )
 
 
@@ -81,7 +94,9 @@ def test_api_routes_are_connected_and_nothing_else_is_open() -> None:
     paths = app.openapi()["paths"]
     assert sorted(paths) == API_PATHS
     for path, operations in paths.items():
-        if path in AUTH_OPERATIONS:
+        if path in LLM_OPERATIONS:
+            expected = LLM_OPERATIONS[path]
+        elif path in AUTH_OPERATIONS:
             expected = AUTH_OPERATIONS[path]
         elif path in REVIEW_OPERATIONS:
             expected = REVIEW_OPERATIONS[path]

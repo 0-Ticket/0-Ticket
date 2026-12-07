@@ -1,0 +1,7 @@
+{
+  "name": "sample",
+  "base_url": "https://llm.example.com/v1",
+  "model": "sample-model",
+  "api_key": "sample-llm-key-0000-abcd",
+  "public_ip": "93.184.216.34"
+}

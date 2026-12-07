@@ -27,6 +27,7 @@ import argparse
 import asyncio
 import importlib
 import logging
+import os
 import re
 import signal
 import sys
@@ -40,6 +41,7 @@ from typing import Any
 
 from agents import set_tracing_disabled
 
+from soc.agent import llm_store
 from soc.agent.config import load_full_config
 from soc.agent.types import STAGES, AgentWorker
 from soc.case_index.runtime import install_service as install_case_service
@@ -63,6 +65,11 @@ _FACTORY_PATH = re.compile(r"soc(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_
 
 Factory = Callable[[dict[str, Any]], Any]
 Resolve = Callable[[str], Factory]
+ReadySlots = Callable[[], set[str]]
+
+
+def ready_slots_from_env() -> set[str]:
+    return llm_store.ready_slots(os.environ["DATABASE_URL"])
 
 
 class ExecutorConfigError(Exception):
@@ -155,8 +162,14 @@ def _cancel_all(loop: asyncio.AbstractEventLoop) -> None:
 
 class _StageThread:
     def __init__(
-        self, settings: StageSettings, workers: Sequence[AgentWorker], stop: threading.Event
+        self,
+        settings: StageSettings,
+        workers: Sequence[AgentWorker],
+        stop: threading.Event,
+        ready_slots: ReadySlots,
     ) -> None:
+        self._ready_slots = ready_slots
+        self._missing: dict[str, list[str]] = {}  # LLM이 없어 기다리는 워커
         self.stage = settings.stage
         self._settings = settings
         self._workers = list(workers)
@@ -192,10 +205,40 @@ class _StageThread:
             asyncio.set_event_loop(None)
             loop.close()
 
+    def _llm_ready(self, name: str, ready: set[str]) -> bool:
+        """워커가 부르는 작업에 LLM이 모두 연결됐는가. 상태가 바뀔 때만 로그를 남긴다(#446)."""
+        missing = [s for s in llm_store.WORKERS.get(name, ("", ()))[1] if s not in ready]
+        if missing != self._missing.get(name, []):
+            self._missing[name] = missing
+            if missing:
+                logger.info(
+                    "LLM 미설정: %s %s 대기. 비어 있는 작업=%s"
+                    "(등록돼 있으면 LLM_MASTER_KEY를 확인한다)",
+                    self.stage,
+                    name,
+                    ",".join(missing),
+                )
+            else:
+                logger.info("LLM 설정 확인: %s %s 재개", self.stage, name)
+        return not missing
+
+    def _read_ready(self) -> set[str]:
+        try:
+            return self._ready_slots()
+        except _ISOLATED as exc:
+            logger.warning("%s LLM 설정을 읽지 못했다(%s)", self.stage, type(exc).__name__)
+            return set()
+
     def _round(self) -> None:
+        ready: set[str] | None = None  # 라운드마다 한 번만, 필요할 때 읽는다
         for worker in self._workers:
             if self._stop.is_set():
                 return
+            if llm_store.WORKERS.get(worker.name, ("", ()))[1]:
+                if ready is None:
+                    ready = self._read_ready()
+                if not self._llm_ready(worker.name, ready):
+                    continue
             try:
                 subject_ids = list(worker.poll(self._settings.poll_limit))
             except _ISOLATED as exc:
@@ -246,7 +289,13 @@ class _StageThread:
 class Executor:
     """설정으로 워커를 만들고 단계별 스레드로 돌린다. 잘못된 설정은 만들 때 ExecutorConfigError."""
 
-    def __init__(self, config: dict[str, Any], *, resolve: Resolve = resolve_factory) -> None:
+    def __init__(
+        self,
+        config: dict[str, Any],
+        *,
+        resolve: Resolve = resolve_factory,
+        ready_slots: ReadySlots = ready_slots_from_env,
+    ) -> None:
         self.shutdown_timeout_seconds, settings = read_settings(config)
         self._stop = threading.Event()
         self._threads: list[_StageThread] = []
@@ -257,7 +306,7 @@ class Executor:
             names = [w.name for w in workers]
             if len(set(names)) != len(names):
                 raise ExecutorConfigError(f"[executor.{stage.stage}]에 같은 name의 워커가 있다")
-            self._threads.append(_StageThread(stage, workers, self._stop))
+            self._threads.append(_StageThread(stage, workers, self._stop, ready_slots))
 
     @property
     def stages(self) -> list[str]:
