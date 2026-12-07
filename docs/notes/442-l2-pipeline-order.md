@@ -38,7 +38,7 @@ supersedes: []
   - `test_one_l2_round_links_same_attack_burst_and_analyzes_once`: 구현 전 실패 → 구현 후 통과
   - `test_inline_index_failure_keeps_link_and_next_tickets_wait_without_failures`: 구현 전 실패 → 구현 후 통과
   - `test_ticket_linked_after_review_ready_sends_incident_back_to_analysis`: 구현 전후 모두 통과(D-028 회귀 확인)
-- #441 머지 뒤 rebase한 상태에서 `PYTHONUTF8=1`로: `uv run ruff format --check .`, `uv run ruff check .` 통과. `uv run pytest` 3424 통과. `uv run pytest -m db` 918 통과.
+- #443 머지 뒤 `origin/main`으로 rebase한 상태에서 `PYTHONUTF8=1`로: `uv run ruff format --check .`, `uv run ruff check .` 통과. `uv run pytest -m db` 960 통과. `uv run pytest`는 3624 통과·56 실패였는데, 실패는 모두 `tests/ingest/unit/test_config.py`·`test_main_warnings.py`이고 로컬 `config/local.toml`의 수집 설정 때문이다. `local.toml`이 없는 worktree에서는 이 브랜치와 `origin/main` 모두 두 파일 58건이 통과한다.
 - 측정: 가짜 LLM·메모리 벡터 store·임시 DB로 실제 `[executor.l2]` 바퀴(`_round()`)를 돌려 같은 공격 Ticket 5건의 연결·분석 횟수를 셌다(측정 스크립트는 레포 밖에 둠). 왼쪽은 #441이 들어간 `origin/main`, 오른쪽은 이 브랜치다.
 
   | 지표 | S1 5건 동시 | S2 바퀴마다 1건 | S3 2+2+1건 |
