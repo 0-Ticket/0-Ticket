@@ -42,5 +42,6 @@ supersedes: []
   - `uv run ruff check .`: 통과
   - `uv run pytest`: 3856 통과, 56 실패. 실패는 모두 `tests/ingest/unit/test_config.py`(52)·`test_main_warnings.py`(4)이고, `config/local.toml`이 없는 worktree에서는 이 두 파일 58건이 통과한다.
   - `uv run pytest -m db tests/test_l2_branch_db.py tests/test_l2_report_evidence_db.py`: 82 통과
+  - `uv run pytest -m db`(전체): 994 통과
 - `uv run pytest -m llm --collect-only tests/test_l2_unanalyzed_candidate_llm.py`로 수집만 확인했다. 실제 LLM은 부르지 않았다. `_rejects_null_arguments()`는 가짜 함수 4종(옛·새 시그니처 × 버림·통과)으로 True·False를 확인했다.
 - 실제 LLM 확인(계획 완료 기준의 사람 확인 항목)은 아직 하지 않았다.
