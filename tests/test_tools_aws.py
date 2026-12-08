@@ -1112,7 +1112,7 @@ def test_aws_calls_do_not_count_as_siem_lookups() -> None:
             "outcome": "ok",
         }
     ]
-    assert summarize_lookup(rows) == ([], 0)
+    assert summarize_lookup(rows, window={"from": 0, "to": 1}) == ([], 0)
 
 
 def test_tool_error_reasons_are_short_names() -> None:

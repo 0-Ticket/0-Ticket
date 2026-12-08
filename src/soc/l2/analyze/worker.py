@@ -3,6 +3,7 @@
 import os
 from collections.abc import Callable
 from datetime import UTC, datetime
+from itertools import chain
 from typing import Any
 
 import psycopg
@@ -21,17 +22,26 @@ from soc.tools.siem import TARGET_FILTERS
 
 Run = Callable[[AgentTask], AgentResult]
 _RETRYABLE_REPORT_FAILURES = {"provider_error", "rate_limited", "log_error"}
+# query_siem의 공통 인자. 필터는 대상별 목록(TARGET_FILTERS)에서 가져온다
+_COMMON_QUERY_KEYS = frozenset({"target", "start_ms", "end_ms", "sort", "limit"})
+_QUERY_KEYS = _COMMON_QUERY_KEYS | set(chain.from_iterable(TARGET_FILTERS.values()))
+_EVIDENCE_KEYS = _COMMON_QUERY_KEYS | set(TARGET_FILTERS["evidence"])
 
 
 def should_retry_report(failure: str | None) -> bool:
     return failure in _RETRYABLE_REPORT_FAILURES
 
 
-def summarize_lookup(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
-    """성공한 evidence 조회만 보고 입력으로 줄인다. Agent Log 원문 히트는 넘기지 않는다."""
+def summarize_lookup(
+    rows: list[dict[str, Any]], *, window: dict[str, int]
+) -> tuple[list[dict[str, Any]], int]:
+    """성공한 evidence 조회만 보고 입력으로 줄인다. Agent Log 원문 히트는 넘기지 않는다.
+
+    값이 None인 인자는 "쓰지 않음"이라 뺀다(siem.py `_used_filters`와 같다). 모르는 키는 값이
+    None이어도 거부한다. 사건 구간(`window`)과 겹치지 않는 조회는 오류로 세지 않고 뺀다(#456).
+    """
     lookup = []
     errors = 0
-    allowed = set(TARGET_FILTERS["evidence"]) | {"target", "start_ms", "end_ms", "sort", "limit"}
     for row in rows:
         args, output = row["input"], row["output"]
         if row["name"] != "query_siem":
@@ -39,24 +49,29 @@ def summarize_lookup(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], 
         if row["outcome"] == "error":
             errors += 1
             continue
-        if not isinstance(args, dict) or row["outcome"] != "ok" or args.get("target") != "evidence":
+        if not isinstance(args, dict) or row["outcome"] != "ok" or not set(args) <= _QUERY_KEYS:
             continue
-        start, end = args.get("start_ms"), args.get("end_ms")
+        cleaned = {key: value for key, value in args.items() if value is not None}
+        if cleaned.get("target") != "evidence":
+            continue
+        start, end = cleaned.get("start_ms"), cleaned.get("end_ms")
         if (
             not isinstance(row["id"], str)
             or not row["id"].startswith("agl_")
-            or not set(args) <= allowed
+            or not set(cleaned) <= _EVIDENCE_KEYS
             or type(start) is not int
             or type(end) is not int
             or not 0 <= start < end
+            # 사건 구간과 겹치는 조회만 인정한다. to는 handle 시작 시각이라 end_ms가 넘을 수 있다
+            or not (start < window["to"] and end > window["from"])
             or any(
                 type(value) is not (int if key in ("status_code", "limit") else str)
                 or (isinstance(value, str) and not value)
-                for key, value in args.items()
+                for key, value in cleaned.items()
                 if key not in ("target", "start_ms", "end_ms")
             )
-            or ("sort" in args and args["sort"] not in ("time_asc", "time_desc"))
-            or ("limit" in args and args["limit"] < 1)
+            or ("sort" in cleaned and cleaned["sort"] not in ("time_asc", "time_desc"))
+            or ("limit" in cleaned and cleaned["limit"] < 1)
         ):
             continue
         if not isinstance(output, dict) or output.get("target") != "evidence":
@@ -81,7 +96,7 @@ def summarize_lookup(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], 
         lookup.append(
             {
                 "call_id": row["id"],
-                "query": args,
+                "query": cleaned,
                 "total": total,
                 "total_relation": relation,
                 "shown": len(hits),
@@ -185,7 +200,7 @@ class L2AnalyzeWorker:
                     "AND subject_id = %s AND kind = 'tool' ORDER BY seq",
                     (investigation.run_id, incident_id),
                 ).fetchall()
-            lookup, lookup_errors = summarize_lookup(rows)
+            lookup, lookup_errors = summarize_lookup(rows, window=context.window)
             if not lookup:
                 self._save_failure(
                     conn,

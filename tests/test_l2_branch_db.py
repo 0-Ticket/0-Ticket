@@ -1270,6 +1270,58 @@ def test_missing_lookup_uses_existing_failure_streak_and_never_reports(
     ] * 3
 
 
+def test_lookup_outside_the_incident_window_never_reports(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    """사건 구간과 겹치지 않는 조회만 있으면 missing_siem_query로 실패한다(#456)."""
+    database_url, sample = l2_database
+    incident_id = prepare_analyzing_incident(database_url, sample)
+    findings, _ = analysis_outputs(sample)
+    outside = json.loads(
+        (Path(__file__).parent / "fixtures" / "l2" / "lookup.json").read_text(encoding="utf-8")
+    )["outside"]
+    calls = []
+
+    def run(task):
+        calls.append(task.task)
+        result = replace(ok(findings), run_id=new_id("run"))
+        with psycopg.connect(database_url) as conn:
+            insert(
+                conn,
+                "agent_logs",
+                {
+                    **sample["agent_logs"][0],
+                    **outside,
+                    "id": new_id("agl"),
+                    "run_id": result.run_id,
+                    "stage": "l2",
+                    "subject_type": "incident",
+                    "subject_id": incident_id,
+                },
+            )
+        return result
+
+    analyzer = L2AnalyzeWorker(
+        database_url,
+        ANALYZE_SETTINGS,
+        max_range_days=7,
+        asset_statement_timeout_ms=5000,
+        attack_version="20.0",
+        run=run,
+        clock=lambda: to_datetime(sample["now"]),
+    )
+    analyzer.handle(incident_id)
+
+    with psycopg.connect(database_url) as conn:
+        details = conn.execute(
+            "SELECT details FROM incidents WHERE id = %s", (incident_id,)
+        ).fetchone()[0]
+        artifacts = conn.execute("SELECT count(*) FROM incident_artifacts").fetchone()[0]
+    assert calls == ["l2_investigate"]
+    assert artifacts == 0
+    assert [item["failure"] for item in details["l2_analyze"]["failures"]] == ["missing_siem_query"]
+
+
 def test_three_failures_hold_until_cooldown_even_if_ticket_updates_incident(
     l2_database: tuple[str, dict[str, Any]],
 ) -> None:

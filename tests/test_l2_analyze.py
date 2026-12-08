@@ -20,6 +20,7 @@ from soc.l2.analyze.worker import should_retry_report, summarize_lookup
 FIXTURE = Path(__file__).parent / "fixtures" / "l2" / "analyze.json"
 LOOKUP_FIXTURE = Path(__file__).parent / "fixtures" / "l2" / "lookup.json"
 INCIDENT_ID = "inc_01a19f93-1150-7000-8000-000000000003"
+WINDOW = {"from": 1793750000000, "to": 1793765000000}
 
 
 def sample() -> dict:
@@ -36,7 +37,7 @@ def test_lookup_accepts_zero_hits_and_distinguishes_hidden_hits() -> None:
         **rows["hit"],
         "input": {**rows["hit"]["input"], "limit": 1},
     }
-    lookup, errors = summarize_lookup([rows["zero"], limited_hit, rows["hidden"]])
+    lookup, errors = summarize_lookup([rows["zero"], limited_hit, rows["hidden"]], window=WINDOW)
 
     assert errors == 0
     assert [
@@ -64,11 +65,64 @@ def test_lookup_rejects_error_wrong_target_and_malformed_output() -> None:
         {**rows["hit"], "output": {**rows["hit"]["output"], "hits": [], "omitted": 0}},
         {**rows["hit"], "id": "not-an-agent-log"},
     ]
-    assert summarize_lookup(invalid) == ([], 3)
+    assert summarize_lookup(invalid, window=WINDOW) == ([], 3)
+
+
+def test_lookup_drops_null_arguments_from_query() -> None:
+    rows = lookup_sample()
+    lookup, errors = summarize_lookup([rows["nulls"]], window=WINDOW)
+
+    assert errors == 0
+    assert [item["call_id"] for item in lookup] == [rows["nulls"]["id"]]
+    assert lookup[0]["query"] == {
+        "target": "evidence",
+        "start_ms": 1793750400000,
+        "end_ms": 1793764800000,
+        "source_ip": "198.51.100.7",
+    }
+
+
+def test_lookup_rejects_unknown_key_even_when_null() -> None:
+    rows = lookup_sample()
+    assert summarize_lookup([rows["unknown_null"]], window=WINDOW) == ([], 0)
+
+
+def test_lookup_validates_only_non_null_arguments() -> None:
+    rows = lookup_sample()
+    bad_limit = {**rows["nulls"], "input": {**rows["nulls"]["input"], "limit": 0}}
+    bad_target_filter = {
+        **rows["nulls"],
+        "input": {**rows["nulls"]["input"], "alert_severity": "high"},
+    }
+    assert summarize_lookup([bad_limit, bad_target_filter], window=WINDOW) == ([], 0)
+
+
+def test_lookup_requires_overlap_with_incident_window() -> None:
+    rows = lookup_sample()
+    lookup, errors = summarize_lookup(
+        [rows["outside"], rows["straddle"], rows["zero"], rows["error"]], window=WINDOW
+    )
+
+    # 겹치지 않는 조회는 lookup에서 빠지고 오류로 세지도 않는다
+    assert errors == 1
+    assert [item["call_id"] for item in lookup] == [rows["straddle"]["id"], rows["zero"]["id"]]
+    assert summarize_lookup([rows["outside"]], window=WINDOW) == ([], 0)
+    # 경계: end_ms == from, start_ms == to는 겹치지 않는다
+    touching_start = {
+        **rows["zero"],
+        "input": {**rows["zero"]["input"], "start_ms": 1, "end_ms": WINDOW["from"]},
+    }
+    touching_end = {
+        **rows["zero"],
+        "input": {**rows["zero"]["input"], "start_ms": WINDOW["to"], "end_ms": WINDOW["to"] + 1},
+    }
+    assert summarize_lookup([touching_start, touching_end], window=WINDOW) == ([], 0)
 
 
 def test_report_task_receives_lookup_and_allows_its_agent_log_id() -> None:
-    lookup, errors = summarize_lookup([lookup_sample()["zero"], lookup_sample()["error"]])
+    lookup, errors = summarize_lookup(
+        [lookup_sample()["zero"], lookup_sample()["error"]], window=WINDOW
+    )
     task = make_report_task(
         INCIDENT_ID,
         attempt=1,

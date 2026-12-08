@@ -16,8 +16,9 @@
   복사해 쓰고, #446 전 커밋에서는 config/local.toml의 [llm](키는 LLM_API_KEY)을 쓴다.
   나머지 설정은 config/default.toml에 local.toml의 [llm]·[agent]만 얹고, SIEM은 이 파일의
   가짜(httpx.MockTransport)만 쓴다.
-- summarize_lookup()은 null 인자가 든 조회를 버려 실제 분석이 요약을 만들지 못한다. src가
-  고쳐지기 전까지 이 테스트는 null 인자를 뺀 뒤 넘긴다(두 버전에 똑같이).
+- summarize_lookup()이 null 인자가 든 조회를 버리는지는 실행할 때 합성 줄로 확인한다
+  (_rejects_null_arguments). 버리는 src에서만 null 인자를 뺀 뒤 넘기고,
+  고쳐진 src에서는 그대로 넘긴다. 버전 이름(before-442·after-442)으로 정하지 않는다.
 """
 
 import copy
@@ -398,6 +399,35 @@ def _without_null_arguments(row: dict[str, Any]) -> dict[str, Any]:
     return {**row, "input": {k: v for k, v in row["input"].items() if v is not None}}
 
 
+def _rejects_null_arguments(summarize: Any) -> bool:
+    """summarize가 null 인자가 든 query_siem 줄을 버리면 True다. 합성 줄 하나로 확인한다."""
+    probe = {
+        "id": "agl_probe",
+        "name": "query_siem",
+        "outcome": "ok",
+        "input": {
+            "target": "evidence",
+            "start_ms": 1000,
+            "end_ms": 2000,
+            "source_ip": "192.0.2.1",
+            "rule_name": None,
+            "limit": None,
+        },
+        "output": {
+            "target": "evidence",
+            "total": 0,
+            "total_relation": "eq",
+            "hits": [],
+            "omitted": 0,
+        },
+    }
+    kwargs = {}
+    if "window" in inspect.signature(summarize).parameters:
+        kwargs["window"] = {"from": 0, "to": 10_000}
+    lookup, _errors = summarize([probe], **kwargs)
+    return not lookup
+
+
 class Measurement:
     """임시 DB 하나에서 [executor.l2] 바퀴를 5건이 모두 연결될 때까지 돌린 한 회차."""
 
@@ -444,12 +474,16 @@ class Measurement:
 
         monkeypatch.setattr(analyze_module, "save_failure", save_failure)
 
+        # null 인자를 버리는 src에서만 뺀다. 고쳐진 src는 window 같은 인자를 그대로 받는다
         real_summarize_lookup = _REAL["summarize_lookup"]
-        monkeypatch.setattr(
-            analyze_module,
-            "summarize_lookup",
-            lambda rows: real_summarize_lookup([_without_null_arguments(row) for row in rows]),
-        )
+        if _rejects_null_arguments(real_summarize_lookup):
+            monkeypatch.setattr(
+                analyze_module,
+                "summarize_lookup",
+                lambda rows, **kwargs: real_summarize_lookup(
+                    [_without_null_arguments(row) for row in rows], **kwargs
+                ),
+            )
 
         analyze = analyze_module.build_worker(config)
         analyze._run = self._run
