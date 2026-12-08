@@ -26,6 +26,7 @@ Gemini 도구 호출 서명은 SDK가 되돌려 보내므로 코드를 더하지
 - Gemini 서명은 입력 글자 수 예산(`max_input_chars`)에 함께 센다. 실제 크기는 재지 않았다.
 - 2026-12-08 실제 `gemini-3.6-flash`: `medium` 연결 확인은 통과, `low`는 응답이 없어 시간 초과였다. 이슈의 HTTP 400은 재현되지 않았고 원인을 모른다.
 - 연결 확인의 60초는 요청 하나가 아니라 확인 전체의 제한이다(바꾸지 않았다).
+- 화면 테스트 `ticket-detail.test.tsx`의 "the original alert summaries come with the ticket"가 마무리 검사에서 한 번 실패했다. 다시 돌린 3번은 통과했고 `origin/main` 사본 5번도 통과했다. 원인은 확인하지 않았다(`447-llm-settings-page.md`에 `ticket-detail`이 가끔 실패한다고 적혀 있다).
 
 ## 확인 방법
 
