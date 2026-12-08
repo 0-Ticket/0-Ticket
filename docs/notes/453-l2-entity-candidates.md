@@ -10,6 +10,14 @@ supersedes: []
 
 ## 한 일
 
+**바뀐 것 한 줄**: L2가 Ticket을 Incident에 붙일 때, "글이 비슷한 Ticket"(Qdrant 벡터 유사도)을 후보로
+고르던 것을 "같은 **공격자 측** 엔티티를 가진 Ticket"으로 바꿨다.
+
+왜: 벡터 유사도는 글이 닮았는지만 보니 같은 공격자의 다른 단계(웹쉘 → C2 통신)를 놓치고, 글이 닮은 다른
+공격을 후보로 올렸다. 또 어느 IP가 공격자 쪽인지 보지 않아 **침해된 우리 호스트의 IP로 서로 다른 공격을
+묶을 위험**이 있었다. 그래서 Alert마다 통신 방향을 읽어 공격자 쪽 엔티티만 연결 근거로 쓰고, 그 근거가
+얼마나 확실한지(trusted·weak)를 LLM에 함께 준다. 이와 함께 Incident당 Ticket 10개 상한을 없앴다.
+
 계획(`docs/plans/453-l2-entity-candidates.md`)의 개발 순서대로 했다. D-103이 근거다.
 
 1. **정규화가 방향 근거를 남긴다.** `src/soc/normalize/mapping.py`의 finding 경로가 Alert `details`에
@@ -37,9 +45,18 @@ supersedes: []
 7. **설정.** `[l2.branch]`는 `max_candidates`·`max_calls_per_cycle`·`max_failures`·
    `failure_retry_delay_ms` 네 개만 남았고 `[executor.l2]`에서 색인 워커가 빠졌다.
    `l2_classify`의 `search_similar_cases` 허용도 빠졌다. 새 환경변수는 없다.
-8. **화면·API.** 저장되는 경로에 `strength`가 붙어 `GraphPath.strength`를 더하고 TS 계약을 다시 만들었다.
-   `no_candidate` 사유 문구를 더했다. 옛 벡터 기록의 `vector_score`·`representative_ticket_id`·
+8. **화면·API.** 저장되는 경로에 `strength`가 붙어 `GraphPath.strength`를 더하고 TS 계약을 다시
+   만들었다(D-003). 분류 근거 화면(`incident/basis.tsx`)이 경로마다 "(근거 확인)"·"(약한 근거)"를
+   붙이고, 후보가 없던 분류에는 `no_candidate` 문구를 보여 준다. 옛 벡터 기록의 `vector_score`·`representative_ticket_id`·
    `vector_only`는 그대로 두어 지난 Ticket의 표시가 바뀌지 않는다.
+
+## 개발 중에 찾아 고친 것
+
+- **방향을 모를 때 역할 없는 엔티티가 trusted로 이어졌다.** `join_keys()`가 바깥쪽 역할을
+  `_OUTSIDE_ROLE.get(direction)`으로 구하는데 `unknown`에서는 그 값이 `None`이라 `role is None`인
+  엔티티가 `role == outside`에 걸렸다. `role is None`을 먼저 걸러내고, 방향을 모르는 사례
+  (`no-direction-evidence`)에 역할 없는 엔티티를 넣어 샘플로 막았다. 단위 테스트
+  `test_non_attacker_entities_do_not_connect_tickets[None]`이 이 회귀를 잡는다.
 
 ## 계획과 달라진 점
 
@@ -56,6 +73,12 @@ supersedes: []
 - **`src/soc/l2/branch/embed.py`는 남겼다.** 계획은 지우기로 적었지만 운영자 명령 `reindex`·
   `index_one`이 `embedding_text`를 쓴다. 분류는 이 모듈을 부르지 않는다. 운영자 명령과 함께
   폐기하는 것이 별도 작업이다.
+- **"저장 직전 후보 변경"은 `cases.json`이 아니라 `tests/test_l2_branch_db.py`에서 확인한다.**
+  계획은 `cases.json` 샘플로 적었지만, 그 자리에 있던 `6c-incident-fills-during-model-run`은 Ticket 상한
+  경합이라 상한과 함께 없어졌고 시나리오 하네스에는 모델 실행 중 DB를 바꾸는 장치가 없다(`race_fill` 키는
+  읽는 코드가 없었다). 대신 `branch.json` 손샘플로 `test_save_rechecks_the_candidate_members_it_read`
+  (멤버 unlink·제외·Incident 종결·Ticket 추가 4가지)와 `test_candidate_closed_during_model_run_restarts_finish`
+  를 두었다.
 - **없어진 동작의 테스트는 지웠다.** 색인 대기(`index_pending`·`index_failed`)·`index_ready`·벡터 후보·
   저장 직후 인라인 색인·`incident_full` 테스트 13건이다. 운영자 `reindex`·`check`는 테스트 하나
   (`test_operator_reindex_and_check_still_repair_the_classify_index`, `qdrant` 마커)로 남겼다.
@@ -72,6 +95,12 @@ supersedes: []
   코드 양쪽에서 돈다(`HAS_CLASSIFY_INDEX`로 색인 워커·대기 행·Qdrant 준비를 건너뛴다). 출력 `version`이
   `after-453`이면 이 코드, `after-442`·`before-442`면 그 전 코드다. 완료 기준의 Q4·Q5 전·후 10회 측정은
   실제 모델 호출이 드니 사람이 돌리고 수치를 이 파일에 덧붙인다.
+- **머지 전에 팀 승인이 필요하다.** `docs/architecture.md`의 Incident 정의를 "관측 가능한 근거상 같은
+  공격 주체의 활동"으로 바꾸는 것과 Incident당 Ticket 상한 제거가 승인 전제다(D-103). 이 브랜치는
+  `architecture.md`를 바꾸지 않았다. 승인되면 그 문서를 고치는 것이 다음 사람의 일이다.
+- **운영자 색인 명령의 테스트는 한 건만 남았고 `qdrant` 마커다.**
+  `test_operator_reindex_and_check_still_repair_the_classify_index`는 기본 실행에서 빠지므로
+  Qdrant를 띄우고 `-m qdrant`로 돌려야 확인된다. `reindex`·`check`·`index_one`을 폐기할 때 함께 지운다.
 - **Incident가 커질 수 있다.** 상한이 없어 Ticket이 10개를 넘고, L2 분석 입력은 예산까지만 들어간다.
   `omitted_tickets`가 자주 0이 아니면 분석 입력 선별이 새 안건이다(지금은 Ticket 순서대로 자른다).
 
