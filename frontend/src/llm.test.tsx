@@ -68,37 +68,56 @@ test("status, banner, list and stage rail come from the API as text", async () =
   api();
   show("/llm");
   expect(
-    await screen.findByText("LLM 미설정 작업 5개: 해당 워커 대기 중"),
+    await screen.findByText("LLM 대기 작업 5개: 미설정 3개, 키 확인 필요 2개"),
   ).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "LLM 설정" })).toBeInTheDocument();
   expect(screen.getByText("••••abcd")).toBeInTheDocument();
+  expect(screen.getByText("알럿 1차 판정 외 2개")).toBeInTheDocument();
   expect(document.querySelector("b")).toBeNull();
-  const cards = (state = "") =>
-    document.querySelectorAll(`[data-worker]${state}`);
-  expect(cards()).toHaveLength(10);
-  expect(cards('[data-state="waiting"]')).toHaveLength(4);
-  expect(cards('[data-state="free"]')).toHaveLength(4);
-  expect(screen.getAllByText("LLM 불필요")).toHaveLength(4);
+  const workers = (root: ParentNode) =>
+    [...root.querySelectorAll("[data-worker]")].map((c) =>
+      c.getAttribute("data-worker"),
+    );
+  const main = screen.getByRole("list", { name: "분석 파이프라인" });
+  expect(workers(main)).toEqual(["l1_judge", "l2_branch", "l2_analyze"]);
+  expect(workers(document)).toHaveLength(6);
+  expect(main).toHaveTextContent(/^INPUTTicket 컨텍스트.*OUTPUT분석 결과$/);
+  expect(screen.getAllByText("2개 작업 필요")).toHaveLength(2);
+  expect(screen.getByText("L1 판정 워커")).toBeInTheDocument();
+  expect(screen.getByText("L2 분석 워커")).toBeInTheDocument();
   expect(screen.getAllByText("연결 완료")).toHaveLength(3);
   expect(screen.getAllByText("키 확인 필요")).toHaveLength(2);
   expect(screen.getAllByText("미연결")).toHaveLength(3);
-  expect(screen.getByText("사람 승인")).toBeInTheDocument();
+  const states = (state: string) =>
+    document.querySelectorAll(`.llm-card[data-state="${state}"]`);
+  expect(states("ready")).toHaveLength(3);
+  expect(states("key")).toHaveLength(2);
+  expect(states("missing")).toHaveLength(3);
+  // Arrows reach across the workers that are not drawn.
+  const edge = (name: string) =>
+    document.querySelector(`[data-edge="${name}"]`);
+  expect(edge("l1_judge>l2_branch")).not.toBeNull();
+  expect(edge("l2_branch>l2_analyze")).not.toBeNull();
+  expect(edge("l3_hunt_hypothesize>l3_hunt_verify")).not.toBeNull();
   expect(screen.getByText("위협 발견 → L2 분석")).toBeInTheDocument();
-  expect(screen.queryByText(/Case 반영/)).toBeNull();
-  const main = screen.getByRole("list", { name: "분석 파이프라인" });
-  expect(
-    [...main.querySelectorAll("[data-worker]")].map((c) =>
-      c.getAttribute("data-worker"),
+  expect(screen.getByText("이벤트 정규화")).toBeInTheDocument();
+  expect(screen.queryByText(/LLM 불필요|사람 승인/)).toBeNull();
+});
+
+test("the banner leaves out a count of zero", async () => {
+  api();
+  server.use(
+    http.get("*/api/llm/status", () =>
+      HttpResponse.json({
+        ...llm.status,
+        slots: llm.status.slots.map((s) => ({ ...s, ready: !!s.llm_id })),
+      }),
     ),
-  ).toEqual([
-    "normalize",
-    "ticketing",
-    "l1_judge",
-    "l2_ticket_index",
-    "l2_branch",
-    "l2_analyze",
-    "case_index",
-  ]);
+  );
+  show("/llm");
+  expect(
+    await screen.findByText("LLM 대기 작업 3개: 미설정 3개"),
+  ).toBeInTheDocument();
 });
 
 test("a missing master key is explained", async () => {
@@ -304,8 +323,8 @@ test("a saved connection updates the banner and the pipeline", async () => {
   fireEvent.click(button("연결 확인"));
   await screen.findByText("연결 확인에 성공했어요");
   fireEvent.click(button("저장"));
-  await waitFor(() => expect(screen.queryByText(/LLM 미설정 작업/)).toBeNull());
+  await waitFor(() => expect(screen.queryByText(/LLM 대기 작업/)).toBeNull());
   expect(
-    document.querySelectorAll('[data-worker][data-state="waiting"]'),
+    document.querySelectorAll('.llm-card:not([data-state="ready"])'),
   ).toHaveLength(0);
 });
