@@ -308,12 +308,14 @@ def test_web_domain_does_not_make_success_a_threat_criterion() -> None:
 
 
 def test_l2_stage_prompt_checks_blocked_or_succeeded_in_analysis() -> None:
+    # 차단·성공 확인 규칙은 l2.md에서 조사·보고 프롬프트로 옮겼다(#456). l2.md는 분류에도 합성된다
     text = compose_instructions(make_task(stage="l2"), max_turns=12)
-    assert "분석 작업의 영향 범위" in text  # 분석 작업으로 한정한 문구(이 파일은 분류에도 합성된다)
-    assert "응답 코드나 성공·실패 기록" in text  # HTTP 밖의 Incident도 읽을 수 있는 표현
-    assert "차단됐는지 성공했는지" in text
-    assert "조사에서는 확인하지 못했다고 쓰고" in text  # 보고 표기는 l2_report.md 규칙과 같다
-    assert "보고에서는 verdict를 inconclusive로" in text
+    assert "분류 작업에서는" in text
+    investigate = l2_task_prompt("l2_investigate").text
+    report = l2_task_prompt("l2_report").text
+    assert "응답 코드나 성공·실패 기록" in investigate  # HTTP 밖의 Incident도 읽을 수 있는 표현
+    assert "확인하지 못했다고 timeline에 쓴다" in investigate  # 조사 표기
+    assert "차단됐는지 성공했는지 확인하지 못했으면 verdict는 inconclusive로 두고" in report
 
 
 def test_l2_report_prompt_keeps_blocked_attempts_open() -> None:
@@ -394,3 +396,38 @@ def test_l2_report_prompt_does_not_let_zero_results_pick_not_threat() -> None:
     text = l2_task_prompt("l2_report").text
     assert "0건이라는 사실만으로 verdict를 not_threat으로 고르지 않는다" in text
     assert "verdict는 inconclusive로 둔다" in text
+
+
+# 분류 태스크는 조사·보고 전용 줄을 받지 않는다(#456)
+
+
+def test_l2_report_prompt_has_local_intel_tools_and_no_tool_ban() -> None:
+    text = l2_task_prompt("l2_report").text
+    assert "도구는 부르지 않는다" not in text
+    for name in ("get_attack_technique", "search_attack_techniques", "get_cve"):
+        assert name in text, name
+    assert "한 번만 확인한다" in text  # 같은 기법 ID나 CVE를 되풀이 조회하지 않는다
+
+
+def test_l2_report_prompt_requires_evidence_for_each_technique() -> None:
+    text = l2_task_prompt("l2_report").text
+    assert "근거가 없는 기법은 붙이지 않는다" in text
+    assert "확정은 사람이 한다" in text
+
+
+def test_l2_investigate_prompt_checks_lookups_and_cve_through_tools() -> None:
+    text = l2_task_prompt("l2_investigate").text
+    assert "lookup_indicator" in text
+    assert "get_cve" in text
+    assert "not_in_kev" in text
+    assert "no_data" in text
+
+
+def test_l2_classify_instructions_leave_out_task_only_lines() -> None:
+    text = compose_instructions(
+        make_task(stage="l2", prompt=l2_task_prompt("l2_classify")), max_turns=12
+    )
+    assert "get_attack_technique" not in text
+    assert "lookup_indicator" not in text
+    assert "search_similar_cases" in text
+    assert "분류 작업에서는" in text
