@@ -207,6 +207,7 @@ def ok(output: dict[str, Any]) -> AgentResult:
         failure=None,
         detail=None,
         run_id="run_01a19f93-1150-7000-8000-000000000201",
+        usage={"turns": 1},
     )
 
 
@@ -217,6 +218,7 @@ def failed(kind: str) -> AgentResult:
         failure=kind,  # type: ignore[arg-type]
         detail=None,
         run_id="run_01a19f93-1150-7000-8000-000000000202",
+        usage={"turns": 1},
     )
 
 
