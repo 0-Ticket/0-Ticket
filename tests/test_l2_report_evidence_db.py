@@ -379,7 +379,7 @@ def test_resumed_report_reloads_issued_evidence_without_querying_siem_again(
         conn.execute(
             "UPDATE raw_records SET original_text = %s "
             "WHERE siem_profile = 'elk-evidence' AND siem_ref = %s",
-            (json.dumps(source("sur-0001", source={"ip": changed_ip})), ref("sur-0001")),
+            (json.dumps(doc("sur-0001", source={"ip": changed_ip})), ref("sur-0001")),
         )
 
     restarted = Case(url, sample, monkeypatch)
