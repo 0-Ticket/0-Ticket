@@ -24,12 +24,15 @@ supersedes: []
 
 ## 다음 사람이 알아야 할 것
 
-- **알려진 위험(계획 "알려진 위험")은 배포 뒤 사람이 본다.** 이 수정으로 보고 → 근거 발급 → 분석 요약 → 다음 분류 경로가 운영에서 처음 돈다. 같은 공격의 분리(#445 측정 6/10, #453 머지 뒤 다시 확인), `evidence_id_error` 같은 보고 실패, 비용·쓰기 증가가 나타날 수 있다.
-- **`missing_siem_query`의 원인 가리기.** 이제 다음 세 경우가 모두 같은 실패다: 조회를 안 했음, 조회가 오류로 끝났음, 조회가 사건 구간 밖이었음(초 단위 `start_ms` 같은 단위 오류 포함). 그 run의 Agent Log(`agent_logs` `kind='tool'`, `name='query_siem'`)에서 `outcome`과 `input`의 `start_ms`·`end_ms`를, 실패 기록의 시각과 Incident 근거 시각 − `[l2] lookback_ms`와 비교하면 가려진다.
+- **알려진 위험(계획 "알려진 위험")은 배포 뒤 사람이 본다.** 이 수정으로 보고 → 근거 발급 → 분석 요약 → 다음 분류 경로가 운영에서 처음 돈다. 같은 공격의 분리(#445 측정 6/10. #445는 #453 전 코드에서 쟀으므로, #453의 엔티티 후보 방식(이 브랜치의 기반 `05d0484`에 이미 들어 있음)에서 다시 재야 한다), `evidence_id_error` 같은 보고 실패, 비용·쓰기 증가가 나타날 수 있다.
+- **`missing_siem_query`의 원인 가리기.** 이제 다음 세 경우가 모두 같은 실패다: 조회를 안 했음, 조회가 오류로 끝났음, 조회가 사건 구간 밖이었음(초 단위 `start_ms` 같은 단위 오류 포함). 그 run의 Agent Log(`agent_logs` `kind='tool'`, `name='query_siem'`)에서 `outcome`과 `input`의 `start_ms`·`end_ms`를, 실패 기록의 시각과 Incident 근거 시각 − `[l2.analyze] lookback_ms`와 비교하면 가려진다.
 - 사건 구간 `to`는 `handle()` 시작 시각이다. 조사가 그 뒤 시각까지 조회해도 `start_ms`가 `to`보다 앞이면 인정된다(포함이 아니라 겹침).
 - `l2.md`가 바뀌어 `l2_classify`·`l2_investigate`·`l2_report`의 `prompt_version`이 모두 바뀌었다. 분류에 들어가는 분류 지시는 그대로이고, 분류 합성 텍스트에서 ATT&CK·평판 줄이 빠졌다.
-- `l2.md`에 남은 분류 줄은 #453 이후 `l2_classify.md`로 옮길지 따로 정한다(이 이슈 범위 밖).
-- #453(PR #455)과 `tests/test_agent_prompts.py`를 함께 고친다. 늦게 머지되는 쪽이 rebase한다.
+- **후속 정리 후보(이 이슈 범위 밖).** `l2.md`에 남은 두 줄을 옮길지 따로 정한다.
+  - 분류 줄: `l2_classify.md`로 옮길지.
+  - `search_similar_cases` 줄: #453(D-103)이 `l2_classify`의 허용 도구에서 이 도구를 뺐으므로, 지금은 `l2_investigate`만 쓰는 도구의 설명이다. `l2_investigate.md`로 옮길지.
+  - 확정 계획은 #453이 열려 있던 때 기준이라 두 줄을 남겼다. `test_l2_classify_instructions_leave_out_task_only_lines`가 분류 합성 텍스트에 `search_similar_cases`가 있는지 보는 것도 그 때문이다. 옮기면 이 검사도 함께 바꾼다.
+- 이 브랜치는 #453(PR #455, `05d0484`)이 머지된 `origin/main`에서 분기했다. `05d0484`는 `tests/test_agent_prompts.py`를 건드리지 않아 그쪽과 겹치는 곳은 없다. 계획 파일의 "#455와 함께 고친다"는 확정 시점 기준 문구다.
 - 로컬에 `config/local.toml`이 있으면 `tests/ingest/unit/test_config.py`·`test_main_warnings.py` 56건이 실패한다. 이 변경과 무관하다(아래 "확인 방법").
 
 ## 확인 방법
