@@ -1,4 +1,4 @@
-"""모든 유사 Ticket 후보를 이어서 검토하고 Incident 분류를 저장하는 L2 워커."""
+"""공격자 측 엔티티 후보를 모두 검토하고 Incident 분류를 저장하는 L2 워커(#453, D-103)."""
 
 import logging
 import os
@@ -12,23 +12,17 @@ from psycopg.types.json import Jsonb
 
 from soc.agent import AgentResult, AgentTask, run_agent
 from soc.l2.branch import build_branch
-from soc.l2.branch.candidates import IndexWriteFailed, find_candidates, index_ready
+from soc.l2.branch.candidates import candidate_context
 from soc.l2.branch.decide import Candidate, Decision, make_task, resolve_decision
-from soc.l2.branch.embed import embedding_text
 from soc.l2.branch.graph import read_graph
-from soc.l2.branch.index import index_one
-from soc.l2.branch.runtime import BranchService, get_service
 from soc.l2.branch.store import save_branch
 from soc.l2.config import BranchSettings, read_settings
-from soc.store import StoreError
-from soc.store.config import StoreSettings
-from soc.store.config import read_settings as read_store_settings
 
 Run = Callable[[AgentTask], AgentResult]
 _RETRYABLE_DEPENDENCY_FAILURES = {"provider_error", "rate_limited", "log_error"}
 _LOGGER = logging.getLogger(__name__)
 # 분류 방식(묶음 비교·승자 종료 규칙)이 바뀌면 올린다. 다른 버전이 저장한 진행은 이어 가지 않는다.
-CLASSIFY_VERSION = 2
+CLASSIFY_VERSION = 3
 
 
 class BranchFailure(Exception):
@@ -42,20 +36,20 @@ class _BranchDependencyWait(Exception):
         super().__init__(reason)
 
 
-def _snapshot(vectors: Any) -> list[dict[str, Any]]:
+def _snapshot(candidates: Any) -> list[dict[str, Any]]:
+    """후보 Incident와 그때 이어져 있던 Ticket 전부. 유사도 점수는 없다(D-103)."""
     return [
         {
             "incident_id": item.incident["id"],
-            "ticket_id": item.ticket_id,
-            "score": round(item.score, 6),
+            "ticket_ids": list(item.incident["ticket_ids"]),
             "updated_at": item.incident["updated_at"],
         }
-        for item in vectors
+        for item in candidates
     ]
 
 
 def _same_candidates(previous: list[dict[str, Any]] | None, current: list[dict[str, Any]]) -> bool:
-    """후보 Incident·대표 Ticket·점수가 같으면 같은 후보다. updated_at 변화는 무시한다.
+    """후보 Incident와 이어진 Ticket이 같으면 같은 후보다. updated_at 변화는 무시한다.
 
     Incident 내용이 바뀌어도 후보 집합이 같으면 진행을 이어 간다. 종료·상한·소속 변경은
     후보 재조회와 저장 직전 검증이 따로 잡는다.
@@ -65,8 +59,8 @@ def _same_candidates(previous: list[dict[str, Any]] | None, current: list[dict[s
     return [_candidate_key(item) for item in previous] == [_candidate_key(item) for item in current]
 
 
-def _candidate_key(item: dict[str, Any]) -> tuple[Any, Any, Any]:
-    return (item.get("incident_id"), item.get("ticket_id"), item.get("score"))
+def _candidate_key(item: dict[str, Any]) -> tuple[Any, Any]:
+    return (item.get("incident_id"), tuple(item.get("ticket_ids", ())))
 
 
 @dataclass(frozen=True)
@@ -75,8 +69,6 @@ class L2BranchWorker:
     settings: BranchSettings
     run: Run = run_agent
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
-    store_settings: StoreSettings | None = None
-    service: BranchService | None = None
 
     stage = "l2"
     name = "l2_branch"
@@ -106,62 +98,23 @@ class L2BranchWorker:
             if row is None or row[0] != "escalated" or row[1] and int(row[1]) > now_ms:
                 return
             try:
-                service = self.service or get_service(self.store_settings)  # type: ignore[arg-type]
-                if not index_ready(conn, service):
-                    _mark_index_pending(conn, ticket_id)
-                    return
                 context = build_branch(conn, ticket_id)
-                vectors = find_candidates(
-                    conn,
-                    service,
-                    embedding_text(context),
-                    ticket_id,
-                    min_score=self.settings.min_score,
-                    max_incident_tickets=self.settings.max_incident_tickets,
-                )
-                sources = tuple(
-                    {
-                        "kind": "alert",
-                        "id": alert["details"]["id"],
-                        "entities": alert["details"]["entities"],
-                    }
-                    for alert in context.alerts
-                )
-                if not sources and context.hunt is not None:
-                    sources = (
-                        {
-                            "kind": "hunt",
-                            "id": context.hunt["id"],
-                            "entities": context.hunt["entities"],
-                        },
-                    )
                 graph = read_graph(
                     conn,
                     ticket_id,
-                    sources,
-                    now,
-                    candidate_window_ms=self.settings.candidate_window_ms,
+                    _sources(context),
                     max_candidates=self.settings.max_candidates,
-                    max_incident_tickets=self.settings.max_incident_tickets,
-                    incident_ids=tuple(item.incident["id"] for item in vectors),
                 )
-                paths = {candidate.incident_id: candidate.paths for candidate in graph.candidates}
                 candidates = tuple(
                     Candidate(
                         item.incident,
-                        paths.get(item.incident["id"], ()),
-                        item.target_hosts,
-                        item.ticket_id,
-                        item.score,
-                        item.first_seen_at,
-                        item.last_seen_at,
-                        item.destinations,
-                        item.attack_types,
-                        item.detection_names,
+                        item.paths,
+                        matched_entities=item.matched_entities,
+                        **candidate_context(conn, item.incident),
                     )
-                    for item in vectors
+                    for item in graph.candidates
                 )
-                snapshot = _snapshot(vectors)
+                snapshot = _snapshot(candidates)
                 previous = context.ticket["details"].get("l2_branch", {})
                 progress = (
                     previous.get("progress", {})
@@ -170,7 +123,7 @@ class L2BranchWorker:
                 )
                 state = {
                     "coverage": "complete",
-                    "reason": graph.reason if candidates else "no_similar_candidate",
+                    "reason": graph.reason if candidates else "no_candidate",
                     "paths": list(graph.paths[:50]),
                     "candidates": snapshot,
                     "snapshot": snapshot,
@@ -181,22 +134,17 @@ class L2BranchWorker:
                     self._finish(
                         conn,
                         context,
-                        Decision(None, "vector_default", "no_similar_candidate"),
+                        Decision(None, "default", "no_candidate"),
                         state,
                         now_ms,
-                        service,
                         snapshot,
                     )
                     return
-                self._classify(conn, context, candidates, state, now_ms, service, snapshot)
+                self._classify(conn, context, candidates, state, now_ms, snapshot)
             except _BranchDependencyWait as exc:
                 self._wait_for_dependency(
                     conn, ticket_id, exc.reason, clear_progress=exc.clear_progress
                 )
-            except IndexWriteFailed:
-                self._wait_for_dependency(conn, ticket_id, "index_failed")
-            except StoreError:
-                self._wait_for_dependency(conn, ticket_id, StoreError.__name__)
             except BranchFailure as exc:
                 _failure(
                     conn,
@@ -221,7 +169,6 @@ class L2BranchWorker:
         candidates: tuple[Candidate, ...],
         state: dict[str, Any],
         now_ms: int,
-        service: BranchService,
         snapshot: list[dict[str, Any]],
     ) -> None:
         by_id = {candidate.incident["id"]: candidate for candidate in candidates}
@@ -250,9 +197,7 @@ class L2BranchWorker:
                     batch,
                     {
                         "coverage": "complete",
-                        "reason": "paths_found"
-                        if any(item.paths for item in batch)
-                        else "vector_only",
+                        "reason": "paths_found",
                         "phase": progress["phase"],
                     },
                 )
@@ -276,7 +221,7 @@ class L2BranchWorker:
             if len(winners) <= 1:
                 # 승자가 없으면 새 Incident, 한 명이면 마지막 묶음이 new여도 그 승자를 쓴다
                 winner = Decision(winners[0] if winners else None, "agent", None)
-                self._finish(conn, context, winner, state, now_ms, service, snapshot)
+                self._finish(conn, context, winner, state, now_ms, snapshot)
                 return
             progress = self._new_progress("final", winners)
             state["progress"] = progress
@@ -300,31 +245,14 @@ class L2BranchWorker:
         decision: Decision,
         state: dict[str, Any],
         now_ms: int,
-        service: BranchService,
         snapshot: list[dict[str, Any]],
     ) -> None:
-        try:
-            if not index_ready(conn, service):
-                # 색인이 끝날 때까지 기다린 진행은 믿지 않고 다음 주기에 처음부터 다시 분류한다.
-                state["coverage"] = "incomplete"
-                state["reason"] = "index_pending"
-                state["progress"] = {}
-                _record(conn, context.ticket["id"], state)
-                return
-            fresh = find_candidates(
-                conn,
-                service,
-                embedding_text(context),
-                context.ticket["id"],
-                min_score=self.settings.min_score,
-                max_incident_tickets=self.settings.max_incident_tickets,
-                with_context=False,
-            )
-        except IndexWriteFailed:
-            raise _BranchDependencyWait("index_failed", clear_progress=True) from None
-        except StoreError:
-            # 마무리 검증에 실패한 진행은 복구 뒤 처음부터 다시 검토한다.
-            raise _BranchDependencyWait(StoreError.__name__, clear_progress=True) from None
+        fresh = read_graph(
+            conn,
+            context.ticket["id"],
+            _sources(context),
+            max_candidates=self.settings.max_candidates,
+        ).candidates
         if not _same_candidates(snapshot, _snapshot(fresh)):
             state["reason"] = "candidates_changed"
             state["progress"] = {}
@@ -336,27 +264,9 @@ class L2BranchWorker:
             "decision_fallback": decision.fallback,
         }
         details.pop("progress", None)
-        saved = save_branch(
-            conn,
-            context,
-            decision,
-            details,
-            now_ms=now_ms,
-            max_incident_tickets=self.settings.max_incident_tickets,
-        )
+        saved = save_branch(conn, context, decision, details, now_ms=now_ms)
         if not saved.saved and saved.reason:
             raise BranchFailure(saved.reason)
-        if saved.saved:
-            # save_branch의 트랜잭션은 이미 커밋됐다. 색인 실패는 failed_revision에 남고
-            # 다음 Ticket의 index_ready()가 index_failed 대기로 처리한다.
-            try:
-                index_one(conn, context.ticket["id"], service)
-            except Exception as exc:
-                _LOGGER.warning(
-                    "L2 branch inline index failed ticket_id=%s error=%s",
-                    context.ticket["id"],
-                    type(exc).__name__,
-                )
 
     def _wait_for_dependency(
         self,
@@ -383,20 +293,36 @@ class L2BranchWorker:
             )
 
 
+def _sources(context: Any) -> tuple[dict[str, Any], ...]:
+    """방향을 읽을 수 있게 엔티티와 함께 자산·details를 넘긴다(#453)."""
+    sources = tuple(
+        {
+            "kind": "alert",
+            "id": alert["details"]["id"],
+            "entities": alert["details"]["entities"],
+            "assets": alert["details"]["assets"],
+            "details": alert["details"],
+        }
+        for alert in context.alerts
+    )
+    if sources or context.hunt is None:
+        return sources
+    return (
+        {
+            "kind": "hunt",
+            "id": context.hunt["id"],
+            "entities": context.hunt["entities"],
+            "assets": [],
+            "details": None,
+        },
+    )
+
+
 def _record(conn: psycopg.Connection, ticket_id: str, state: dict[str, Any]) -> None:
     conn.execute(
         """UPDATE tickets SET details = jsonb_set(details, '{l2_branch}', %s),
         updated_at = now() WHERE id = %s AND status = 'escalated'""",
         (Jsonb(state), ticket_id),
-    )
-
-
-def _mark_index_pending(conn: psycopg.Connection, ticket_id: str) -> None:
-    """이전 진행·실패 횟수를 지우지 않고 색인 대기 사유만 덮어쓴다."""
-    _patch_branch_state(
-        conn,
-        ticket_id,
-        {"coverage": "incomplete", "reason": "index_pending"},
     )
 
 
@@ -447,8 +373,4 @@ def build_worker(config: dict[str, Any]) -> L2BranchWorker:
     database_url = os.environ.get("DATABASE_URL")
     if not database_url:
         raise ValueError("DATABASE_URL이 필요하다")
-    return L2BranchWorker(
-        database_url,
-        read_settings(config["l2"]),
-        store_settings=read_store_settings(config["store"]),
-    )
+    return L2BranchWorker(database_url, read_settings(config["l2"]))

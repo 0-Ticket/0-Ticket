@@ -19,8 +19,8 @@ class Candidate:
     incident: dict[str, Any]
     paths: tuple[dict[str, Any], ...]
     target_hosts: tuple[str, ...] = ()
-    ticket_id: str | None = None
-    score: float | None = None
+    # 양쪽을 이어 준 엔티티와 근거 강도: {"type", "value", "strength"}
+    matched_entities: tuple[dict[str, Any], ...] = ()
     first_seen_at: int | None = None
     last_seen_at: int | None = None
     destinations: tuple[str, ...] = ()
@@ -99,7 +99,6 @@ def resolve_decision(result: AgentResult, candidates: tuple[Candidate, ...]) -> 
         for node in path["nodes"]
         if node["kind"] == "ticket"
     }
-    shown.update(c.ticket_id for c in candidates if c.ticket_id)
     kept = tuple(dict.fromkeys(item for item in similar if item in shown))
     return Decision(incident_id, "agent", None, kept)
 
@@ -113,11 +112,8 @@ def _candidate_data(candidate: Candidate) -> dict[str, Any]:
         "ticket_count": len(incident["ticket_ids"]),
         "duration_ms": incident["updated_at"] - incident["created_at"],
         "paths": list(candidate.paths[:_MAX_PATHS]),
+        "matched_entities": list(candidate.matched_entities),
     }
-    if candidate.ticket_id is not None:
-        data["representative_ticket_id"] = candidate.ticket_id
-    if candidate.score is not None:
-        data["similarity_score"] = candidate.score
     # 값이 없으면 키를 생략해 빈 값이 "다름"으로 읽히지 않게 한다
     if candidate.first_seen_at is not None:
         data["first_seen_at"] = candidate.first_seen_at

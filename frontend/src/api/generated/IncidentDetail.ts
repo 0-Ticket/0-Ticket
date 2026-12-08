@@ -152,6 +152,7 @@ export type Coverage = "complete" | "incomplete" | "legacy" | "unknown";
 export type Reason = string | null;
 export type IncidentId1 = string;
 export type TicketId2 = string;
+export type Strength = ("trusted" | "weak") | null;
 export type Id6 = string;
 export type Kind1 = "ticket" | "alert" | "hunt" | "entity" | "incident";
 export type Type1 = string | null;
@@ -290,6 +291,7 @@ export interface IncidentTicketGraph {
 export interface GraphPath {
   incident_id: IncidentId1;
   ticket_id: TicketId2;
+  strength?: Strength;
   nodes: Nodes;
   edges: Edges;
 }

@@ -127,6 +127,8 @@ class GraphEdge(_Model):
 class GraphPath(_Model):
     incident_id: str
     ticket_id: str
+    # 공격자 측 근거의 강도. 벡터 분류 시절 경로에는 없다(#453, D-103)
+    strength: Literal["trusted", "weak"] | None = None
     nodes: list[GraphNode]
     edges: list[GraphEdge]
 
@@ -136,6 +138,7 @@ class IncidentTicketGraph(_Model):
     coverage: Literal["complete", "incomplete", "legacy", "unknown"]
     reason: str | None
     paths: list[GraphPath]
+    # 옛 벡터 분류 기록에만 값이 있다(#453, D-103)
     vector_only: bool = False
     candidate_count: int = 0
     vector_score: float | None = None

@@ -190,3 +190,33 @@ def test_tables_are_checked_by_name_so_guardduty_wins_over_suricata():
 def test_other_sources_are_unchanged_by_the_guardduty_table():
     assert normalize(alert({"event": {"module": "suricata"}})).source == "suricata"
     assert normalize(alert({"event": {"module": "modsecurity"}})).source == "modsecurity"
+
+
+# --- 방향 근거(#453) ---
+
+
+def test_details_keep_the_source_kind_for_every_alert():
+    assert normalize(alert({"event": {"module": "suricata"}})).row["details"]["source_kind"] == (
+        "suricata"
+    )
+    assert normalize(alert({})).row["details"]["source_kind"] == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("direction", "expected"),
+    [("INBOUND", "inbound"), ("OUTBOUND", "outbound"), ("UNKNOWN", None), (None, None)],
+)
+def test_guardduty_network_direction_is_kept_in_lowercase(direction, expected):
+    source = {"guardduty": {"type": "x", "service": {"action": {"networkConnectionAction": {}}}}}
+    if direction is not None:
+        source["guardduty"]["service"]["action"]["networkConnectionAction"] = {
+            "connectionDirection": direction
+        }
+    details = normalize(alert(source)).row["details"]
+    assert details["source_kind"] == "guardduty"
+    assert details.get("network_direction") == expected
+
+
+def test_non_guardduty_alerts_have_no_network_direction():
+    details = normalize(alert({"event": {"module": "modsecurity"}})).row["details"]
+    assert details == {"source_kind": "modsecurity"}

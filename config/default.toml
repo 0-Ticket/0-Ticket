@@ -81,7 +81,7 @@ workers = ["soc.l1.judge:build_worker"]
 interval_seconds = 10
 poll_limit = 10
 workers = [
-    "soc.l2.branch.index:build_worker", "soc.l2.branch:build_worker", "soc.l2.analyze:build_worker",
+    "soc.l2.branch:build_worker", "soc.l2.analyze:build_worker",
     "soc.case_index:build_worker",
 ]
 
@@ -138,7 +138,7 @@ max_limit = 100
 # 둔다. l2_classify와 l2_report에는 주지 않는다 — 그 태스크가 siem_ref를 인용해도 발급할 다음
 # 태스크가 없다(D-086).
 # SSH 점검 도구(#213): run_host_check는 l2_investigate·l3. [[tools.ssh.hosts]]가 비어 있으면 등록되지 않는다
-# 유사 사례 검색(#313, D-053): search_similar_cases는 l1·l2_classify. l3에 넣지 않는다.
+# 유사 사례 검색(#313, D-053): search_similar_cases는 l1·l2_investigate. l2_classify에서는 뺐다(D-103).
 # 환경변수 QDRANT_URL이 없으면 등록되지 않는다
 # 위협 인텔 조회(#309): lookup_indicator는 l1·l2_investigate. l3에 넣지 않는다(무료 키 분당 4건을
 # 헌팅이 쓰지 않게). 환경변수 VT_API_KEY가 없으면 등록되지 않는다
@@ -165,9 +165,9 @@ l1_ticket_judgment = [
     "get_alert", "get_event", "query_records",
     "query_siem", "get_raw", "lookup_indicator", "search_similar_cases",
 ]
-# 그래프 후보와 모델 판단만 하는 단계다. 심을 뒤지면 분류가 느려지고 발급할 다음 태스크도 없다
+# 엔티티 후보와 모델 판단만 하는 단계다. 심을 뒤지면 분류가 느려지고 발급할 다음 태스크도 없다
 l2_classify = [
-    "get_alert", "get_event", "query_records", "search_similar_cases",
+    "get_alert", "get_event", "query_records",
 ]
 l2_investigate = [
     "get_alert", "get_event", "query_records",
@@ -466,18 +466,14 @@ role_session_name = "soc-agent-readonly"
 #   regions = ["ap-northeast-2"]       # 조회할 수 있는 리전. 첫 값이 기본 리전이고 STS도 첫 값으로 부른다
 accounts = []
 
-# L2 Ticket 벡터·그래프 분류(#370, Incident 분류 방법 D-027).
+# L2 Ticket 분류(#453, Incident 분류 방법 D-103). 후보는 공격자 측 엔티티 일치로 찾는다.
+# 시간 창·유사도 하한·Incident당 Ticket 상한은 없다.
 [l2.branch]
-min_score = 0.7725
 max_calls_per_cycle = 3
 max_failures = 3
 failure_retry_delay_ms = 300000
-# 그래프 후보를 볼 열린 Incident의 updated_at 시간 창(밀리초)
-candidate_window_ms = 86_400_000
 # 모델 호출 한 번에 보여 줄 Incident 후보 수 상한.
 max_candidates = 5
-# Incident 하나에 연결할 Ticket 수 상한.
-max_incident_tickets = 10
 
 # L2 Incident 분석(#261, #270, #319). 연속 실패 3회에 held로 두고 1시간 뒤 재시도한다.
 [l2.analyze]

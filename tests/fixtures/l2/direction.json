@@ -1,0 +1,172 @@
+{
+  "_note": "손으로 만든 샘플이다. IP는 문서용 대역, 도메인은 example.com, 계정은 가짜 이름이다. 문서용 대역은 파이썬 ipaddress에서 is_global이 False라 '공인 IP 추정' 가지를 샘플로 밟을 수 없다. 그래서 추정은 자산 값이 어느 역할에 있는지로만 확인하고, 자산이 없으면 unknown이 기대값이다.",
+  "cases": [
+    {
+      "name": "modsecurity-inbound",
+      "why": "웹 요청은 밖에서 온다. details.source_kind만 보고 src를 공격자 쪽으로 둔다",
+      "details": {"source_kind": "modsecurity"},
+      "assets": [],
+      "entities": [
+        {"type": "ip", "value": "203.0.113.9", "role": "src"},
+        {"type": "ip", "value": "192.0.2.10", "role": "dst"},
+        {"type": "domain", "value": "Shop.Example.Com", "role": "dst"},
+        {"type": "host", "value": "web-01", "role": "target"},
+        {"type": "user", "value": "guest-01", "role": "actor"}
+      ],
+      "expect_direction": "inbound",
+      "expect_keys": [
+        ["ip", "203.0.113.9", "trusted"],
+        ["user", "guest-01", "weak"]
+      ]
+    },
+    {
+      "name": "guardduty-inbound",
+      "why": "network_direction이 inbound면 src가 바깥이다",
+      "details": {"source_kind": "guardduty", "network_direction": "inbound"},
+      "assets": [],
+      "entities": [
+        {"type": "ip", "value": "203.0.113.9", "role": "src"},
+        {"type": "ip", "value": "10.0.0.21", "role": "dst"},
+        {"type": "host", "value": "i-0abc", "role": "target"}
+      ],
+      "expect_direction": "inbound",
+      "expect_keys": [["ip", "203.0.113.9", "trusted"]]
+    },
+    {
+      "name": "guardduty-outbound",
+      "why": "우리 쪽에서 나간 연결의 상대(C2)만 공격자 쪽이다. src는 우리 인스턴스라 잇지 않는다",
+      "details": {"source_kind": "guardduty", "network_direction": "outbound"},
+      "assets": [],
+      "entities": [
+        {"type": "ip", "value": "10.0.0.21", "role": "src"},
+        {"type": "ip", "value": "203.0.113.9", "role": "dst"},
+        {"type": "host", "value": "i-0abc", "role": "target"},
+        {"type": "user", "value": "deploy-bot", "role": "actor"}
+      ],
+      "expect_direction": "outbound",
+      "expect_keys": [
+        ["ip", "203.0.113.9", "trusted"],
+        ["user", "deploy-bot", "weak"]
+      ]
+    },
+    {
+      "name": "guardduty-without-network-direction",
+      "why": "awsApiCallAction의 remote IP가 src다. 값이 없으면 inbound로 읽는다",
+      "details": {"source_kind": "guardduty"},
+      "assets": [],
+      "entities": [
+        {"type": "ip", "value": "203.0.113.9", "role": "src"},
+        {"type": "host", "value": "123456789012", "role": "target"}
+      ],
+      "expect_direction": "inbound",
+      "expect_keys": [["ip", "203.0.113.9", "trusted"]]
+    },
+    {
+      "name": "guardduty-with-unknown-network-direction",
+      "why": "모르는 방향 값은 unknown이다. src는 약한 근거로만 남는다",
+      "details": {"source_kind": "guardduty", "network_direction": "sideways"},
+      "assets": [],
+      "entities": [
+        {"type": "ip", "value": "203.0.113.9", "role": "src"},
+        {"type": "ip", "value": "10.0.0.21", "role": "dst"}
+      ],
+      "expect_direction": "unknown",
+      "expect_keys": [["ip", "203.0.113.9", "weak"]]
+    },
+    {
+      "name": "suricata-asset-on-destination",
+      "why": "소스가 방향을 적지 않으면 추정한다. 자산 값이 있는 쪽이 우리 쪽이므로 inbound다",
+      "details": {"source_kind": "suricata"},
+      "assets": [{"entity": {"type": "ip", "value": "192.0.2.10"}, "name": "web-01", "criticality": 3, "owner": "플랫폼팀"}],
+      "entities": [
+        {"type": "ip", "value": "198.51.100.7", "role": "src"},
+        {"type": "ip", "value": "192.0.2.10", "role": "dst"}
+      ],
+      "expect_direction": "inbound",
+      "expect_keys": [["ip", "198.51.100.7", "trusted"]]
+    },
+    {
+      "name": "suricata-asset-on-source",
+      "why": "자산 값이 src에 있으면 우리 쪽에서 나간 것이라 outbound다. 상대는 dst다",
+      "details": {"source_kind": "suricata"},
+      "assets": [{"entity": {"type": "ip", "value": "192.0.2.10"}, "name": "web-01", "criticality": 3, "owner": "플랫폼팀"}],
+      "entities": [
+        {"type": "ip", "value": "192.0.2.10", "role": "src"},
+        {"type": "ip", "value": "198.51.100.7", "role": "dst"}
+      ],
+      "expect_direction": "outbound",
+      "expect_keys": [["ip", "198.51.100.7", "trusted"]]
+    },
+    {
+      "name": "legacy-alert-without-source-kind",
+      "why": "details에 source_kind가 없는 기존 Alert도 추정 경로를 탄다",
+      "details": {},
+      "assets": [{"entity": {"type": "ip", "value": "192.0.2.10"}, "name": "web-01", "criticality": 3, "owner": "플랫폼팀"}],
+      "entities": [
+        {"type": "ip", "value": "198.51.100.7", "role": "src"},
+        {"type": "ip", "value": "192.0.2.10", "role": "dst"}
+      ],
+      "expect_direction": "inbound",
+      "expect_keys": [["ip", "198.51.100.7", "trusted"]]
+    },
+    {
+      "name": "no-direction-evidence",
+      "why": "문서용 대역은 둘 다 공인 IP로 보이지 않고 자산도 없다. 방향을 모르니 src는 weak, dst·target·역할 없음은 잇지 않는다",
+      "details": {},
+      "assets": [],
+      "entities": [
+        {"type": "ip", "value": "198.51.100.7", "role": "src"},
+        {"type": "ip", "value": "192.0.2.10", "role": "dst"},
+        {"type": "user", "value": "svc-deploy", "role": "actor"},
+        {"type": "host", "value": "web-01", "role": "target"},
+        {"type": "host", "value": "shared-collector", "role": null}
+      ],
+      "expect_direction": "unknown",
+      "expect_keys": [
+        ["ip", "198.51.100.7", "weak"],
+        ["user", "svc-deploy", "weak"]
+      ]
+    },
+    {
+      "name": "hunt-entities-only",
+      "why": "Hunt에는 소스별 방향 정보도 자산도 없다. 약한 근거만 낸다",
+      "details": null,
+      "assets": [],
+      "entities": [
+        {"type": "ip", "value": "198.51.100.7", "role": "src"},
+        {"type": "domain", "value": "bad.example.com", "role": "dst"}
+      ],
+      "expect_direction": "unknown",
+      "expect_keys": [["ip", "198.51.100.7", "weak"]]
+    },
+    {
+      "name": "ipv6-and-case-are-normalized",
+      "why": "키는 soc.entities.normalize_entity_value 하나로만 만든다",
+      "details": {"source_kind": "modsecurity"},
+      "assets": [],
+      "entities": [
+        {"type": "ip", "value": " 2001:0DB8:0000::0001 ", "role": "src"},
+        {"type": "domain", "value": "API.Example.Com", "role": "src"}
+      ],
+      "expect_direction": "inbound",
+      "expect_keys": [
+        ["domain", "api.example.com", "trusted"],
+        ["ip", "2001:db8::1", "trusted"]
+      ]
+    },
+    {
+      "name": "target-and-roleless-are-never-joined",
+      "why": "피해 대상과 역할 없는 엔티티는 연결 근거가 아니다",
+      "details": {"source_kind": "modsecurity"},
+      "assets": [],
+      "entities": [
+        {"type": "host", "value": "web-01", "role": "target"},
+        {"type": "ip", "value": "192.0.2.10", "role": "target"},
+        {"type": "file_hash", "value": "abc123", "role": null},
+        {"type": "url", "value": "https://shop.example.com/login", "role": "dst"}
+      ],
+      "expect_direction": "inbound",
+      "expect_keys": []
+    }
+  ]
+}

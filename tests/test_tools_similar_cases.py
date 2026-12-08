@@ -370,14 +370,15 @@ def test_tool_is_not_registered_without_the_service() -> None:
     assert NAME not in [tool.name for tool in caller.session.function_tools()]
 
 
-def test_default_config_allows_only_l1_and_l2(default_config_dir: Any) -> None:
+def test_default_config_allows_only_l1_and_l2_investigation(default_config_dir: Any) -> None:
     from soc.agent.config import load_full_config
 
     allowed = load_full_config(default_config_dir)["tools"]["allowed"]
 
-    for task in ("l1_alert_triage", "l1_ticket_judgment", "l2_classify", "l2_investigate"):
+    for task in ("l1_alert_triage", "l1_ticket_judgment", "l2_investigate"):
         assert NAME in allowed[task], task
-    for task in ("l2_report", "l3_hypothesize", "l3_verify"):
+    # l2_classify는 공격자 측 엔티티로 후보를 찾으므로 유사 사례를 쓰지 않는다(#453, D-103)
+    for task in ("l2_classify", "l2_report", "l3_hypothesize", "l3_verify"):
         assert NAME not in allowed[task], task
 
 

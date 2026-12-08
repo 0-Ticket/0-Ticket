@@ -98,11 +98,15 @@ def test_result_accepts_ticket_shown_in_graph_path() -> None:
     assert decision.fallback is None
 
 
-def test_vector_only_representative_is_valid_evidence() -> None:
-    found = (Candidate(candidates()[0].incident, (), ticket_id=PEER, score=0.82),)
+def test_matched_entities_and_strength_reach_the_model() -> None:
+    """후보는 유사도 점수·대표 Ticket이 아니라 일치 엔티티와 근거 강도를 싣는다(#453, D-103)."""
+    matched = ({"type": "host", "value": "ws-07", "strength": "weak"},)
+    found = (Candidate(candidates()[0].incident, candidates()[0].paths, matched_entities=matched),)
     task = make_task(candidate_context(), found, {"coverage": "complete", "paths": []})
-    assert task.data["candidates"][0]["representative_ticket_id"] == PEER
-    assert task.data["candidates"][0]["similarity_score"] == 0.82
+    summary = task.data["candidates"][0]
+    assert summary["matched_entities"] == [{"type": "host", "value": "ws-07", "strength": "weak"}]
+    assert "similarity_score" not in summary
+    assert "representative_ticket_id" not in summary
     decision = resolve_decision(
         result({"decision": "existing", "incident_id": INCIDENT, "similar_ticket_ids": [PEER]}),
         found,
@@ -340,8 +344,10 @@ def full_candidates() -> tuple[Candidate, ...]:
                 incident,
                 paths,
                 ("host-a", "host-b"),
-                f"tkt_01a19f93-1150-7000-8000-{number * 10:012d}",
-                0.9,
+                tuple(
+                    {"type": "ip", "value": f"203.0.113.{n}", "strength": "trusted"}
+                    for n in range(5)
+                ),
                 1_793_764_000_000,
                 1_793_764_600_000,
                 tuple(lists["destinations"]),

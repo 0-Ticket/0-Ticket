@@ -313,6 +313,7 @@
       }
     },
     "expect": {
+      "details": {"source_kind": "guardduty", "network_direction": "outbound"},
       "source": "guardduty",
       "outcome": "ok",
       "error_code": null,
@@ -371,6 +372,7 @@
       }
     },
     "expect": {
+      "details": {"source_kind": "guardduty", "network_direction": "inbound"},
       "source": "guardduty",
       "outcome": "ok",
       "error_code": null,

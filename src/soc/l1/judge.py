@@ -16,7 +16,6 @@ from soc.agent.types import TaskPrompt
 from soc.contracts import to_datetime, to_epoch_ms, validate_contract
 from soc.evidence import issue
 from soc.l1.ticketing import _insert_ticket, _make_ticket
-from soc.l2.branch.outbox import enqueue
 from soc.similar.index import make_indexer
 from soc.ticketing import FALLBACK_TITLE, clean_title
 from soc.tools import services
@@ -349,7 +348,6 @@ class L1Worker:
                     subject_id,
                 ),
             )
-            enqueue(conn, subject_id)
 
 
 def build_worker(config: dict[str, Any]) -> L1Worker:

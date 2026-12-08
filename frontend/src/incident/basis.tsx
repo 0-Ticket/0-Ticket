@@ -15,6 +15,14 @@ const nodeName: Record<GraphNode["kind"], string> = {
   incident: "Incident",
 };
 
+// 공격자 측 근거의 강도(#453, D-103). 옛 벡터 분류 경로에는 없다.
+const strengthText = (strength?: "trusted" | "weak" | null) =>
+  strength === "trusted"
+    ? " (근거 확인)"
+    : strength === "weak"
+      ? " (약한 근거)"
+      : "";
+
 const nodeText = (node: GraphNode) =>
   node.kind === "entity"
     ? `${node.type ?? "Entity"}: ${node.value ?? node.id}`
@@ -66,7 +74,7 @@ export function ClassificationBasis({
                       .slice(1)
                       .filter((node) => node.kind !== "incident")
                       .map(nodeText),
-                  ].join(" → ")}
+                  ].join(" → ") + strengthText(path.strength)}
                 </li>
               ))}
             </ol>

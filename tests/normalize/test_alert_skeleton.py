@@ -124,7 +124,8 @@ def test_samples_become_a_detection_finding(case: dict[str, Any]) -> None:
     )
     assert triples(row) == expect["entities"]
     assert row["triage"] is None
-    assert row["details"] == {}
+    # 분류가 방향을 읽는 근거만 details에 남는다(#453)
+    assert row["details"] == expect.get("details", {"source_kind": expect["source"]})
     assert "unmapped" not in ocsf
     assert ocsf["metadata"]["version"] == "1.9.0"
     assert SENSOR_ID not in json.dumps([row["entities"], ocsf, row["details"]])

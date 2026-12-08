@@ -7,12 +7,10 @@ from types import SimpleNamespace
 import pytest
 
 from soc.agent import AgentResult
-from soc.l2.branch import candidates as candidate_module
 from soc.l2.branch import index as index_module
 from soc.l2.branch.decide import Candidate
 from soc.l2.branch.worker import CLASSIFY_VERSION, L2BranchWorker
 from soc.l2.config import BranchSettings
-from soc.store.qdrant import SearchHit
 
 
 def test_index_cli_reports_failures_without_connection_details(monkeypatch, capsys) -> None:
@@ -52,24 +50,6 @@ def test_resume_cli_rejects_conflicting_modes_and_bulk_options_on_single(
     assert exc.value.code == 2
 
 
-def test_tied_score_pages_are_reloaded_without_missing_hits(monkeypatch) -> None:
-    monkeypatch.setattr(candidate_module, "_PAGE", 2)
-    hits = tuple(SearchHit(str(n), 1.0, {"linked": True}) for n in range(3))
-
-    class Store:
-        def search(self, _vector, limit, _filter, *, offset=0, score_threshold=0):
-            assert score_threshold == 0.8
-            if limit == 3:
-                return hits
-            return (hits[0], hits[1]) if offset == 0 else (hits[1], hits[2]) if offset == 2 else ()
-
-        def count(self, _filters=None):
-            return 3
-
-    found = candidate_module._search_all(SimpleNamespace(store=Store()), [1.0], 0.8)
-    assert {hit.point_id for hit in found} == {"0", "1", "2"}
-
-
 def make_candidates(count: int) -> tuple[Candidate, ...]:
     tickets = [f"tkt_01a19f93-1150-7000-8000-{n:012d}" for n in range(count)]
     return tuple(
@@ -82,8 +62,7 @@ def make_candidates(count: int) -> tuple[Candidate, ...]:
                 "updated_at": 2000,
             },
             (),
-            ticket_id=tickets[n],
-            score=0.9,
+            matched_entities=({"type": "ip", "value": f"192.0.2.{n}", "strength": "trusted"},),
         )
         for n in range(count)
     )
@@ -105,7 +84,7 @@ def result_for(choice: dict | None) -> AgentResult:
         output={
             "decision": "new" if choice is None else "existing",
             "incident_id": None if choice is None else choice["incident_id"],
-            "similar_ticket_ids": [] if choice is None else [choice["representative_ticket_id"]],
+            "similar_ticket_ids": [],
         },
         failure=None,
         detail=None,
@@ -129,14 +108,17 @@ class Harness:
         )
         self.worker = L2BranchWorker(
             "unused",
-            BranchSettings(86_400_000, 5, 10, **settings),
+            BranchSettings(5, **settings),
             run=run,
             clock=lambda: datetime.now(UTC),
         )
 
     def classify(self, candidates: tuple[Candidate, ...], state: dict) -> None:
-        snapshot = [{"incident_id": c.incident["id"]} for c in candidates]
-        self.worker._classify(None, CONTEXT, candidates, state, 1000, None, snapshot)
+        snapshot = [
+            {"incident_id": c.incident["id"], "ticket_ids": list(c.incident["ticket_ids"])}
+            for c in candidates
+        ]
+        self.worker._classify(None, CONTEXT, candidates, state, 1000, snapshot)
 
 
 def choose_first(calls: list) -> object:

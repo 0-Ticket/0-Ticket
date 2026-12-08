@@ -108,6 +108,18 @@ def test_excerpts_stop_at_20_items_and_the_omitted_count_is_the_rest() -> None:
     assert task.data["evidence_omitted"] == 30 - MAX_ITEMS
 
 
+def test_caps_can_be_turned_off_for_input_that_is_not_a_siem_excerpt() -> None:
+    """Ticket 묶음처럼 발췌가 아닌 입력에는 건수·글자 상한을 끄고 쓴다(#453, D-103)."""
+    sample = load_sample()
+    build = builder(sample, 30)
+    items = [{**excerpt(n), "fields": {"url.path": "p"}} for n in range(30)]
+
+    task = fit_to_budget(items, build, first_call_size, max_items=None, max_chars=None)
+
+    assert len(task.data["evidence"]) == 30
+    assert task.data["evidence_omitted"] == 0
+
+
 def test_the_total_added_stays_within_the_cap_and_leaves_the_reserve() -> None:
     sample = load_sample()
     build = builder(sample, 20)

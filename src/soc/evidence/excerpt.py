@@ -97,21 +97,29 @@ def fit_to_budget[T](
     excerpts: list[dict[str, Any]],
     build: Callable[[list[dict[str, Any]]], T],
     measure: Callable[[T], tuple[int, int]],
+    *,
+    max_items: int | None = MAX_ITEMS,
+    max_chars: int | None = MAX_TOTAL_CHARS,
 ) -> T:
-    """입력 예산에 들어가는 만큼의 앞쪽 발췌로 태스크를 만든다.
+    """입력 예산에 들어가는 만큼의 앞쪽 항목으로 태스크를 만든다.
 
-    `build(items)`는 그 발췌를 실어 태스크를 만들고(뺀 수는 호출한 쪽이 `len(excerpts)`로
-    알린다), `measure(task)`는 (첫 호출 입력 글자 수, max_input_chars)다. 발췌가 더하는 길이는
-    MAX_TOTAL_CHARS와 `남은 예산 - RESERVE_CHARS` 중 작은 값을 넘지 않는다. 한 건을 중간에서
-    자르지 않는다. 남은 예산이 없으면 발췌 없이 만든다. 발췌 없이도 한도를 넘으면 그대로 두고
+    `build(items)`는 그 항목을 실어 태스크를 만들고(뺀 수는 호출한 쪽이 `len(excerpts)`로
+    알린다), `measure(task)`는 (첫 호출 입력 글자 수, max_input_chars)다. 항목이 더하는 길이는
+    max_chars와 `남은 예산 - RESERVE_CHARS` 중 작은 값을 넘지 않는다. 한 건을 중간에서
+    자르지 않는다. 남은 예산이 없으면 항목 없이 만든다. 항목 없이도 한도를 넘으면 그대로 두고
     기존대로 run이 budget_exceeded가 된다.
+
+    SIEM 발췌가 아닌 입력(Ticket 묶음 등)에는 발췌용 상한을 끄고 쓴다: max_items·max_chars=None.
     """
     best = build([])
     if not excerpts:
         return best
     base, limit = measure(best)
-    allowed = min(MAX_TOTAL_CHARS, limit - base - RESERVE_CHARS)
-    for count in range(1, min(len(excerpts), MAX_ITEMS) + 1):
+    allowed = limit - base - RESERVE_CHARS
+    if max_chars is not None:
+        allowed = min(max_chars, allowed)
+    count_limit = len(excerpts) if max_items is None else min(len(excerpts), max_items)
+    for count in range(1, count_limit + 1):
         candidate = build(excerpts[:count])
         if measure(candidate)[0] - base > allowed:
             break

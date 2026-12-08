@@ -1,5 +1,5 @@
 {
-  "description": "유사 linked Ticket 한 건과 그 Alert·Incident 한 건의 손으로 만든 템플릿. 테스트가 ID만 바꿔 여러 건으로 복제한다. Alert의 raw_id는 branch.json의 raw 기록을 가리킨다. 주소는 문서용 192.0.2.0/24, 이름은 가짜다.",
+  "description": "유사 linked Ticket 한 건과 그 Alert·Incident 한 건의 손으로 만든 템플릿. 테스트가 ID만 바꿔 여러 건으로 복제한다. Alert의 raw_id는 branch.json의 raw 기록을 가리킨다. 주소는 문서용 192.0.2.0/24, 이름은 가짜다. src IP는 branch.json의 Alert과 같아 공격자 측 엔티티로 겹친다(D-103).",
   "ticket": {
     "title": "인공 분류 샘플 연결 Ticket",
     "origin": "auto",
@@ -9,7 +9,7 @@
     "entities": [
       {
         "type": "ip",
-        "value": "192.0.2.10",
+        "value": "192.0.2.7",
         "role": "src"
       },
       {
@@ -30,7 +30,7 @@
     "entities": [
       {
         "type": "ip",
-        "value": "192.0.2.10",
+        "value": "192.0.2.7",
         "role": "src"
       },
       {
@@ -56,7 +56,7 @@
     "entities": [
       {
         "type": "ip",
-        "value": "192.0.2.10",
+        "value": "192.0.2.7",
         "role": "src"
       },
       {

@@ -7,10 +7,7 @@ from typing import Any
 
 CONFIG_DIR = Path(__file__).resolve().parents[3] / "config"
 _BRANCH_KEYS = {
-    "candidate_window_ms",
     "max_candidates",
-    "max_incident_tickets",
-    "min_score",
     "max_calls_per_cycle",
     "max_failures",
     "failure_retry_delay_ms",
@@ -28,10 +25,7 @@ class ConfigError(ValueError):
 
 @dataclass(frozen=True)
 class BranchSettings:
-    candidate_window_ms: int
     max_candidates: int
-    max_incident_tickets: int
-    min_score: float = 0.7725
     max_calls_per_cycle: int = 3
     max_failures: int = 3
     failure_retry_delay_ms: int = 300_000
@@ -60,18 +54,9 @@ def read_settings(l2: dict[str, Any]) -> BranchSettings:
         branch = l2["branch"]
         if not isinstance(branch, dict) or set(branch) != _BRANCH_KEYS:
             raise ConfigError("L2 branch 설정 키가 올바르지 않다")
-        candidate_window_ms = _positive_int(branch["candidate_window_ms"])
         max_candidates = _positive_int(branch["max_candidates"])
         if not 2 <= max_candidates <= 5:
             raise ConfigError("L2 branch max_candidates는 2 이상 5 이하여야 한다")
-        max_incident_tickets = _positive_int(branch["max_incident_tickets"])
-        min_score = branch["min_score"]
-        if (
-            isinstance(min_score, bool)
-            or not isinstance(min_score, int | float)
-            or not 0 < min_score <= 1
-        ):
-            raise ConfigError("L2 branch min_score는 0 초과 1 이하여야 한다")
         max_calls_per_cycle = _positive_int(branch["max_calls_per_cycle"])
         if max_calls_per_cycle > 3:
             raise ConfigError("L2 branch max_calls_per_cycle은 3 이하여야 한다")
@@ -81,10 +66,7 @@ def read_settings(l2: dict[str, Any]) -> BranchSettings:
         raise ConfigError("L2 branch 설정이 올바르지 않다") from None
 
     return BranchSettings(
-        candidate_window_ms,
         max_candidates,
-        max_incident_tickets,
-        float(min_score),
         max_calls_per_cycle,
         max_failures,
         failure_retry_delay_ms,

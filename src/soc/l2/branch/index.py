@@ -1,10 +1,14 @@
-"""Ticket별 대기 버전을 Qdrant 분류 색인에 반영한다."""
+"""Qdrant 분류 색인의 운영자 명령과 L2 분류 보류 재개.
+
+분류는 더 이상 이 색인을 읽지 않는다(#453, D-103). 색인 워커도 돌지 않으므로 대기 행은 새로 생기지
+않고, `reindex`가 직접 전체를 다시 넣는다. 보류 재개(`resume`)는 Qdrant를 쓰지 않는다. 컬렉션과
+`l2_ticket_index_jobs` 표의 정리는 별도 작업이다.
+"""
 
 import argparse
 import json
 import os
 import sys
-from dataclasses import dataclass
 from typing import Any
 
 import psycopg
@@ -69,37 +73,6 @@ def index_one(conn: psycopg.Connection, ticket_id: str, service: BranchService) 
         raise
     finally:
         conn.execute("SELECT pg_advisory_unlock(hashtextextended(%s, 370))", (ticket_id,))
-
-
-@dataclass(frozen=True)
-class L2IndexWorker:
-    database_url: str
-    settings: Any
-    service: BranchService | None = None
-
-    stage = "l2"
-    name = "l2_ticket_index"
-
-    def poll(self, limit: int) -> list[str]:
-        with psycopg.connect(self.database_url, autocommit=True) as conn:
-            rows = conn.execute(
-                """SELECT ticket_id FROM l2_ticket_index_jobs
-                WHERE revision > indexed_revision ORDER BY updated_at, ticket_id LIMIT %s""",
-                (limit,),
-            ).fetchall()
-        return [row[0] for row in rows]
-
-    def handle(self, ticket_id: str) -> None:
-        service = self.service or get_service(self.settings)
-        with psycopg.connect(self.database_url, autocommit=True) as conn:
-            index_one(conn, ticket_id, service)
-
-
-def build_worker(config: dict[str, Any]) -> L2IndexWorker:
-    database_url = os.environ.get("DATABASE_URL")
-    if not database_url:
-        raise ValueError("DATABASE_URL이 필요하다")
-    return L2IndexWorker(database_url, read_settings(config["store"]))
 
 
 def reindex(database_url: str, service: BranchService, *, recreate: bool = False) -> dict[str, int]:

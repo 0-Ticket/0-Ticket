@@ -1,6 +1,6 @@
 """L2 Incident 분석 문맥과 저장된 분류 그래프를 읽는다."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import psycopg
@@ -92,6 +92,10 @@ class AnalyzeContext:
     asset_lookup_failed: bool
     max_range_days: int
     peer_tickets: dict[str, str] = field(default_factory=dict)
+    # Ticket별 근거 묶음. 입력 예산에 맞춰 앞쪽만 싣는 데 쓴다(#453, D-103).
+    bundles: tuple[dict[str, Any], ...] = ()
+    # 예산 때문에 입력에서 뺀 Ticket 수
+    omitted: int = 0
 
     def investigate_data(self) -> dict[str, Any]:
         return {
@@ -107,7 +111,39 @@ class AnalyzeContext:
             "previous_artifact": self.previous_artifact,
             "rejection": self.rejection,
             "asset_lookup_failed": self.asset_lookup_failed,
+            "omitted_tickets": self.omitted,
         }
+
+    def limited(self, ticket_count: int) -> "AnalyzeContext":
+        """앞쪽 Ticket만 남긴 문맥. Incident의 ticket_ids는 그대로 두고 뺀 수를 omitted로 남긴다.
+
+        Incident 하나에 연결되는 Ticket 수에는 상한이 없다(D-103). 입력이 예산을 넘으면 분석이
+        영구히 보류되므로, 들어가는 Ticket까지만 싣고 뺀 수를 모델과 기록에 알린다.
+        """
+        if not self.bundles or ticket_count >= len(self.bundles):
+            return self
+        kept = self.bundles[:ticket_count]
+        alerts: dict[str, dict[str, Any]] = {}
+        events: dict[str, dict[str, Any]] = {}
+        hunts: dict[str, dict[str, Any]] = {}
+        evidence: dict[str, None] = {}
+        for bundle in kept:
+            alerts.update({item["id"]: item for item in bundle["alerts"]})
+            events.update({item["id"]: item for item in bundle["events"]})
+            if bundle["hunt"] is not None:
+                hunts.setdefault(bundle["hunt"]["id"], bundle["hunt"])
+            for evidence_id in bundle["evidence_ids"]:
+                evidence.setdefault(evidence_id, None)
+        return replace(
+            self,
+            tickets=tuple(bundle["ticket"] for bundle in kept),
+            alerts=tuple(alerts.values()),
+            events=tuple(events.values()),
+            hunts=tuple(hunts.values()),
+            ticket_graphs=tuple(bundle["graph"] for bundle in kept),
+            evidence_ids=tuple(evidence),
+            omitted=len(self.bundles) - len(kept),
+        )
 
 
 def calculate_window(
@@ -144,24 +180,41 @@ def read_context(
     ticket_graphs = []
     peer_tickets: dict[str, str] = {}
     evidence: dict[str, None] = {}
+    bundles = []
     for ticket_id in incident["ticket_ids"]:
         try:
             rows = read_branch_data(conn, ticket_id, expected_status="linked")
         except (LookupError, ValueError):
             continue
         tickets.append(rows.ticket)
-        ticket_graphs.append(ticket_graph(rows.ticket, peer_tickets))
+        graph = ticket_graph(rows.ticket, peer_tickets)
+        ticket_graphs.append(graph)
+        bundle_alerts, bundle_events, bundle_evidence = [], [], []
         for alert in rows.alerts:
             item = alert_model_input(alert)  # 모델 입력과 시간 창은 이전 모양(start_time 기준)이다
             alerts.setdefault(item["id"], item)
             evidence.setdefault(item["id"], None)
+            bundle_alerts.append(item)
+            bundle_evidence.append(item["id"])
         for event in rows.events:
             item = event_model_input(event)  # 모델 입력과 시간 창은 이전 모양이다
             events.setdefault(item["id"], item)
+            bundle_events.append(item)
         if rows.hunt is not None:
             hunts.setdefault(rows.hunt["id"], rows.hunt)
         for evidence_id in rows.evidence_ids:
             evidence.setdefault(evidence_id, None)
+            bundle_evidence.append(evidence_id)
+        bundles.append(
+            {
+                "ticket": rows.ticket,
+                "graph": graph,
+                "alerts": bundle_alerts,
+                "events": bundle_events,
+                "hunt": rows.hunt,
+                "evidence_ids": list(dict.fromkeys(bundle_evidence)),
+            }
+        )
     if not tickets:
         return None
 
@@ -202,6 +255,7 @@ def read_context(
         asset_lookup_failed=asset_failed,
         max_range_days=max_range_days,
         peer_tickets=peer_tickets,
+        bundles=tuple(bundles),
     )
 
 

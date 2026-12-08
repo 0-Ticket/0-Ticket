@@ -140,6 +140,8 @@ export function statusText(graph?: IncidentTicketGraph) {
     return `유사 Ticket 후보로 연결 (유사도 ${graph.vector_score?.toFixed(3) ?? "확인 불가"}, 그래프 경로 없음)`;
   if ((graph.candidate_count ?? 0) > 0 && graph.reason === "no_path")
     return "유사 Ticket 후보 검토 완료 (그래프 경로 없음)";
+  if (graph.reason === "no_candidate")
+    return "분류 당시 공격자 측 엔티티 후보 없음";
   if (graph.reason === "no_similar_candidate")
     return "분류 당시 유사 Ticket 후보 없음";
   if (graph.reason === "index_pending") return "분류용 색인 대기 중";
