@@ -119,4 +119,9 @@ def check_llm(request: Request, body: LlmCheckBody) -> dict:
             body.api_key.get_secret_value() if body.api_key else None,
         )
     result = check_connection(config, connection, body.slots)
-    return {"ok": result.failure is None, "failure": result.failure, "status": result.status}
+    return {
+        "ok": result.failure is None,
+        "failure": result.failure,
+        "status": result.status,
+        "message": result.message,
+    }

@@ -1,0 +1,22 @@
+{
+  "signature_model": "gemini-sample",
+  "blocks": [
+    {"type": "thinking", "thinking": [{"type": "text", "text": "hidden-thought"}]},
+    {"type": "text", "text": "visible-answer"}
+  ],
+  "thinking_only": [
+    {"type": "thinking", "thinking": [{"type": "text", "text": "hidden-thought"}]}
+  ],
+  "verdict": {
+    "decision": "benign",
+    "confidence": 0.9,
+    "reason": "sample",
+    "evidence_ids": ["alt_01a19f93-1150-7000-8000-000000000004"],
+    "decided_at": 1
+  },
+  "errors": {
+    "object": {"error": {"message": "sample provider message", "code": 400}},
+    "list": [{"error": {"message": "sample provider message", "status": "INVALID_ARGUMENT"}}],
+    "flat": {"object": "error", "message": "sample provider message"}
+  }
+}

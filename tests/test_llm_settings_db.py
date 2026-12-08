@@ -137,7 +137,7 @@ def test_check_runs_only_when_needed_and_blocks_the_save(db, checks, client) -> 
     llm_id = client.post("/api/llm/connections", json=body()).json()["id"]
     url = f"/api/llm/connections/{llm_id}"
     checks.calls.clear()
-    checks.result = CheckResult("auth_failed", 401)
+    checks.result = CheckResult("auth_failed", 401, "sample provider message")
     renamed = client.put(url, json=body(name="renamed", api_key=None, slots=["l2_classify"]))
     assert renamed.status_code == 200 and checks.calls == []
     for change in ({"model": "m2"}, {"slots": ["l2_classify", "l3_verify"]}):
@@ -149,6 +149,7 @@ def test_check_runs_only_when_needed_and_blocks_the_save(db, checks, client) -> 
             "error": "llm_check_failed",
             "failure": "auth_failed",
             "status": 401,
+            "message": "sample provider message",
         }
     assert one(db, "SELECT model FROM llm_connections") == "m"
     assert one(db, "SELECT count(*) FROM llm_slots") == 1

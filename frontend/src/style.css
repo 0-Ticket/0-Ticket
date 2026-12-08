@@ -2441,6 +2441,9 @@ td {
 .review-error {
   color: #b42318;
 }
+.llm-dialog .review-error {
+  overflow-wrap: anywhere;
+}
 .review-dialog {
   width: min(440px, calc(100vw - 32px));
   padding: 24px;
