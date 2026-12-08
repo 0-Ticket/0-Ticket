@@ -1471,9 +1471,9 @@ def test_report_key_reload_exception_records_failure_without_repeating_the_read(
         assert conn.execute("SELECT count(*) FROM incident_artifacts").fetchone() == (0,)
 
 
-@pytest.mark.parametrize("preflight", [False, True], ids=["excerpt", "preflight"])
+@pytest.mark.parametrize("mode", ["excerpt", "budget", "runner_preflight"])
 def test_resumed_report_without_a_model_run_records_null_run_id(
-    l2_database: tuple[str, dict[str, Any]], monkeypatch: pytest.MonkeyPatch, preflight: bool
+    l2_database: tuple[str, dict[str, Any]], monkeypatch: pytest.MonkeyPatch, mode: str
 ) -> None:
     url, data = l2_database
     incident_id = prepare_analyzing_incident(url, data)
@@ -1481,12 +1481,23 @@ def test_resumed_report_without_a_model_run_records_null_run_id(
     first = iter((ok(findings), failed("cancelled")))
     analyze_worker(url, lambda _task: next(first)).handle(incident_id)
     calls = []
+    model = FakeModel({"steps": []})
+    config = load_agent_config()
+    config["agent"]["l2"]["max_turns"] = None
 
     def run(task: AgentTask) -> AgentResult:
         calls.append(task.task)
+        if mode == "runner_preflight":
+            return run_task(
+                task,
+                model=model,
+                model_name="fake-model",
+                log_sink=PostgresLogSink(url),
+                config=config,
+            )
         return replace(failed("budget_exceeded"), usage={"turns": 0})
 
-    if not preflight:
+    if mode == "excerpt":
 
         def broken(*_args: Any, **_kwargs: Any) -> None:
             raise RuntimeError("합성 발췌 조회 예외")
@@ -1495,16 +1506,30 @@ def test_resumed_report_without_a_model_run_records_null_run_id(
 
     analyze_worker(url, run).handle(incident_id)
 
-    assert calls == (["l2_report"] if preflight else [])
+    expected = {
+        "excerpt": (0, "processing_error"),
+        "budget": (1, "budget_exceeded"),
+        "runner_preflight": (2, "provider_error"),
+    }
+    attempts, failure = expected[mode]
+    assert calls == ["l2_report"] * attempts
+    assert model.calls == []
     diagnosed = incident_row(url, incident_id)["details"]["l2_analyze"]
     assert diagnosed["failures"] == [
         {
             "attempt": 1,
-            "failure": "budget_exceeded" if preflight else "processing_error",
+            "failure": failure,
             "run_id": None,
         }
     ]
     assert checkpoint_for(url, incident_id)[0] == 1
+    if mode == "runner_preflight":
+        with psycopg.connect(url) as conn:
+            assert conn.execute(
+                "SELECT count(DISTINCT run_id) FROM agent_logs "
+                "WHERE subject_id = %s AND kind = 'model' AND details->>'sent' = 'false'",
+                (incident_id,),
+            ).fetchone() == (2,)
 
 
 @pytest.mark.parametrize("first_failure", recovery_sample()["unchanged_inputs"])
