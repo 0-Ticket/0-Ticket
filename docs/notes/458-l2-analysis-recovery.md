@@ -41,7 +41,7 @@ supersedes: []
 | `uv run ruff check .` | 통과 / 통과 |
 | `PYTHONUTF8=1 uv run pytest tests/test_l2_analyze.py tests/test_agent_prompts.py` | 109 통과 / 113 통과, 1.89초 |
 | `PYTHONUTF8=1 uv run pytest -m 'db and not qdrant' tests/test_l2_branch_db.py tests/test_l2_report_evidence_db.py tests/test_db_tables.py` | 172 통과, 1 제외, 87.70초 / 207 통과, 1 제외, 115.43초 |
-| `PYTHONUTF8=1 uv run pytest` (현재 로컬 설정 포함) | 3,856 통과, 56 실패, 1,042 제외, 85.86초 / 3,860 통과, 56 실패, 1,077 제외, 83.82초 |
+| `PYTHONUTF8=1 uv run pytest` (현재 로컬 설정 포함) | 3,856 통과, 56 실패, 1,042 제외, 85.86초 / 3,860 통과, 56 실패, 1,077 제외, 84.68초 |
 | `PYTHONUTF8=1 uv run pytest` (임시 clean checkout, 로컬 설정 없음) | — / 3,916 통과, 1,077 제외, 92.84초 |
 
 전체 DB 마커(`uv run pytest -m db`) 실행은 66%에서 중단했다. 이 명령은 Qdrant 마커가 함께 붙은 테스트도 선택해 `tests/test_case_index_qdrant.py`의 4건이 설정 오류로 실패했고 이후 L3 영역의 장시간 실행이 이어졌다. PostgreSQL 관련 기준·사후 결과는 Qdrant를 제외한 위의 명령으로 확인했다.
