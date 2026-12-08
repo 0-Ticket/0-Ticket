@@ -50,9 +50,9 @@ supersedes: []
 
 ## 실제 LLM 확인(2026-12-08, `gpt-6-luna`)
 
-사용자 승인을 받아 개발 환경을 준비했다. 개발 DB에 밀린 마이그레이션 4개(`0008`·`0009`·`0112`·`0113`)를 적용하고, `.env`에 `LLM_MASTER_KEY`를 추가했다. `dev_llm_seed`로 LLM을 L2 슬롯 3개에만 연결했다. 전체 슬롯을 연결하면 L3 기본 `reasoning_effort`에서 연결 확인이 `http_error`로 실패한다. 집계는 테스트 계획의 SQL로 했다(저장소 밖 `test-plan.md`).
+사용자 승인을 받아 개발 환경을 준비했다. 개발 DB에 밀린 마이그레이션 4개(`0008`·`0009`·`0112`·`0113`)를 적용하고, `.env`에 `LLM_MASTER_KEY`를 추가했다(이후 사용자가 `.env.local`·`.env.prod`로 나눴다. 명령은 `--env-file .env.local`로 실행한다). `dev_llm_seed`로 LLM을 L2 슬롯 3개에만 연결했다. 전체 슬롯을 연결하면 L3 기본 `reasoning_effort`에서 연결 확인이 `http_error`로 실패한다. 집계는 테스트 계획의 SQL로 했다(저장소 밖 `test-plan.md`).
 
-**방법 A: 개발 DB·실제 ELK.** `held` Incident 3건을 워커 `handle()`로 한 번씩 돌렸다. 3건은 마지막 실패가 `missing_siem_query`이고, 그때 성공한 evidence 조회가 모두 `null` 인자를 갖고 있던 것이다(5/5, 4/4, 6/6).
+**방법 A: 개발 DB·로컬 실습 ELK.** ELK는 이 PC의 실습 컨테이너(`soc-lab-es`, 루프백 9200)다. 운영(Azure) ELK·DB가 아니다. `held` Incident 3건을 워커 `handle()`로 한 번씩 돌렸다. 3건은 마지막 실패가 `missing_siem_query`이고, 그때 성공한 evidence 조회가 모두 `null` 인자를 갖고 있던 것이다(5/5, 4/4, 6/6).
 
 | 항목 | 값 |
 |---|---|
@@ -80,3 +80,8 @@ supersedes: []
   - Q4도 같은 공격 묶음이 갈라졌다(`AA`·`A`·`B`·`B`, 잘못 합침은 없음).
   - 분류 쪽 문제라 이 이슈에서 다루지 않는다.
 - 로그와 집계: 저장소 밖(`method-a.log`, `method-a-counts.txt`, `method-b.log`).
+- **운영(Azure) 환경 확인은 하지 않았다(사람이 확인).**
+  - `.env.prod`는 서버 안에서 쓰는 설정이다. `DATABASE_URL`이 `localhost`라, 이 PC에서 쓰면 개발 DB와 Azure ELK가 섞인다.
+  - 그 ELK 주소는 공인 http다. 이 PC에서 붙으면 키가 평문으로 간다.
+  - 확인 시점에 `.env.prod`의 `ELK_API_KEY`가 로컬 키와 같은 값이었다.
+  - 배포 뒤 서버에서 테스트 계획의 방법 A와 SQL로 확인한다. 이때 분석 결과와 실패 기록, 근거 발급이 운영 DB에 써진다.
