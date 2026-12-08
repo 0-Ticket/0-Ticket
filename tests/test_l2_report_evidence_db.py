@@ -18,6 +18,8 @@ from fake_siem import ELK_KEY, ELK_URL, FakeElk
 from test_l2_branch_db import (
     ANALYZE_SETTINGS,
     analysis_outputs,
+    checkpoint_for,
+    failed,
     insert,
     load_sample,
     prepare_analyzing_incident,
@@ -338,6 +340,61 @@ def test_a_reused_evidence_gets_the_same_excerpt(
     assert again.report_input()["evidence"] == before
     _, artifact_ids, issued = again.stored(incident_id)
     assert before[0]["evidence_id"] in artifact_ids and len(issued) == 1
+
+
+def test_resumed_report_reloads_issued_evidence_without_querying_siem_again(
+    evidence_db: tuple[str, dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url, sample = evidence_db
+    first = Case(url, sample, monkeypatch)
+    event_doc = doc("sur-0001")
+    first.elk.add(search(event_doc), get_doc(event_doc))
+    initial_run = first.run
+    first_report = []
+
+    def cancel_report(task: AgentTask) -> AgentResult:
+        if task.task == "l2_report":
+            first_report.append(task)
+            return failed("cancelled")
+        return initial_run(task)
+
+    monkeypatch.setattr(first, "run", cancel_report)
+    incident_id = first.handle()
+
+    assert len(first_report) == 1
+    saved = checkpoint_for(url, incident_id)
+    assert saved is not None
+    resume_round, payload = saved
+    assert resume_round == 0
+    assert list(first.models) == ["l2_investigate"]
+    evidence = first_report[0].data["evidence"]
+    assert len(evidence) == 1
+    evidence_id = evidence[0]["evidence_id"]
+    assert payload["issued_ids"] == [evidence_id]
+    assert payload["findings"] == first_report[0].data["findings"]
+    assert "siem_refs" not in payload["findings"]
+    assert "fields" not in json.dumps(payload)
+    changed_ip = "203.0.113.77"
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            "UPDATE raw_records SET original_text = %s "
+            "WHERE siem_profile = 'elk-evidence' AND siem_ref = %s",
+            (json.dumps(source("sur-0001", source={"ip": changed_ip})), ref("sur-0001")),
+        )
+
+    restarted = Case(url, sample, monkeypatch)
+    restarted.handle(again=incident_id)
+
+    assert list(restarted.models) == ["l2_report"]
+    report = restarted.report_input()
+    assert report["lookup"] == payload["lookup"]
+    assert [item["evidence_id"] for item in report["evidence"]] == [evidence_id]
+    assert evidence[0]["fields"]["source.ip"] == "203.0.113.10"
+    assert report["evidence"][0]["fields"]["source.ip"] == changed_ip
+    incident, artifact_ids, _ = restarted.stored(incident_id)
+    assert (incident["status"], incident["analysis_round"]) == ("awaiting_review", 1)
+    assert evidence_id in artifact_ids
+    assert checkpoint_for(url, incident_id) is None
 
 
 def test_a_failed_issue_drops_only_that_evidence(

@@ -12,8 +12,9 @@ import pytest
 from fake_model import FakeModel
 from psycopg import sql
 from psycopg.types.json import Jsonb
+from test_l2_analyze import recovery_sample
 
-from soc.agent import AgentResult
+from soc.agent import AgentResult, AgentTask
 from soc.agent.agent_log import PostgresLogSink
 from soc.agent.compose import compose_instructions
 from soc.agent.config import load_config as load_agent_config
@@ -27,6 +28,8 @@ from soc.contracts import to_datetime, validate_contract
 from soc.db.migrate import MIGRATIONS_DIR, migrate
 from soc.ids import new_id
 from soc.l2.analyze import context as analyze_context
+from soc.l2.analyze import store as analyze_store
+from soc.l2.analyze import worker as analyze_module
 from soc.l2.analyze.tasks import make_investigate_task
 from soc.l2.analyze.worker import L2AnalyzeWorker
 from soc.l2.branch import build_branch
@@ -239,7 +242,13 @@ def worker(
     )
 
 
-def analyze_worker(database_url: str, run: Any, now: list[int] | None = None) -> L2AnalyzeWorker:
+def analyze_worker(
+    database_url: str,
+    run: Any,
+    now: list[int] | None = None,
+    *,
+    max_checkpoint_chars: int = 64_000,
+) -> L2AnalyzeWorker:
     lookup = json.loads(
         (Path(__file__).parent / "fixtures" / "l2" / "lookup.json").read_text(encoding="utf-8")
     )["zero"]
@@ -270,6 +279,7 @@ def analyze_worker(database_url: str, run: Any, now: list[int] | None = None) ->
         max_range_days=7,
         asset_statement_timeout_ms=5000,
         attack_version="20.0",
+        max_checkpoint_chars=max_checkpoint_chars,
         run=logged_run,
         clock=lambda: to_datetime(now[0] if now is not None else 1793764800000),
     )
@@ -1216,6 +1226,592 @@ def test_analyze_worker_failure_round_and_cancelled(
     assert artifact_count == 0
 
 
+def checkpoint_for(url: str, incident_id: str) -> tuple[int, dict[str, Any]] | None:
+    with psycopg.connect(url) as conn:
+        return conn.execute(
+            "SELECT resume_round, checkpoint FROM l2_analysis_checkpoints WHERE incident_id = %s",
+            (incident_id,),
+        ).fetchone()
+
+
+def add_analysis_ticket(url: str, incident_id: str, ticket_id: str, *, linked: bool) -> None:
+    with psycopg.connect(url) as conn:
+        if linked:
+            conn.execute("UPDATE tickets SET status = 'linked' WHERE id = %s", (ticket_id,))
+        conn.execute(
+            "UPDATE incidents SET ticket_ids = array_append(ticket_ids, %s) WHERE id = %s",
+            (ticket_id, incident_id),
+        )
+
+
+def expand_ticket_evidence(url: str, data: dict[str, Any]) -> str:
+    ticket = data["tickets"][0]
+    extra_id = data["agent_logs"][1]["id"]
+    verdict = ticket["verdict"]
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            "UPDATE tickets SET verdict = %s WHERE id = %s",
+            (
+                Jsonb({**verdict, "evidence_ids": [*verdict["evidence_ids"], extra_id]}),
+                ticket["id"],
+            ),
+        )
+    return extra_id
+
+
+@pytest.mark.parametrize("first_failure", recovery_sample()["unchanged_inputs"])
+def test_saved_checkpoint_resumes_only_report(
+    l2_database: tuple[str, dict[str, Any]], first_failure: str
+) -> None:
+    url, data = l2_database
+    incident_id = prepare_analyzing_incident(url, data)
+    findings, analysis = analysis_outputs(data)
+    tasks = []
+    checkpoints_at_report = []
+
+    def run(task: AgentTask) -> AgentResult:
+        tasks.append(task)
+        if task.task == "l2_investigate":
+            return ok({**findings, "siem_refs": ["synthetic-evidence/example"]})
+        checkpoints_at_report.append(checkpoint_for(url, incident_id))
+        return failed(first_failure) if len(checkpoints_at_report) == 1 else ok(analysis)
+
+    analyze_worker(url, run).handle(incident_id)
+    expected_round = 0 if first_failure == "cancelled" else 1
+    first_checkpoint = checkpoint_for(url, incident_id)
+    assert first_checkpoint is not None
+    resume_round, payload = first_checkpoint
+    assert resume_round == expected_round
+    assert checkpoints_at_report == [(0, payload)]
+    assert set(payload) == {
+        "findings",
+        "lookup",
+        "lookup_errors",
+        "issued_ids",
+        "dropped_refs",
+        "reuse_key",
+    }
+    assert payload["findings"] == findings
+    diagnostics = incident_row(url, incident_id)["details"].get("l2_analyze", {})
+    assert diagnostics.get("failure_streak", 0) == expected_round
+    assert diagnostics.get("failures", []) == (
+        []
+        if first_failure == "cancelled"
+        else [{"attempt": 1, "failure": first_failure, "run_id": failed(first_failure).run_id}]
+    )
+
+    analyze_worker(url, run).handle(incident_id)
+
+    assert [task.task for task in tasks] == ["l2_investigate", "l2_report", "l2_report"]
+    assert [task.attempt for task in tasks] == [1, 1, expected_round + 1]
+    assert tasks[1].data == tasks[2].data
+    assert tasks[1].allowed_evidence_ids == tasks[2].allowed_evidence_ids
+    assert checkpoints_at_report == [(0, payload), first_checkpoint]
+    assert checkpoint_for(url, incident_id) is None
+    result = incident_row(url, incident_id)
+    assert (result["status"], result["analysis_round"]) == ("awaiting_review", expected_round + 1)
+
+
+@pytest.mark.parametrize("case", list(recovery_sample()["contract_cases"]))
+def test_combined_contract_failure_records_the_report_run_and_clears_checkpoint_at_held(
+    l2_database: tuple[str, dict[str, Any]], case: str
+) -> None:
+    url, data = l2_database
+    incident_id = prepare_analyzing_incident(url, data)
+    findings, analysis = analysis_outputs(data)
+    overrides = recovery_sample()["contract_cases"][case]
+    findings = {**findings, **overrides["findings"], "siem_refs": []}
+    analysis = {**analysis, **overrides["analysis"]}
+    validate_contract("incident_findings", findings)
+    validate_contract("incident_analysis", analysis)
+    tasks = []
+    report_run = replace(ok(analysis), run_id=new_id("run"))
+
+    def run(task: AgentTask) -> AgentResult:
+        tasks.append(task)
+        return ok(findings) if task.task == "l2_investigate" else report_run
+
+    for attempt in range(1, ANALYZE_SETTINGS.max_failures + 1):
+        analyze_worker(url, run).handle(incident_id)
+        incident = incident_row(url, incident_id)
+        diagnosed = incident["details"]["l2_analyze"]
+        assert incident["analysis_round"] == diagnosed["failure_streak"] == attempt
+        assert diagnosed["failures"][-1] == {
+            "attempt": attempt,
+            "failure": "artifact_contract_error",
+            "run_id": report_run.run_id,
+        }
+        if attempt < ANALYZE_SETTINGS.max_failures:
+            assert checkpoint_for(url, incident_id)[0] == attempt
+
+    assert [task.task for task in tasks] == ["l2_investigate", *["l2_report"] * 3]
+    assert [task.attempt for task in tasks] == [1, 1, 2, 3]
+    assert incident["status"] == "held"
+    assert checkpoint_for(url, incident_id) is None
+    with psycopg.connect(url) as conn:
+        assert conn.execute("SELECT count(*) FROM incident_artifacts").fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    ("operation", "report_started"),
+    [
+        ("summarize_lookup", False),
+        ("issue", False),
+        ("evidence_excerpts", False),
+        ("make_report_task", False),
+        ("attack_names", True),
+        ("_insert_proposal", True),
+    ],
+)
+def test_post_model_processing_failure_keeps_a_safe_failure_record(
+    l2_database: tuple[str, dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    operation: str,
+    report_started: bool,
+) -> None:
+    url, data = l2_database
+    incident_id = prepare_analyzing_incident(url, data)
+    findings, analysis = analysis_outputs(data)
+    report = replace(ok(analysis), run_id=new_id("run"))
+    message = recovery_sample()["exception_message"]
+    tasks = []
+
+    def broken(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError(message)
+
+    def run(task: AgentTask) -> AgentResult:
+        tasks.append(task.task)
+        return ok(findings) if task.task == "l2_investigate" else report
+
+    owner = analyze_store if operation == "_insert_proposal" else analyze_module
+    monkeypatch.setattr(owner, operation, broken)
+    analyze_worker(url, run).handle(incident_id)
+
+    assert tasks == (["l2_investigate", "l2_report"] if report_started else ["l2_investigate"])
+    incident = incident_row(url, incident_id)
+    assert incident["status"] == "analyzing"
+    assert incident["analysis_round"] == 1
+    diagnosed = incident["details"]["l2_analyze"]
+    assert diagnosed["unreadable_tickets"] == 0
+    assert diagnosed["failure_streak"] == 1
+    assert message not in json.dumps(incident["details"], ensure_ascii=False)
+    with psycopg.connect(url) as conn:
+        investigation_id = conn.execute(
+            "SELECT run_id FROM agent_logs WHERE subject_id = %s AND name = 'query_siem'",
+            (incident_id,),
+        ).fetchone()[0]
+        assert conn.execute("SELECT count(*) FROM incident_artifacts").fetchone() == (0,)
+        assert conn.execute("SELECT count(*) FROM incident_proposals").fetchone() == (0,)
+    assert diagnosed["failures"] == [
+        {
+            "attempt": 1,
+            "failure": "processing_error",
+            "run_id": report.run_id if report_started else investigation_id,
+        }
+    ]
+
+
+def test_failure_of_failure_storage_is_attempted_once(
+    l2_database: tuple[str, dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url, data = l2_database
+    incident_id = prepare_analyzing_incident(url, data)
+    findings, analysis = analysis_outputs(data)
+    calls = []
+
+    def broken(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("합성 처리 예외")
+
+    def failed_write(*_args: Any, **kwargs: Any) -> None:
+        calls.append(kwargs["failure"])
+        raise RuntimeError("실패 저장 중 합성 예외")
+
+    monkeypatch.setattr(analyze_module, "attack_names", broken)
+    monkeypatch.setattr(analyze_module, "save_failure", failed_write)
+    results = iter((ok(findings), ok(analysis)))
+
+    with pytest.raises(RuntimeError, match="실패 저장 중 합성 예외"):
+        analyze_worker(url, lambda _task: next(results)).handle(incident_id)
+
+    assert calls == ["processing_error"]
+    assert incident_row(url, incident_id)["analysis_round"] == 0
+    assert checkpoint_for(url, incident_id)[0] == 0
+
+
+def test_report_key_reload_exception_records_failure_without_repeating_the_read(
+    l2_database: tuple[str, dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url, data = l2_database
+    incident_id = prepare_analyzing_incident(url, data)
+    findings, analysis = analysis_outputs(data)
+    report = replace(ok(analysis), run_id=new_id("run"))
+    reads = []
+    message = recovery_sample()["exception_message"]
+
+    def bad_context_read(*_args: Any, **_kwargs: Any) -> None:
+        reads.append("context")
+        raise RuntimeError(message)
+
+    def run(task: AgentTask) -> AgentResult:
+        if task.task == "l2_investigate":
+            return ok(findings)
+        monkeypatch.setattr(analyze_module, "read_context", bad_context_read)
+        return report
+
+    analyze_worker(url, run).handle(incident_id)
+
+    assert reads == ["context"]
+    incident = incident_row(url, incident_id)
+    assert (incident["status"], incident["analysis_round"]) == ("analyzing", 1)
+    assert incident["details"]["l2_analyze"]["failures"] == [
+        {"attempt": 1, "failure": "processing_error", "run_id": report.run_id}
+    ]
+    assert message not in json.dumps(incident["details"], ensure_ascii=False)
+    with psycopg.connect(url) as conn:
+        assert conn.execute("SELECT count(*) FROM incident_artifacts").fetchone() == (0,)
+
+
+@pytest.mark.parametrize("preflight", [False, True], ids=["excerpt", "preflight"])
+def test_resumed_report_without_a_model_run_records_null_run_id(
+    l2_database: tuple[str, dict[str, Any]], monkeypatch: pytest.MonkeyPatch, preflight: bool
+) -> None:
+    url, data = l2_database
+    incident_id = prepare_analyzing_incident(url, data)
+    findings, _ = analysis_outputs(data)
+    first = iter((ok(findings), failed("cancelled")))
+    analyze_worker(url, lambda _task: next(first)).handle(incident_id)
+    calls = []
+
+    def run(task: AgentTask) -> AgentResult:
+        calls.append(task.task)
+        return replace(failed("budget_exceeded"), usage={"turns": 0})
+
+    if not preflight:
+
+        def broken(*_args: Any, **_kwargs: Any) -> None:
+            raise RuntimeError("합성 발췌 조회 예외")
+
+        monkeypatch.setattr(analyze_module, "evidence_excerpts", broken)
+
+    analyze_worker(url, run).handle(incident_id)
+
+    assert calls == (["l2_report"] if preflight else [])
+    diagnosed = incident_row(url, incident_id)["details"]["l2_analyze"]
+    assert diagnosed["failures"] == [
+        {
+            "attempt": 1,
+            "failure": "budget_exceeded" if preflight else "processing_error",
+            "run_id": None,
+        }
+    ]
+    assert checkpoint_for(url, incident_id)[0] == 1
+
+
+@pytest.mark.parametrize("first_failure", recovery_sample()["unchanged_inputs"])
+def test_oversized_checkpoint_still_reports_and_reinvestigates_next_time(
+    l2_database: tuple[str, dict[str, Any]], first_failure: str
+) -> None:
+    url, data = l2_database
+    incident_id = prepare_analyzing_incident(url, data)
+    findings, analysis = analysis_outputs(data)
+    report_checkpoints = []
+    tasks = []
+    limit = recovery_sample()["oversized_checkpoint_limit"]
+
+    def run(task: AgentTask) -> AgentResult:
+        tasks.append(task.task)
+        if task.task == "l2_investigate":
+            return ok(findings)
+        report_checkpoints.append(checkpoint_for(url, incident_id))
+        return failed(first_failure) if len(report_checkpoints) == 1 else ok(analysis)
+
+    analyze_worker(url, run, max_checkpoint_chars=limit).handle(incident_id)
+    incident = incident_row(url, incident_id)
+    assert incident["analysis_round"] == (0 if first_failure == "cancelled" else 1)
+    assert incident["status"] == "analyzing"
+    if first_failure == "format_error":
+        assert incident["details"]["l2_analyze"]["failures"] == [
+            {"attempt": 1, "failure": first_failure, "run_id": failed(first_failure).run_id}
+        ]
+    assert checkpoint_for(url, incident_id) is None
+
+    analyze_worker(url, run, max_checkpoint_chars=limit).handle(incident_id)
+
+    assert tasks == ["l2_investigate", "l2_report"] * 2
+    assert report_checkpoints == [None, None]
+    assert incident_row(url, incident_id)["status"] == "awaiting_review"
+
+
+@pytest.mark.parametrize("first_fails", [False, True], ids=["success", "failure"])
+def test_partial_ticket_reads_are_counted_and_cleared_on_the_next_save(
+    l2_database: tuple[str, dict[str, Any]], first_fails: bool
+) -> None:
+    url, data = l2_database
+    incident_id = prepare_analyzing_incident(url, data)
+    missing_id = recovery_sample()["missing_ticket_ids"][0]
+    add_analysis_ticket(url, incident_id, missing_id, linked=False)
+    findings, analysis = analysis_outputs(data)
+    investigations = []
+
+    def run(task: AgentTask) -> AgentResult:
+        if task.task == "l2_investigate":
+            investigations.append([row["id"] for row in task.data["tickets"]])
+            return ok(findings)
+        fails = first_fails if len(investigations) == 1 else not first_fails
+        return failed("format_error") if fails else ok(analysis)
+
+    with psycopg.connect(url) as conn:
+        context = analyze_context.read_context(
+            conn,
+            incident_id,
+            ANALYZE_SETTINGS,
+            now_ms=data["now"],
+            max_range_days=7,
+            asset_statement_timeout_ms=5000,
+        )
+    assert context is not None
+    assert context.unreadable_tickets == (missing_id,)
+    assert len(context.tickets) == 1
+
+    analyze_worker(url, run).handle(incident_id)
+    incident = incident_row(url, incident_id)
+    assert incident["details"]["l2_analyze"]["unreadable_tickets"] == 1
+    assert incident["status"] == ("analyzing" if first_fails else "awaiting_review")
+
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            "UPDATE incidents SET ticket_ids = array_remove(ticket_ids, %s), status = 'analyzing' "
+            "WHERE id = %s",
+            (missing_id, incident_id),
+        )
+    analyze_worker(url, run).handle(incident_id)
+
+    result = incident_row(url, incident_id)
+    assert result["details"]["l2_analyze"]["unreadable_tickets"] == 0
+    assert result["status"] == ("awaiting_review" if first_fails else "analyzing")
+    assert investigations == [[data["tickets"][0]["id"]]] * 2
+
+
+def test_all_linked_ticket_ids_unreadable_never_runs_a_model_and_reaches_held(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    url, data = l2_database
+    incident_id = prepare_analyzing_incident(url, data)
+    missing_ids = recovery_sample()["missing_ticket_ids"]
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            "UPDATE incidents SET ticket_ids = %s WHERE id = %s", (missing_ids, incident_id)
+        )
+        context = analyze_context.read_context(
+            conn,
+            incident_id,
+            ANALYZE_SETTINGS,
+            now_ms=data["now"],
+            max_range_days=7,
+            asset_statement_timeout_ms=5000,
+        )
+        assert context is not None
+        assert context.tickets == ()
+        assert list(context.unreadable_tickets) == missing_ids
+        assert (
+            analyze_context.read_context(
+                conn,
+                data["incidents"][1]["id"],
+                ANALYZE_SETTINGS,
+                now_ms=data["now"],
+                max_range_days=7,
+                asset_statement_timeout_ms=5000,
+            )
+            is None
+        )
+
+    def unexpected_run(task: AgentTask) -> AgentResult:
+        pytest.fail(f"읽을 수 있는 Ticket 없이 모델을 호출했다: {task.task}")
+
+    analyzer = analyze_worker(url, unexpected_run)
+    for _ in range(ANALYZE_SETTINGS.max_failures):
+        analyzer.handle(incident_id)
+
+    incident = incident_row(url, incident_id)
+    diagnosed = incident["details"]["l2_analyze"]
+    assert (incident["status"], incident["analysis_round"]) == ("held", 3)
+    assert diagnosed["unreadable_tickets"] == len(missing_ids)
+    assert diagnosed["failure_streak"] == 3
+    assert diagnosed["failures"] == [
+        {"attempt": attempt, "failure": "unreadable_tickets", "run_id": None}
+        for attempt in range(1, 4)
+    ]
+    assert checkpoint_for(url, incident_id) is None
+
+
+@pytest.mark.parametrize("change", recovery_sample()["changed_inputs"])
+def test_changed_checkpoint_inputs_start_a_new_investigation(
+    l2_database: tuple[str, dict[str, Any]], monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    url, data = l2_database
+    incident_id = prepare_analyzing_incident(url, data, analysis_round=1)
+    extra_ticket = data["tickets"][1]["id"]
+    if change in ("ticket_became_readable", "ticket_became_unreadable", "input_budget"):
+        add_analysis_ticket(
+            url, incident_id, extra_ticket, linked=change != "ticket_became_readable"
+        )
+    findings, _ = analysis_outputs(data)
+    tasks = []
+    investigation_checkpoints = []
+
+    def run(task: AgentTask) -> AgentResult:
+        tasks.append(task)
+        if task.task == "l2_investigate":
+            investigation_checkpoints.append(checkpoint_for(url, incident_id))
+            return ok(findings)
+        return failed("cancelled")
+
+    analyze_worker(url, run).handle(incident_id)
+    old = checkpoint_for(url, incident_id)
+    assert old is not None
+    old_key = old[1]["reuse_key"]
+    if change == "ticket_added":
+        add_analysis_ticket(url, incident_id, extra_ticket, linked=True)
+    elif change in ("ticket_became_readable", "ticket_became_unreadable"):
+        status = "linked" if change == "ticket_became_readable" else "escalated"
+        with psycopg.connect(url) as conn:
+            conn.execute("UPDATE tickets SET status = %s WHERE id = %s", (status, extra_ticket))
+    elif change == "rejection":
+        add_review(url, incident_id, "reject", "추가 확인 필요", analysis_round=1)
+        with psycopg.connect(url) as conn:
+            conn.execute("UPDATE incidents SET review_round = 1 WHERE id = %s", (incident_id,))
+    elif change == "previous_artifact":
+        add_artifact(url, incident_id, 1, data)
+    elif change == "evidence_ids":
+        expand_ticket_evidence(url, data)
+    elif change == "input_budget":
+
+        def cap_investigation_at_one_ticket(task: AgentTask) -> tuple[int, int]:
+            count = len(task.data["tickets"]) if task.task == "l2_investigate" else 0
+            return (100_000 if count > 1 else 100, 10_000)
+
+        monkeypatch.setattr(analyze_module, "first_call_size", cap_investigation_at_one_ticket)
+    elif change == "resume_round":
+        with psycopg.connect(url) as conn:
+            conn.execute(
+                "UPDATE l2_analysis_checkpoints SET resume_round = 0 WHERE incident_id = %s",
+                (incident_id,),
+            )
+
+    analyze_worker(url, run).handle(incident_id)
+
+    assert [task.task for task in tasks] == ["l2_investigate", "l2_report"] * 2
+    assert investigation_checkpoints == [None, None]
+    new = checkpoint_for(url, incident_id)
+    assert new is not None
+    assert new[0] == old[0] == 1
+    assert new[1]["lookup"][0]["call_id"] != old[1]["lookup"][0]["call_id"]
+    new_key = new[1]["reuse_key"]
+    changed_fields = {
+        "ticket_added": "ticket_ids",
+        "ticket_became_readable": "read_ticket_ids",
+        "ticket_became_unreadable": "read_ticket_ids",
+        "rejection": "latest_rejection_id",
+        "previous_artifact": "previous_artifact_id",
+        "evidence_ids": "context_evidence_fingerprint",
+        "input_budget": "input_ticket_ids",
+    }
+    if change == "resume_round":
+        assert new_key == old_key
+    else:
+        field = changed_fields[change]
+        assert new_key[field] != old_key[field]
+    if change == "rejection":
+        assert (old_key["review_round"], new_key["review_round"]) == (0, 1)
+
+
+@pytest.mark.parametrize(
+    ("other_report_outcome", "round_number"),
+    [("cancelled", 0), ("format_error", 1)],
+    ids=["same-round-occupied", "stale-round"],
+)
+def test_repeat_investigation_cannot_overwrite_a_checkpoint_from_another_worker(
+    l2_database: tuple[str, dict[str, Any]], other_report_outcome: str, round_number: int
+) -> None:
+    url, data = l2_database
+    incident_id = prepare_analyzing_incident(url, data)
+    findings, analysis = analysis_outputs(data)
+    early = []
+    later = []
+    stored = []
+    other_findings = {**findings, "timeline": []}
+
+    def other_run(task: AgentTask) -> AgentResult:
+        later.append(task.task)
+        return ok(other_findings) if task.task == "l2_investigate" else failed(other_report_outcome)
+
+    def run(task: AgentTask) -> AgentResult:
+        early.append(task.task)
+        if task.task == "l2_investigate":
+            analyze_worker(url, other_run).handle(incident_id)
+            stored.append(checkpoint_for(url, incident_id))
+            return ok(findings)
+        return ok(analysis)
+
+    analyze_worker(url, run).handle(incident_id)
+
+    assert early == ["l2_investigate"]
+    assert later == ["l2_investigate", "l2_report"]
+    current = checkpoint_for(url, incident_id)
+    assert current is not None
+    assert stored == [current]
+    assert current[0] == round_number
+    assert current[1]["findings"] == other_findings
+    assert incident_row(url, incident_id)["analysis_round"] == round_number
+
+
+@pytest.mark.parametrize(
+    ("input_change", "old_report_succeeds"),
+    [("evidence", True), ("evidence", False), ("ticket_added", True)],
+)
+def test_old_report_cannot_consume_another_workers_newer_checkpoint(
+    l2_database: tuple[str, dict[str, Any]], input_change: str, old_report_succeeds: bool
+) -> None:
+    url, data = l2_database
+    incident_id = prepare_analyzing_incident(url, data)
+    findings, analysis = analysis_outputs(data)
+    reports = []
+    checkpoints = []
+    newer_tasks = []
+
+    def newer_run(task: AgentTask) -> AgentResult:
+        newer_tasks.append(task.task)
+        return ok(findings) if task.task == "l2_investigate" else failed("cancelled")
+
+    def older_run(task: AgentTask) -> AgentResult:
+        if task.task == "l2_investigate":
+            return ok(findings)
+        reports.append(task)
+        checkpoints.append(checkpoint_for(url, incident_id))
+        if input_change == "evidence":
+            expand_ticket_evidence(url, data)
+        else:
+            add_analysis_ticket(url, incident_id, data["tickets"][1]["id"], linked=True)
+        analyze_worker(url, newer_run).handle(incident_id)
+        checkpoints.append(checkpoint_for(url, incident_id))
+        return ok(analysis) if old_report_succeeds else failed("format_error")
+
+    analyze_worker(url, older_run).handle(incident_id)
+
+    assert len(reports) == 1
+    assert newer_tasks == ["l2_investigate", "l2_report"]
+    original, replacement = checkpoints
+    assert original is not None and replacement is not None
+    assert original[0] == replacement[0] == 0
+    assert original[1]["reuse_key"] != replacement[1]["reuse_key"]
+    assert checkpoint_for(url, incident_id) == replacement
+    incident = incident_row(url, incident_id)
+    assert (incident["analysis_round"], incident["status"]) == (0, "analyzing")
+    assert incident["details"].get("l2_analyze", {}).get("failures", []) == []
+    with psycopg.connect(url) as conn:
+        assert conn.execute("SELECT count(*) FROM incident_artifacts").fetchone() == (0,)
+
+
 def test_missing_lookup_uses_existing_failure_streak_and_never_reports(
     l2_database: tuple[str, dict[str, Any]],
 ) -> None:
@@ -1523,6 +2119,7 @@ def test_ticket_added_during_analysis_keeps_next_analysis_pending(
 
     analyzer = analyze_worker(database_url, run)
     analyzer.handle(incident_id)
+    assert checkpoint_for(database_url, incident_id) is None
     with psycopg.connect(database_url) as conn:
         assert conn.execute(
             "SELECT status, analysis_round, ticket_ids FROM incidents WHERE id = %s", (incident_id,)
