@@ -47,4 +47,36 @@ supersedes: []
   - `uv run pytest -m db tests/test_l2_branch_db.py tests/test_l2_report_evidence_db.py`: 82 통과
   - `uv run pytest -m db`(전체): 994 통과
 - `uv run pytest -m llm --collect-only tests/test_l2_unanalyzed_candidate_llm.py`로 수집만 확인했다. 실제 LLM은 부르지 않았다. `_rejects_null_arguments()`는 가짜 함수 4종(옛·새 시그니처 × 버림·통과)으로 True·False를 확인했다.
-- 실제 LLM 확인(계획 완료 기준의 사람 확인 항목)은 아직 하지 않았다.
+
+## 실제 LLM 확인(2026-12-08, `gpt-6-luna`)
+
+사용자 승인을 받아 개발 환경을 준비했다. 개발 DB에 밀린 마이그레이션 4개(`0008`·`0009`·`0112`·`0113`)를 적용하고, `.env`에 `LLM_MASTER_KEY`를 추가했다. `dev_llm_seed`로 LLM을 L2 슬롯 3개에만 연결했다. 전체 슬롯을 연결하면 L3 기본 `reasoning_effort`에서 연결 확인이 `http_error`로 실패한다. 집계는 테스트 계획의 SQL로 했다(저장소 밖 `test-plan.md`).
+
+**방법 A: 개발 DB·실제 ELK.** `held` Incident 3건을 워커 `handle()`로 한 번씩 돌렸다. 3건은 마지막 실패가 `missing_siem_query`이고, 그때 성공한 evidence 조회가 모두 `null` 인자를 갖고 있던 것이다(5/5, 4/4, 6/6).
+
+| 항목 | 값 |
+|---|---|
+| 성공한 evidence 조회 / 그중 `null` 인자 | 5 / 5 (모두 인정됨) |
+| `missing_siem_query` | 0 |
+| 보고 run / Artifact | 1 / 1 (1건 `awaiting_review`) |
+| 조사 `budget_exceeded` | 2 |
+| 보고의 ATT&CK 도구 호출 | `get_attack_technique` 1, `search_attack_techniques` 1(되풀이 없음) |
+
+- `budget_exceeded` 2건은 `get_raw` 결과가 쌓여 입력 예산(`max_input_chars`)을 넘어 보내지 않은 것이다(`sent: false`). 변경 전 기준에도 22건 있던 실패이고, 도구 정의 글자 수·입력 예산 문제는 이 이슈 범위 밖이다. 조사 프롬프트에 4줄을 더한 영향이 없다고 단정하지는 못한다.
+
+**방법 B: #445 측정 테스트 1회(가짜 ELK, 보고 도구 없음).** 2 passed. 최신 코드라 `null` 우회는 꺼진 상태다.
+
+| 시나리오 | 조사 / 보고 run | 분석 실패 | 요약 있는 Incident | 입력·출력 토큰 |
+|---|---|---|---|---|
+| Q4 | 4 / 3 | `evidence_id_error` 1 | 3 | 81,291 · 5,177 |
+| Q5 | 5 / 3 | `evidence_id_error` 2 | 3 | 101,001 · 4,244 |
+
+- `missing_siem_query`는 0건이다. Agent Log의 조회 인자에는 `null`이 그대로 남아 있다.
+- 판정: 완료 기준의 사람 확인 항목을 충족했다. `null` 인자 조회가 인정되고 보고까지 가서 Artifact가 저장됐다.
+- 알려진 위험 2(`evidence_id_error`)가 방법 B에서 3건 나왔다.
+- 알려진 위험 1이 방법 B에 나타났다. 다만 원인은 분석 요약이 아니다.
+  - Q5(같은 공격, 출발지만 다름) 5건이 Incident 5개로 모두 갈라졌다. 분류 run은 0회였다.
+  - #453의 공격자 측 엔티티 후보 방식에서는 출발지 IP가 다르면 후보가 없어 모델에게 묻지 않는다.
+  - Q4도 같은 공격 묶음이 갈라졌다(`AA`·`A`·`B`·`B`, 잘못 합침은 없음).
+  - 분류 쪽 문제라 이 이슈에서 다루지 않는다.
+- 로그와 집계: 저장소 밖(`method-a.log`, `method-a-counts.txt`, `method-b.log`).
