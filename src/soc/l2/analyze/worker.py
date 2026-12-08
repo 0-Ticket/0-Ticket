@@ -241,7 +241,7 @@ class L2AnalyzeWorker:
                         conn,
                         incident_id,
                         read_round,
-                        run_id=_run_id_if_started(investigation),
+                        run_id=investigation.run_id,
                         failure=investigation.failure or "provider_error",
                         asset_lookup_failed=context.asset_lookup_failed,
                         unreadable_tickets=len(context.unreadable_tickets),
@@ -249,7 +249,7 @@ class L2AnalyzeWorker:
                     )
                     return
 
-                current_run_id = _run_id_if_started(investigation)
+                current_run_id = investigation.run_id
                 post_failure: str | None = None
                 findings: dict[str, Any] = {}
                 lookup: list[dict[str, Any]] = []
@@ -353,12 +353,12 @@ class L2AnalyzeWorker:
                 report_task = fit_to_budget(excerpts, build, first_call_size)
                 evidence_omitted = report_task.data["evidence_omitted"]
                 report = self._run(report_task)
-                report_run_id = _run_id_if_started(report)
+                report_run_id = report.run_id
                 if report_run_id is not None:
                     current_run_id = report_run_id
                 if should_retry_report(report.failure):
                     report = self._run(report_task)
-                    report_run_id = _run_id_if_started(report)
+                    report_run_id = report.run_id
                     if report_run_id is not None:
                         current_run_id = report_run_id
             except Exception:
@@ -612,14 +612,6 @@ def _checkpoint_reuse_key(context: AnalyzeContext) -> dict[str, Any]:
             None if context.previous_artifact is None else context.previous_artifact["id"]
         ),
     }
-
-
-def _run_id_if_started(result: AgentResult) -> str | None:
-    """A run ID from preflight logging is not a model run for failure diagnostics."""
-    turns = result.usage.get("turns")
-    if type(turns) is not int or turns <= 0:
-        return None
-    return result.run_id
 
 
 def _checkpoint_size(payload: dict[str, Any]) -> int:

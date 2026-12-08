@@ -1475,7 +1475,7 @@ def test_report_key_reload_exception_records_failure_without_repeating_the_read(
 
 
 @pytest.mark.parametrize("mode", ["excerpt", "budget", "runner_preflight"])
-def test_resumed_report_without_a_model_run_records_null_run_id(
+def test_resumed_report_preserves_run_id_for_current_attempt(
     l2_database: tuple[str, dict[str, Any]], monkeypatch: pytest.MonkeyPatch, mode: str
 ) -> None:
     url, data = l2_database
@@ -1484,6 +1484,7 @@ def test_resumed_report_without_a_model_run_records_null_run_id(
     first = iter((ok(findings), failed("cancelled")))
     analyze_worker(url, lambda _task: next(first)).handle(incident_id)
     calls = []
+    run_ids: list[str] = []
     model = FakeModel({"steps": []})
     config = load_agent_config()
     config["agent"]["l2"]["max_turns"] = None
@@ -1491,14 +1492,17 @@ def test_resumed_report_without_a_model_run_records_null_run_id(
     def run(task: AgentTask) -> AgentResult:
         calls.append(task.task)
         if mode == "runner_preflight":
-            return run_task(
+            result = run_task(
                 task,
                 model=model,
                 model_name="fake-model",
                 log_sink=PostgresLogSink(url),
                 config=config,
             )
-        return replace(failed("budget_exceeded"), usage={"turns": 0})
+        else:
+            result = replace(failed("budget_exceeded"), usage={"turns": 0})
+        run_ids.append(result.run_id)
+        return result
 
     if mode == "excerpt":
 
@@ -1522,17 +1526,19 @@ def test_resumed_report_without_a_model_run_records_null_run_id(
         {
             "attempt": 1,
             "failure": failure,
-            "run_id": None,
+            "run_id": run_ids[-1] if run_ids else None,
         }
     ]
     assert checkpoint_for(url, incident_id)[0] == 1
     if mode == "runner_preflight":
         with psycopg.connect(url) as conn:
-            assert conn.execute(
-                "SELECT count(DISTINCT run_id) FROM agent_logs "
+            logged_runs = conn.execute(
+                "SELECT DISTINCT run_id FROM agent_logs "
                 "WHERE subject_id = %s AND kind = 'model' AND details->>'sent' = 'false'",
                 (incident_id,),
-            ).fetchone() == (2,)
+            ).fetchall()
+        assert {row[0] for row in logged_runs} == set(run_ids)
+        assert len(run_ids) == 2
 
 
 @pytest.mark.parametrize("first_failure", recovery_sample()["unchanged_inputs"])

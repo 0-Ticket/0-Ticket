@@ -16,7 +16,7 @@ L2 조사 뒤 보고·저장 경로의 실패가 분석 라운드와 연속 실�
 ### 1. 저장 계약 검사와 후속 예외 기록
 
 - 조사 결과와 보고 결과를 합쳐 `incident_artifact` 계약을 검사한다. 취소를 제외한 모델 실행 뒤 문맥·보고 태스크 구성, Agent Log 조회와 조회 검증, 근거 발급, 발췌 조회, ATT&CK 이름 조회, 계약 검사, 성공 저장에서 발생한 처리 예외는 `save_failure()`로 기록한다. 예외 처리 경계 밖에서 `save_failure()`를 한 번만 호출해 실패 저장 예외를 다시 실패 저장으로 삼지 않는다. `save_failure()` 자체가 DB 접속 불가로 실패하는 경우는 완료 기준에서 제외한다.
-- 실패 기록에는 안정된 실패 코드와 필요하면 예외 종류만 넣고 원문 메시지는 저장하지 않는다. 현재 실행에서 모델 run이 없으면 `run_id`는 `null`, 모델 실행 후 예외라면 마지막으로 완료된 실제 run의 ID를 사용한다. 근거 문서별 발급 실패는 기존대로 `dropped_refs`에 반영하고 전체 실패로 바꾸지 않는다.
+- 실패 기록에는 안정된 실패 코드와 필요하면 예외 종류만 넣고 원문 메시지는 저장하지 않는다. 현재 시도에서 워커가 `self._run()`을 한 번도 호출하지 않았으면 `run_id`는 `null`로 둔다. `self._run()`을 호출한 결과에 `run_id`가 있으면 모델 입력 전 검사에서 멈춰 `sent=false` 로그만 남긴 경우에도 그 ID를 보존해 실패 기록과 Agent Log를 연결한다. 후속 예외에는 현재 시도에서 마지막으로 받은 run ID를 사용한다. 근거 문서별 발급 실패는 기존대로 `dropped_refs`에 반영하고 전체 실패로 바꾸지 않는다.
 - 취소 결과는 기존 동작대로 실패 횟수에 넣지 않는다.
 - `src/soc/l2/prompts/l2_report.md`에 조사 결과의 `timeline`이 비었거나 보고가 인용할 수 있는 근거 ID가 하나도 없으면 `verdict`를 `inconclusive`로 두라는 지침을 추가한다. 합친 저장 계약 검사는 이 지침을 따르지 않는 출력을 막는 코드 경계로 남긴다.
 
@@ -34,14 +34,14 @@ L2 조사 뒤 보고·저장 경로의 실패가 분석 라운드와 연속 실�
 ### 3. 읽지 못한 Ticket 기록
 
 - `read_context()`는 실패한 `read_branch_data()` 횟수와 ID를 추적한다. 일부 Ticket만 읽힌 문맥은 `unreadable_tickets`를 포함한다.
-- `read_context()`가 현재 반환하는 `None`과, Incident가 존재하지만 읽을 Ticket이 전혀 없는 경우를 구분한다. 전부 읽지 못한 분석 시도는 모델을 부르지 않고 실패를 저장하며, `run_id`는 `null`로 둔다.
+- `read_context()`가 현재 반환하는 `None`과, Incident가 존재하지만 읽을 Ticket이 전혀 없는 경우를 구분한다. 전부 읽지 못한 분석 시도는 runner를 부르지 않고 실패를 저장하며, `run_id`는 `null`로 둔다.
 - 저장되는 모든 성공·실패 결과에 현재 시도의 `unreadable_tickets`를 기록한다. 누락이 없으면 `0`으로 덮어써 이전 시도의 값이 남지 않게 한다. 전부 누락된 시도는 실패 저장에 기록하고 기존 `max_failures`에 따라 `held`로 전환한다.
 
 ### 4. 테스트
 
 - `tests/fixtures/l2/`에 빈 `timeline`, 근거 누락, 부분·전부 Ticket 누락, 재사용 기준 일치·불일치와 체크포인트 크기 초과 사례를 추가한다.
 - `tests/test_l2_analyze.py`에서 보고 프롬프트 지침, 합친 Artifact 계약 오류, 실패 코드 기록, 읽기 문맥의 누락 수를 확인한다. `tests/test_agent_prompts.py`에서 `l2_report.md`의 `inconclusive` 지침을 고정한다.
-- `tests/test_l2_branch_db.py`, `tests/test_l2_report_evidence_db.py`에서 저장 예외 기록, `run_id: null`, 부분·전부 누락과 `held`, 보고 실패·취소 뒤 조사 재실행 없이 보고 재개, 새 Ticket·반려·이전 Artifact·근거 ID 기준 변경 시 재조사, 성공·`held` 뒤 체크포인트 삭제를 확인한다.
+- `tests/test_l2_branch_db.py`, `tests/test_l2_report_evidence_db.py`에서 저장 예외 기록, runner를 부르지 않은 실패의 `run_id: null`, 모델 입력 전 실패에서 runner가 발급한 ID 보존, 부분·전부 누락과 `held`, 보고 실패·취소 뒤 조사 재실행 없이 보고 재개, 새 Ticket·반려·이전 Artifact·근거 ID 기준 변경 시 재조사, 성공·`held` 뒤 체크포인트 삭제를 확인한다.
 - 체크포인트 크기 초과 시 저장만 생략하고 보고가 실행되는 것, 체크포인트가 없는 상태에서도 보고 실패가 정상 기록되는 것을 확인한다. 크기 초과로 체크포인트가 없으면 이후 취소·보고 실패에서 보고만 재개할 수 없고, 다음 분석 시도는 조사부터 다시 한다.
 - `tests/test_db_tables.py`와 체크포인트 DB 테스트에서 0203 마이그레이션, 신규 DB의 적용 순서, 기존 0313 적용 DB에서의 늦은 0203 적용, Incident당 한 행, 같은 라운드 체크포인트 선점·stale 라운드 쓰기 경쟁, `soc_agent_reader`가 체크포인트를 읽지 못하는 것을 확인한다.
 
@@ -91,3 +91,6 @@ L2 조사 뒤 보고·저장 경로의 실패가 분석 라운드와 연속 실�
 - 모델 실행 전 전부 누락된 실패에는 `run_id: null`을 둔다. 일부 누락과 전부 누락의 수를 가능한 모든 저장 결과에 진단 값으로 남긴다.
 
 ## 바뀐 점
+
+- 2026-12-08: runner가 모델 입력 전에 실패해 `sent=false` Agent Log와 `run_id`를 만들면 그 ID를 실패 진단에 보존한다. `run_id: null`은 워커가 runner를 호출하기 전에 실패한 경우에만 쓴다. 따라서 공용 `runner.py` 변경은 최종 변경에서 제거했다.
+- 2026-12-08: `tasks.py`는 수정하지 않았다. 기존 `make_report_task()` 인자가 DB에서 재구성한 문맥과 체크포인트 조사 산출물을 이미 받을 수 있어, 재개 시 같은 함수를 `worker.py`에서 호출하면 충분하다.
