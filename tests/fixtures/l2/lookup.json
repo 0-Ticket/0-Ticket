@@ -26,5 +26,33 @@
     "outcome": "error",
     "input": {"target": "evidence", "start_ms": 1793750400000, "end_ms": 1793764800000},
     "output": "TOOL_ERROR"
+  },
+  "nulls": {
+    "id": "agl_01a19f93-1150-7000-8000-000000000305",
+    "name": "query_siem",
+    "outcome": "ok",
+    "input": {"target": "evidence", "start_ms": 1793750400000, "end_ms": 1793764800000, "source_ip": "198.51.100.7", "rule_name": null, "status_code": null, "sort": null, "limit": null},
+    "output": {"target": "evidence", "total": 1, "total_relation": "eq", "hits": [{"siem_ref": "sample/2"}], "omitted": 0}
+  },
+  "unknown_null": {
+    "id": "agl_01a19f93-1150-7000-8000-000000000306",
+    "name": "query_siem",
+    "outcome": "ok",
+    "input": {"target": "evidence", "start_ms": 1793750400000, "end_ms": 1793764800000, "source_ip": "198.51.100.7", "unknown_key": null},
+    "output": {"target": "evidence", "total": 0, "total_relation": "eq", "hits": [], "omitted": 0}
+  },
+  "outside": {
+    "id": "agl_01a19f93-1150-7000-8000-000000000307",
+    "name": "query_siem",
+    "outcome": "ok",
+    "input": {"target": "evidence", "start_ms": 0, "end_ms": 1, "source_ip": "203.0.113.5"},
+    "output": {"target": "evidence", "total": 0, "total_relation": "eq", "hits": [], "omitted": 0}
+  },
+  "straddle": {
+    "id": "agl_01a19f93-1150-7000-8000-000000000308",
+    "name": "query_siem",
+    "outcome": "ok",
+    "input": {"target": "evidence", "start_ms": 1793740000000, "end_ms": 1793750500000, "source_ip": "203.0.113.5"},
+    "output": {"target": "evidence", "total": 0, "total_relation": "eq", "hits": [], "omitted": 0}
   }
 }

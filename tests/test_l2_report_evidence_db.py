@@ -132,6 +132,8 @@ class Case:
         monkeypatch.setenv("ELK_URL", ELK_URL)
         monkeypatch.setenv("ELK_API_KEY", ELK_KEY)
         self.url, self.sample = database_url, sample
+        # 조사 모델이 보내는 query_siem 인자. 시험마다 바꾼다
+        self.query_args: dict[str, Any] = {"target": "evidence", "start_ms": START, "end_ms": END}
         self.elk = FakeElk()
         self.config = copy.deepcopy(load_config())
         allowed = self.config["tools"]["allowed"]
@@ -160,7 +162,7 @@ class Case:
                 {
                     "tool_call": {
                         "name": "query_siem",
-                        "arguments": {"target": "evidence", "start_ms": START, "end_ms": END},
+                        "arguments": self.query_args,
                     }
                 },
                 step,
@@ -266,6 +268,57 @@ def test_report_cites_ids_it_read_from_its_own_input(
     # 그 ID를 인용한 보고가 Incident Artifact에 저장됐다
     assert set(artifact_ids) >= set(issued.values())
     assert incident["details"]["l2_analyze"]["evidence_omitted"] == 0
+
+
+def test_null_optional_arguments_reach_the_report_without_none(
+    evidence_db: tuple[str, dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """모델이 안 쓰는 인자를 null로 채워 보내도 조회로 인정되고, 보고 입력에는 null이 없다(#456)."""
+    case = Case(*evidence_db, monkeypatch)
+    case.query_args = {
+        **case.query_args,
+        "source_ip": "203.0.113.10",
+        "rule_name": None,
+        "status_code": None,
+        "sort": None,
+        "limit": None,
+    }
+    a = doc("sur-0001")
+    case.elk.add(search(a), get_doc(a))
+
+    incident_id = case.handle()
+
+    incident, _, issued = case.stored(incident_id)
+    assert incident["status"] == "awaiting_review"
+    lookup = case.report_input()["lookup"]
+    assert len(lookup) == 1
+    assert lookup[0]["query"] == {
+        "target": "evidence",
+        "start_ms": START,
+        "end_ms": END,
+        "source_ip": "203.0.113.10",
+    }
+    assert set(issued) == {ref("sur-0001")}
+
+
+def test_a_lookup_outside_the_incident_window_is_missing_siem_query(
+    evidence_db: tuple[str, dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """사건 구간과 겹치지 않는 조회만 있으면 보고까지 가지 않고 Artifact도 없다(#456)."""
+    case = Case(*evidence_db, monkeypatch)
+    case.query_args = {"target": "evidence", "start_ms": 0, "end_ms": 1}
+    case.elk.add(search())
+
+    incident_id = case.handle()
+
+    assert "l2_report" not in case.models
+    with psycopg.connect(case.url) as conn:
+        status, details = conn.execute(
+            "SELECT status, details FROM incidents WHERE id = %s", (incident_id,)
+        ).fetchone()
+        assert conn.execute("SELECT count(*) FROM incident_artifacts").fetchone()[0] == 0
+    assert status == "analyzing"
+    assert [item["failure"] for item in details["l2_analyze"]["failures"]] == ["missing_siem_query"]
 
 
 def test_a_reused_evidence_gets_the_same_excerpt(
