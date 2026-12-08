@@ -2806,9 +2806,56 @@ a.incident-row-link:hover strong {
   align-self: stretch;
   overflow-x: auto;
 }
+.llm-list h3 {
+  font-weight: 600;
+}
+.llm-table table {
+  width: 100%;
+  min-width: 760px;
+  table-layout: fixed;
+}
+.llm-table th,
 .llm-table td {
-  padding: 10px;
+  padding: 12px 8px;
+  border-bottom: 1px solid #eef2f6;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+/* The design's column widths: 180, 200, 320, 90, 260, 80. */
+.llm-table th:nth-child(1) {
+  width: 15.9%;
+}
+.llm-table th:nth-child(2) {
+  width: 17.7%;
+}
+.llm-table th:nth-child(3) {
+  width: 28.3%;
+}
+.llm-table th:nth-child(4) {
+  width: 8%;
+}
+.llm-table th:nth-child(5) {
+  width: 23%;
+}
+.llm-table th {
+  background: #f7f9fc;
+  color: #8896aa;
+  font-size: 10px;
+  font-weight: 400;
+}
+.llm-table td {
+  color: #304967;
   font-size: 12px;
+}
+.llm-table td:last-child {
+  white-space: nowrap;
+}
+.llm-table td:last-child button {
+  height: auto;
+  padding: 0 2px;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 400;
 }
 .llm-rail-head {
   display: flex;
@@ -2824,6 +2871,10 @@ a.incident-row-link:hover strong {
   background: var(--ink);
   color: #fff;
   font-size: 10px;
+  font-weight: 700;
+}
+.llm-rail-head h3 {
+  font-size: 16px;
   font-weight: 700;
 }
 .llm-rail-head p {
@@ -2846,20 +2897,20 @@ a.incident-row-link:hover strong {
 .llm-rail h4 {
   margin: 0;
   font-size: 10px;
+  font-weight: 700;
   color: #5f6e83;
 }
 .llm-rail-split {
   align-self: stretch;
   display: flex;
   flex-wrap: wrap;
-  gap: 18px;
+  gap: 30px;
 }
 .llm-rail-split > :first-child {
-  flex: 3 1 480px;
+  flex: 622 1 480px;
 }
 .llm-rail-split > :nth-child(2) {
-  flex: 1 1 220px;
-  justify-content: center;
+  flex: 472 1 240px;
 }
 .llm-rail-hunt {
   display: flex;
@@ -2877,39 +2928,42 @@ a.incident-row-link:hover strong {
   display: flex;
   align-items: center;
 }
-.llm-rail-row > li[data-worker] {
-  flex: 1 1 0;
+.llm-card,
+.llm-io {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  min-width: 112px;
-  max-width: 220px;
+  min-width: 0;
   padding: 12px;
   border: 1px solid #a9bfe4;
   border-radius: 10px;
   background: #eef4ff;
   font-size: 10px;
-}
-.llm-rail-row > li[data-state="ready"] {
-  border-color: #a8d5b9;
-  background: #f0f8f3;
-}
-.llm-rail-row > li[data-state="waiting"] {
-  border-color: #d7dfea;
-  background: #f4f6fa;
-}
-.llm-rail-row strong {
-  font-size: 12px;
-}
-.llm-rail-row div {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
   color: var(--muted);
 }
-.llm-rail-row em {
+.llm-rail-row > .llm-card {
+  flex: 0 1 210px;
+}
+.llm-rail-row[aria-label="분석 파이프라인"] > .llm-card {
+  flex: 1 0 119px;
+  max-width: 160px;
+}
+.llm-io {
+  flex: 1 0 96px;
+  max-width: 126px;
+  gap: 5px;
+}
+.llm-card strong {
+  font-size: 12px;
+  color: var(--ink);
+}
+.llm-io strong {
+  font-size: 11px;
+  color: var(--ink);
+}
+.llm-card em,
+.llm-io em {
   padding: 5px 9px;
   border-radius: 14px;
   background: #dde9ff;
@@ -2917,28 +2971,103 @@ a.incident-row-link:hover strong {
   font-style: normal;
   font-weight: 600;
 }
-.llm-rail-row em[data-ready="true"] {
+.llm-card[data-state="ready"] {
+  border-color: #a8d5b9;
+  background: #f0f8f3;
+}
+.llm-card[data-state="ready"] em {
   background: #ddf1e5;
   color: #24633e;
 }
-.llm-rail-row em[data-ready="false"] {
+.llm-card[data-state="missing"] {
+  border-color: #d7dfea;
+  background: #f4f6fa;
+}
+.llm-card[data-state="missing"] em {
   background: #e2e7ef;
   color: #5f6e83;
 }
-.llm-rail-edge {
+.llm-card[data-state="key"] {
+  border-color: #d9a441;
+  background: #fff8e8;
+}
+.llm-card[data-state="key"] em {
+  background: #fcecc4;
+  color: #8b6416;
+}
+.llm-group {
+  flex: 2 0 256px;
+  max-width: 330px;
   display: flex;
   flex-direction: column;
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid #c9d3e1;
+  border-radius: 10px;
+  background: #fff;
+}
+.llm-group > div {
+  font-weight: 700;
+  display: flex;
   align-items: center;
-  min-width: 24px;
-  font-size: 9px;
+  gap: 6px;
+  font-size: 10px;
+  color: #5f6e83;
+}
+.llm-group > div small {
+  padding: 3px 6px;
+  border-radius: 10px;
+  background: #eef2f6;
   color: var(--muted);
+  font-size: 9px;
+  font-weight: 600;
+}
+.llm-group > ul {
+  display: flex;
+  gap: 8px;
+}
+.llm-group .llm-card {
+  flex: 1 1 0;
+}
+.llm-rail-edge {
+  display: flex;
+  justify-content: center;
+  flex: 0 1 40px;
+  min-width: 18px;
+  color: #8a99b3;
 }
 /* Tailwind's reset drops the margin that centres a modal dialog. */
 .llm-dialog {
   margin: auto;
   max-height: calc(100vh - 32px);
+  width: min(754px, calc(100vw - 32px));
+  padding: 24px;
+  overflow: hidden;
+}
+.llm-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.llm-dialog > *,
+.llm-dialog > p,
+.llm-dialog h2 {
+  margin: 0;
+  flex-shrink: 0;
+}
+.llm-dialog h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.llm-dialog .llm-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
-  width: min(520px, calc(100vw - 32px));
+}
+.llm-dialog .field label,
+.llm-key-kept > span {
+  font-size: 13px;
+  font-weight: 600;
 }
 .llm-dialog fieldset {
   display: flex;
@@ -2965,6 +3094,9 @@ a.incident-row-link:hover strong {
   border-radius: 10px;
 }
 .llm-tasks legend {
+  /* A floated legend sits inside the box instead of on its border. */
+  float: left;
+  width: 100%;
   font-size: 13px;
   font-weight: 600;
 }
@@ -2982,9 +3114,22 @@ a.incident-row-link:hover strong {
   font-size: 12px;
 }
 .llm-tasks label input {
+  appearance: none;
+  flex-shrink: 0;
   width: 14px;
   height: 14px;
-  accent-color: var(--accent);
+  margin: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232e66d2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.llm-tasks input:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232e66d2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E");
+}
+.llm-tasks input:indeterminate {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232e66d2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='M8 12h8'/%3E%3C/svg%3E");
+}
+.llm-tasks input:disabled {
+  opacity: 0.4;
 }
 .llm-tasks label:first-child {
   gap: 9px;
@@ -2999,6 +3144,11 @@ a.incident-row-link:hover strong {
 .llm-tasks small {
   color: var(--muted);
 }
-.llm-ok {
+.llm-dialog .llm-ok {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #e9f8f0;
   color: #1c6b3a;
+  font-size: 12px;
+  font-weight: 600;
 }

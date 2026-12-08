@@ -170,133 +170,140 @@ export function LlmForm({
       }}
     >
       <h2 id="llm-form-title">{item ? "LLM 수정" : "LLM 등록"}</h2>
-      <fieldset disabled={busy}>
-        <div className="field">
-          <label htmlFor="llm-name">이름</label>
-          <input
-            id="llm-name"
-            value={name}
-            maxLength={100}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="llm-provider">제공업체</label>
-          <select
-            id="llm-provider"
-            value={
-              Object.entries(presets).find(([, url]) => url === baseUrl)?.[0] ??
-              "custom"
-            }
-            onChange={(event) => {
-              const url = presets[event.target.value as keyof typeof presets];
-              if (url) {
-                setBaseUrl(url);
-                changed();
-              }
-            }}
-          >
-            <option value="custom">직접 입력</option>
-            <option value="gemini">Gemini</option>
-            <option value="mistral">Mistral</option>
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="llm-url">base URL</label>
-          <input
-            id="llm-url"
-            value={baseUrl}
-            maxLength={2000}
-            onChange={(event) => {
-              setBaseUrl(event.target.value);
-              changed();
-            }}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="llm-model">모델 ID</label>
-          <input
-            id="llm-model"
-            value={model}
-            maxLength={200}
-            onChange={(event) => {
-              setModel(event.target.value);
-              changed();
-            }}
-          />
-        </div>
-        {editKey ? (
+      <div className="llm-dialog-body">
+        <fieldset disabled={busy}>
           <div className="field">
-            <label htmlFor="llm-key">API 키</label>
+            <label htmlFor="llm-name">이름</label>
             <input
-              id="llm-key"
-              type="password"
-              autoComplete="new-password"
-              ref={attachKey}
+              id="llm-name"
+              value={name}
+              maxLength={100}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="llm-provider">제공업체</label>
+            <select
+              id="llm-provider"
+              value={
+                Object.entries(presets).find(
+                  ([, url]) => url === baseUrl,
+                )?.[0] ?? "custom"
+              }
               onChange={(event) => {
-                setTyped(event.target.value.trim() !== "");
+                const url = presets[event.target.value as keyof typeof presets];
+                if (url) {
+                  setBaseUrl(url);
+                  changed();
+                }
+              }}
+            >
+              <option value="custom">직접 입력</option>
+              <option value="gemini">Gemini</option>
+              <option value="mistral">Mistral</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="llm-url">base URL</label>
+            <input
+              id="llm-url"
+              value={baseUrl}
+              maxLength={2000}
+              onChange={(event) => {
+                setBaseUrl(event.target.value);
                 changed();
               }}
             />
           </div>
-        ) : (
-          <div className="llm-key-kept">
-            <span>
-              API 키 {item?.key_hint ? `••••${item.key_hint}` : "(끝자리 없음)"}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setEditKey(true)}
-            >
-              변경
-            </Button>
+          <div className="field">
+            <label htmlFor="llm-model">모델 ID</label>
+            <input
+              id="llm-model"
+              value={model}
+              maxLength={200}
+              onChange={(event) => {
+                setModel(event.target.value);
+                changed();
+              }}
+            />
           </div>
-        )}
-        <fieldset className="llm-tasks">
-          <legend>작업</legend>
-          {stages.map((stage) => {
-            const rows = status.slots.filter((s) => s.stage === stage);
-            const free = rows.filter((s) => !owner(s.llm_id)).map((s) => s.key);
-            const picked = rows.filter((s) => slots.has(s.key)).length;
-            const allFree = free.every((key) => slots.has(key));
-            return (
-              <div key={stage}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={picked === rows.length}
-                    disabled={!free.length}
-                    ref={(box) => {
-                      if (box)
-                        box.indeterminate = picked > 0 && picked < rows.length;
-                    }}
-                    onChange={() => pick(free, !allFree)}
-                  />
-                  {stageName(stage)}
-                </label>
-                {rows.map((s) => {
-                  const used = owner(s.llm_id);
-                  return (
-                    <label key={s.key}>
-                      <input
-                        type="checkbox"
-                        checked={slots.has(s.key)}
-                        disabled={used !== null}
-                        onChange={(event) =>
-                          pick([s.key], event.target.checked)
-                        }
-                      />
-                      {taskName(s.key)}
-                      {used !== null && <small>{used} 사용 중</small>}
-                    </label>
-                  );
-                })}
-              </div>
-            );
-          })}
+          {editKey ? (
+            <div className="field">
+              <label htmlFor="llm-key">API 키</label>
+              <input
+                id="llm-key"
+                type="password"
+                autoComplete="new-password"
+                ref={attachKey}
+                onChange={(event) => {
+                  setTyped(event.target.value.trim() !== "");
+                  changed();
+                }}
+              />
+            </div>
+          ) : (
+            <div className="llm-key-kept">
+              <span>
+                API 키{" "}
+                {item?.key_hint ? `••••${item.key_hint}` : "(끝자리 없음)"}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setEditKey(true)}
+              >
+                변경
+              </Button>
+            </div>
+          )}
+          <fieldset className="llm-tasks">
+            <legend>작업</legend>
+            {stages.map((stage) => {
+              const rows = status.slots.filter((s) => s.stage === stage);
+              const free = rows
+                .filter((s) => !owner(s.llm_id))
+                .map((s) => s.key);
+              const picked = rows.filter((s) => slots.has(s.key)).length;
+              const allFree = free.every((key) => slots.has(key));
+              return (
+                <div key={stage}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={picked === rows.length}
+                      disabled={!free.length}
+                      ref={(box) => {
+                        if (box)
+                          box.indeterminate =
+                            picked > 0 && picked < rows.length;
+                      }}
+                      onChange={() => pick(free, !allFree)}
+                    />
+                    {stageName(stage)}
+                  </label>
+                  {rows.map((s) => {
+                    const used = owner(s.llm_id);
+                    return (
+                      <label key={s.key}>
+                        <input
+                          type="checkbox"
+                          checked={slots.has(s.key)}
+                          disabled={used !== null}
+                          onChange={(event) =>
+                            pick([s.key], event.target.checked)
+                          }
+                        />
+                        {taskName(s.key)}
+                        {used !== null && <small>{used} 사용 중</small>}
+                      </label>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </fieldset>
         </fieldset>
-      </fieldset>
+      </div>
       {result &&
         (result.ok ? (
           <p role="status" className="llm-ok">

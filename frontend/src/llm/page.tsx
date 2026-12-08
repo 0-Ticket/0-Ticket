@@ -48,6 +48,11 @@ export function LlmPage() {
   const items = list.data.items;
   const empty = new Set(slots.filter((s) => !s.ready).map((s) => s.key));
   const waiting = workers.filter((w) => w.slots.some((k) => empty.has(k)));
+  const unset = slots.filter((s) => !s.ready && !s.llm_id).length;
+  const counts = [
+    unset && `미설정 ${unset}개`,
+    empty.size - unset && `키 확인 필요 ${empty.size - unset}개`,
+  ];
 
   async function remove(item: LlmItem) {
     setNotice(null);
@@ -77,13 +82,13 @@ export function LlmPage() {
       {empty.size > 0 && (
         <Banner
           tone="warn"
-          title={`LLM 미설정 작업 ${empty.size}개: 해당 워커 대기 중`}
+          title={`LLM 대기 작업 ${empty.size}개: ${counts.filter(Boolean).join(", ")}`}
         >
           대기 중인 워커: {waiting.map((w) => workerName(w.name)).join(", ")}
         </Banner>
       )}
       <StageRail status={status.data} items={items} />
-      <section className="card">
+      <section className="card llm-list">
         <h3>등록한 LLM</h3>
         {notice && (
           <Banner tone="error" title={notice.title}>
@@ -110,7 +115,11 @@ export function LlmPage() {
                     <td>{item.model}</td>
                     <td>{item.base_url}</td>
                     <td>{item.key_hint ? `••••${item.key_hint}` : "—"}</td>
-                    <td>{item.slots.map(taskName).join(", ") || "—"}</td>
+                    <td title={item.slots.map(taskName).join(", ")}>
+                      {item.slots.length ? taskName(item.slots[0]) : "—"}
+                      {item.slots.length > 1 &&
+                        ` 외 ${item.slots.length - 1}개`}
+                    </td>
                     <td>
                       <Button
                         variant="ghost"
@@ -120,6 +129,7 @@ export function LlmPage() {
                       >
                         수정
                       </Button>
+                      <span aria-hidden="true">·</span>
                       <Button
                         variant="ghost"
                         size="sm"
