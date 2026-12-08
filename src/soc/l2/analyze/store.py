@@ -96,6 +96,8 @@ def save_success(
     dropped_refs: int = 0,
     evidence_omitted: int = 0,
     unreadable_tickets: int = 0,
+    expected_input_key: dict[str, Any] | None = None,
+    input_key_is_current: Callable[[psycopg.Connection], bool] | None = None,
 ) -> SaveResult:
     """상태와 라운드가 읽은 값 그대로일 때 Artifact·Proposal·Incident를 저장한다."""
     with conn.transaction():
@@ -105,6 +107,14 @@ def save_success(
             or incident["status"] != "analyzing"
             or incident["analysis_round"] != expected_round
         ):
+            return SaveResult(False)
+        if (
+            input_key_is_current is not None
+            and not input_key_is_current(conn)
+            and incident["ticket_ids"] == expected_ticket_ids
+        ):
+            if expected_input_key is not None:
+                delete_checkpoint_key_locked(conn, incident_id, expected_round, expected_input_key)
             return SaveResult(False)
         next_round = expected_round + 1
         artifact, proposals, dropped = build_records(
@@ -149,7 +159,10 @@ def save_success(
         for proposal in proposals:
             _insert_proposal(conn, proposal)
         _update_incident(conn, updated)
-        delete_checkpoint_locked(conn, incident_id)
+        if expected_input_key is None:
+            delete_checkpoint_locked(conn, incident_id)
+        else:
+            delete_checkpoint_key_locked(conn, incident_id, expected_round, expected_input_key)
         return SaveResult(True, dropped)
 
 
@@ -177,12 +190,7 @@ def save_failure(
             return False
         if input_key_is_current is not None and not input_key_is_current(conn):
             if expected_input_key is not None:
-                conn.execute(
-                    "DELETE FROM l2_analysis_checkpoints "
-                    "WHERE incident_id = %s AND resume_round = %s "
-                    "AND checkpoint->'reuse_key' = %s",
-                    (incident_id, expected_round, Jsonb(expected_input_key)),
-                )
+                delete_checkpoint_key_locked(conn, incident_id, expected_round, expected_input_key)
             return False
         next_round = expected_round + 1
         l2 = dict(incident["details"].get("l2_analyze", {}))
@@ -205,13 +213,24 @@ def save_failure(
         validate_contract("incident", updated)
         _update_incident(conn, updated)
         if updated["status"] == "held":
-            delete_checkpoint_locked(conn, incident_id)
+            if expected_input_key is None:
+                delete_checkpoint_locked(conn, incident_id)
+            else:
+                delete_checkpoint_key_locked(conn, incident_id, expected_round, expected_input_key)
         else:
-            conn.execute(
-                "UPDATE l2_analysis_checkpoints SET resume_round = %s "
-                "WHERE incident_id = %s AND resume_round = %s",
-                (next_round, incident_id, expected_round),
-            )
+            if expected_input_key is None:
+                conn.execute(
+                    "UPDATE l2_analysis_checkpoints SET resume_round = %s "
+                    "WHERE incident_id = %s AND resume_round = %s",
+                    (next_round, incident_id, expected_round),
+                )
+            else:
+                conn.execute(
+                    "UPDATE l2_analysis_checkpoints SET resume_round = %s "
+                    "WHERE incident_id = %s AND resume_round = %s "
+                    "AND checkpoint->'reuse_key' = %s",
+                    (next_round, incident_id, expected_round, Jsonb(expected_input_key)),
+                )
         return True
 
 
@@ -268,6 +287,20 @@ def upsert_checkpoint_locked(
 def delete_checkpoint_locked(conn: psycopg.Connection, incident_id: str) -> None:
     """Delete the incident's checkpoint inside the transaction holding its row lock."""
     conn.execute("DELETE FROM l2_analysis_checkpoints WHERE incident_id = %s", (incident_id,))
+
+
+def delete_checkpoint_key_locked(
+    conn: psycopg.Connection,
+    incident_id: str,
+    resume_round: int,
+    input_key: dict[str, Any],
+) -> None:
+    """Delete only the matching checkpoint, preserving a newer input's row."""
+    conn.execute(
+        "DELETE FROM l2_analysis_checkpoints WHERE incident_id = %s AND resume_round = %s "
+        "AND checkpoint->'reuse_key' = %s",
+        (incident_id, resume_round, Jsonb(input_key)),
+    )
 
 
 def _merge_entities(

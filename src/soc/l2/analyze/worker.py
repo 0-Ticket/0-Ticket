@@ -248,7 +248,7 @@ class L2AnalyzeWorker:
                     )
                     return
 
-                last_run_id = _run_id_if_started(investigation)
+                current_run_id = _run_id_if_started(investigation)
                 post_failure: str | None = None
                 findings: dict[str, Any] = {}
                 lookup: list[dict[str, Any]] = []
@@ -289,7 +289,6 @@ class L2AnalyzeWorker:
                             "issued_ids": issued_ids,
                             "dropped_refs": dropped_refs,
                             "reuse_key": reuse_key,
-                            "investigation_run_id": last_run_id,
                         }
                         checkpoint_result = self._save_checkpoint(
                             conn,
@@ -309,7 +308,7 @@ class L2AnalyzeWorker:
                         conn,
                         incident_id,
                         read_round,
-                        run_id=last_run_id,
+                        run_id=current_run_id,
                         failure=post_failure,
                         asset_lookup_failed=context.asset_lookup_failed,
                         unreadable_tickets=len(context.unreadable_tickets),
@@ -322,7 +321,9 @@ class L2AnalyzeWorker:
                 lookup_errors = checkpoint["lookup_errors"]
                 issued_ids = checkpoint["issued_ids"]
                 dropped_refs = checkpoint["dropped_refs"]
-                last_run_id = checkpoint["investigation_run_id"]
+                # A checkpoint belongs to an earlier attempt. Only runs started in this
+                # attempt are eligible for its failure record.
+                current_run_id = None
 
             report: AgentResult | None = None
             evidence_omitted = 0
@@ -353,12 +354,12 @@ class L2AnalyzeWorker:
                 report = self._run(report_task)
                 report_run_id = _run_id_if_started(report)
                 if report_run_id is not None:
-                    last_run_id = report_run_id
+                    current_run_id = report_run_id
                 if should_retry_report(report.failure):
                     report = self._run(report_task)
                     report_run_id = _run_id_if_started(report)
                     if report_run_id is not None:
-                        last_run_id = report_run_id
+                        current_run_id = report_run_id
             except Exception:
                 report_failure = "processing_error"
 
@@ -367,7 +368,7 @@ class L2AnalyzeWorker:
                     conn,
                     incident_id,
                     read_round,
-                    run_id=last_run_id,
+                    run_id=current_run_id,
                     failure=report_failure,
                     asset_lookup_failed=context.asset_lookup_failed,
                     unreadable_tickets=len(context.unreadable_tickets),
@@ -383,7 +384,7 @@ class L2AnalyzeWorker:
                     conn,
                     incident_id,
                     read_round,
-                    run_id=last_run_id,
+                    run_id=current_run_id,
                     failure=report.failure or "provider_error",
                     asset_lookup_failed=context.asset_lookup_failed,
                     unreadable_tickets=len(context.unreadable_tickets),
@@ -406,13 +407,17 @@ class L2AnalyzeWorker:
                     dropped_refs=dropped_refs,
                     evidence_omitted=evidence_omitted,
                     unreadable_tickets=len(context.unreadable_tickets),
+                    expected_input_key=reuse_key,
+                    input_key_is_current=lambda current_conn: self._input_key_matches(
+                        current_conn, incident_id, read_round, reuse_key
+                    ),
                 )
             except ContractError:
                 self._save_failure(
                     conn,
                     incident_id,
                     read_round,
-                    run_id=last_run_id,
+                    run_id=current_run_id,
                     failure="artifact_contract_error",
                     asset_lookup_failed=context.asset_lookup_failed,
                     unreadable_tickets=len(context.unreadable_tickets),
@@ -423,7 +428,7 @@ class L2AnalyzeWorker:
                     conn,
                     incident_id,
                     read_round,
-                    run_id=last_run_id,
+                    run_id=current_run_id,
                     failure="processing_error",
                     asset_lookup_failed=context.asset_lookup_failed,
                     unreadable_tickets=len(context.unreadable_tickets),
@@ -618,7 +623,6 @@ def _checkpoint_payload_valid(payload: Any) -> bool:
         "issued_ids",
         "dropped_refs",
         "reuse_key",
-        "investigation_run_id",
     }:
         return False
     if (
@@ -632,10 +636,6 @@ def _checkpoint_payload_valid(payload: Any) -> bool:
         or type(payload["dropped_refs"]) is not int
         or payload["dropped_refs"] < 0
         or not isinstance(payload["reuse_key"], dict)
-        or (
-            payload["investigation_run_id"] is not None
-            and not isinstance(payload["investigation_run_id"], str)
-        )
     ):
         return False
     return True
