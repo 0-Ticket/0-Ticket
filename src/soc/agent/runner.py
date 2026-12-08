@@ -314,6 +314,7 @@ def _stop_before_start(
         failure=sealed_failure,  # type: ignore[arg-type]
         detail=sealed_detail,
         run_id=run_id,  # type: ignore[arg-type]
+        usage={"turns": 0},
     )
 
 
@@ -517,4 +518,5 @@ def _failed(failure: str, detail: str, run_id: str) -> AgentResult:
         failure=failure,
         detail=detail,
         run_id=run_id,  # type: ignore[arg-type]
+        usage={"turns": 0},
     )

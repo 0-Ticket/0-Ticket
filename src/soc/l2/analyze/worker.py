@@ -17,6 +17,7 @@ from soc.contracts import ContractError, to_datetime, to_epoch_ms
 from soc.evidence import evidence_excerpts, fit_to_budget, issue
 from soc.l2.analyze.context import AnalyzeContext, read_context
 from soc.l2.analyze.store import (
+    InputKeyValidationError,
     delete_checkpoint_locked,
     read_checkpoint,
     save_failure,
@@ -412,6 +413,18 @@ class L2AnalyzeWorker:
                         current_conn, incident_id, read_round, reuse_key
                     ),
                 )
+            except InputKeyValidationError:
+                self._save_failure(
+                    conn,
+                    incident_id,
+                    read_round,
+                    run_id=current_run_id,
+                    failure="processing_error",
+                    asset_lookup_failed=context.asset_lookup_failed,
+                    unreadable_tickets=len(context.unreadable_tickets),
+                    input_key=reuse_key,
+                    validate_input=False,
+                )
             except ContractError:
                 self._save_failure(
                     conn,
@@ -446,6 +459,7 @@ class L2AnalyzeWorker:
         asset_lookup_failed: bool,
         unreadable_tickets: int,
         input_key: dict[str, Any],
+        validate_input: bool = True,
     ) -> None:
         save_failure(
             conn,
@@ -458,9 +472,13 @@ class L2AnalyzeWorker:
             now_ms=to_epoch_ms(self._clock()),
             unreadable_tickets=unreadable_tickets,
             expected_input_key=input_key,
-            input_key_is_current=lambda current_conn: self._input_key_matches(
-                current_conn, incident_id, read_round, input_key
-            ),
+            input_key_is_current=(
+                lambda current_conn: self._input_key_matches(
+                    current_conn, incident_id, read_round, input_key
+                )
+            )
+            if validate_input
+            else None,
         )
 
     def _input_key_matches(
@@ -598,7 +616,8 @@ def _checkpoint_reuse_key(context: AnalyzeContext) -> dict[str, Any]:
 
 def _run_id_if_started(result: AgentResult) -> str | None:
     """A run ID from preflight logging is not a model run for failure diagnostics."""
-    if result.usage.get("turns") == 0:
+    turns = result.usage.get("turns")
+    if type(turns) is not int or turns <= 0:
         return None
     return result.run_id
 
@@ -645,6 +664,15 @@ def build_worker(config: dict[str, Any]) -> L2AnalyzeWorker:
     database_url = os.environ.get("DATABASE_URL")
     if not database_url:
         raise ValueError("DATABASE_URL이 필요하다")
+    agent_config = config.get("agent", {})
+    if not isinstance(agent_config, dict):
+        raise ValueError("agent.l2.max_input_chars must be a positive integer")
+    l2_agent_config = agent_config.get("l2", {})
+    if not isinstance(l2_agent_config, dict):
+        raise ValueError("agent.l2.max_input_chars must be a positive integer")
+    max_input_chars = _positive(
+        l2_agent_config.get("max_input_chars", 64_000), "agent.l2.max_input_chars"
+    )
     settings = read_analyze_settings(config["l2"])
     max_range_days = _positive(config["tools"]["max_range_days"], "tools.max_range_days")
     asset_timeout = _positive(
@@ -666,7 +694,7 @@ def build_worker(config: dict[str, Any]) -> L2AnalyzeWorker:
         attack_version=attack_version,
         siem_config=dict(siem),
         evidence_profile=evidence_profile,
-        max_checkpoint_chars=config["agent"]["l2"]["max_input_chars"],
+        max_checkpoint_chars=max_input_chars,
     )
 
 

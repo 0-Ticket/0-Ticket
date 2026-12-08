@@ -22,6 +22,10 @@ class SaveResult:
     dropped_techniques: int = 0
 
 
+class InputKeyValidationError(Exception):
+    """The current input key could not be checked before a successful save."""
+
+
 def build_records(
     incident_id: str,
     *,
@@ -108,11 +112,19 @@ def save_success(
             or incident["analysis_round"] != expected_round
         ):
             return SaveResult(False)
-        if (
-            input_key_is_current is not None
-            and not input_key_is_current(conn)
-            and incident["ticket_ids"] == expected_ticket_ids
-        ):
+        if expected_input_key is not None:
+            checkpoint = read_checkpoint(conn, incident_id)
+            if checkpoint is not None and not _checkpoint_matches_reservation(
+                checkpoint, expected_round, expected_input_key
+            ):
+                return SaveResult(False)
+        if input_key_is_current is not None:
+            is_current = _check_input_key(conn, input_key_is_current)
+            if is_current is None:
+                raise InputKeyValidationError
+        else:
+            is_current = True
+        if not is_current and incident["ticket_ids"] == expected_ticket_ids:
             if expected_input_key is not None:
                 delete_checkpoint_key_locked(conn, incident_id, expected_round, expected_input_key)
             return SaveResult(False)
@@ -188,7 +200,19 @@ def save_failure(
             or incident["analysis_round"] != expected_round
         ):
             return False
-        if input_key_is_current is not None and not input_key_is_current(conn):
+        if expected_input_key is not None:
+            checkpoint = read_checkpoint(conn, incident_id)
+            if checkpoint is not None and not _checkpoint_matches_reservation(
+                checkpoint, expected_round, expected_input_key
+            ):
+                return False
+        if input_key_is_current is not None:
+            is_current = _check_input_key(conn, input_key_is_current)
+        else:
+            is_current = True
+        if is_current is None:
+            failure = "processing_error"
+        elif not is_current:
             if expected_input_key is not None:
                 delete_checkpoint_key_locked(conn, incident_id, expected_round, expected_input_key)
             return False
@@ -301,6 +325,31 @@ def delete_checkpoint_key_locked(
         "AND checkpoint->'reuse_key' = %s",
         (incident_id, resume_round, Jsonb(input_key)),
     )
+
+
+def _checkpoint_matches_reservation(
+    checkpoint: dict[str, Any], resume_round: int, input_key: dict[str, Any]
+) -> bool:
+    payload = checkpoint["checkpoint"]
+    return (
+        checkpoint["resume_round"] == resume_round
+        and isinstance(payload, dict)
+        and payload.get("reuse_key") == input_key
+    )
+
+
+def _check_input_key(
+    conn: psycopg.Connection,
+    callback: Callable[[psycopg.Connection], bool],
+) -> bool | None:
+    """Run input revalidation in a savepoint so lookup errors do not poison the save."""
+    try:
+        with conn.transaction():
+            return callback(conn)
+    except Exception:
+        # A failed callback must not be repeated by the failure path. If the database
+        # connection itself is unavailable, the enclosing save will still fail too.
+        return None
 
 
 def _merge_entities(
