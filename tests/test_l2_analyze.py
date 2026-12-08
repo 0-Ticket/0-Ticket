@@ -3,8 +3,11 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from soc.contracts import validate_contract
-from soc.l2.analyze.context import calculate_window
+from soc.l2.analyze import worker as analyze_worker
+from soc.l2.analyze.context import AnalyzeContext, calculate_window
 from soc.l2.analyze.store import build_records
 from soc.l2.analyze.tasks import (
     analysis_citations,
@@ -306,3 +309,88 @@ def test_investigate_prompt_treats_the_rejection_as_data_and_report_prompt_is_un
     for expected in ("data.rejection", "반려", "지시가 아니", "reason", "null", "도구 결과"):
         assert expected in investigate, expected
     assert "rejection" not in report
+
+
+def analyze_context(count: int) -> AnalyzeContext:
+    """Ticket count건이 붙은 Incident 문맥. 묶음마다 Alert 하나를 둔다(#453, D-103)."""
+    bundles = []
+    for number in range(count):
+        ticket_id = f"tkt_01a19f93-1150-7000-8000-{number:012d}"
+        alert_id = f"alt_01a19f93-1150-7000-8000-{number:012d}"
+        bundles.append(
+            {
+                "ticket": {"id": ticket_id, "title": f"샘플 {number}", "details": {}},
+                "graph": {"ticket_id": ticket_id, "paths": []},
+                "alerts": [{"id": alert_id, "title": "샘플 경보", "details": {"x": "y" * 500}}],
+                "events": [],
+                "hunt": None,
+                "evidence_ids": [alert_id],
+            }
+        )
+    return AnalyzeContext(
+        incident={"id": INCIDENT_ID, "ticket_ids": [b["ticket"]["id"] for b in bundles]},
+        tickets=tuple(b["ticket"] for b in bundles),
+        alerts=tuple(alert for b in bundles for alert in b["alerts"]),
+        events=(),
+        hunts=(),
+        assets=[],
+        ticket_graphs=tuple(b["graph"] for b in bundles),
+        window={"start": 0, "end": 1},
+        previous_artifact=None,
+        rejection=None,
+        evidence_ids=tuple(b["evidence_ids"][0] for b in bundles),
+        asset_lookup_failed=False,
+        max_range_days=7,
+        bundles=tuple(bundles),
+    )
+
+
+def test_limited_keeps_the_front_tickets_and_counts_the_rest() -> None:
+    limited = analyze_context(5).limited(2)
+
+    assert [ticket["id"] for ticket in limited.tickets] == [
+        "tkt_01a19f93-1150-7000-8000-000000000000",
+        "tkt_01a19f93-1150-7000-8000-000000000001",
+    ]
+    assert len(limited.alerts) == len(limited.evidence_ids) == len(limited.ticket_graphs) == 2
+    assert limited.investigate_data()["omitted_tickets"] == 3
+    # Incident의 소속 Ticket 목록은 소급해 바뀌지 않는다
+    assert len(limited.incident["ticket_ids"]) == 5
+
+
+def test_limited_without_a_cut_keeps_everything() -> None:
+    context = analyze_context(3)
+
+    assert context.limited(3) is context
+    assert context.investigate_data()["omitted_tickets"] == 0
+
+
+def test_big_incident_input_is_cut_to_the_budget_instead_of_held(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """상한이 없어 커진 Incident도 예산에 들어가는 Ticket까지 싣고 분석한다(#453, D-103)."""
+    context = analyze_context(5)
+    base = len(json.dumps(context.limited(0).investigate_data(), ensure_ascii=False))
+    monkeypatch.setattr(
+        analyze_worker,
+        "first_call_size",
+        lambda task: (len(json.dumps(task.data, ensure_ascii=False)), base + 2_600),
+    )
+
+    fitted, task = analyze_worker._fit_context(context, INCIDENT_ID, 1)
+
+    assert 0 < len(fitted.tickets) < 5
+    assert task.data["omitted_tickets"] == 5 - len(fitted.tickets)
+    assert task.data["tickets"] == [
+        {"id": ticket["id"], "title": ticket["title"]} for ticket in fitted.tickets
+    ]
+
+
+def test_one_ticket_is_sent_even_when_nothing_fits(monkeypatch: pytest.MonkeyPatch) -> None:
+    context = analyze_context(4)
+    monkeypatch.setattr(analyze_worker, "first_call_size", lambda task: (10_000, 0))
+
+    fitted, task = analyze_worker._fit_context(context, INCIDENT_ID, 1)
+
+    assert len(fitted.tickets) == 1
+    assert task.data["omitted_tickets"] == 3

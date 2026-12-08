@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from soc.agent import AgentResult, AgentTask, first_call_size, run_agent
 from soc.contracts import to_datetime, to_epoch_ms
 from soc.evidence import evidence_excerpts, fit_to_budget, issue
-from soc.l2.analyze.context import read_context
+from soc.l2.analyze.context import AnalyzeContext, read_context
 from soc.l2.analyze.store import save_failure, save_success
 from soc.l2.analyze.tasks import make_investigate_task, make_report_task
 from soc.l2.config import AnalyzeSettings, read_analyze_settings
@@ -170,14 +170,8 @@ class L2AnalyzeWorker:
             if context is None:
                 return
             attempt = read_round + 1
-            investigation = self._run(
-                make_investigate_task(
-                    incident_id,
-                    attempt=attempt,
-                    data=context.investigate_data(),
-                    allowed_evidence_ids=context.evidence_ids,
-                )
-            )
+            context, investigate_task = _fit_context(context, incident_id, attempt)
+            investigation = self._run(investigate_task)
             if investigation.failure == "cancelled":
                 return
             if not investigation.ok:
@@ -282,6 +276,36 @@ class L2AnalyzeWorker:
             max_failures=self._settings.max_failures,
             now_ms=to_epoch_ms(self._clock()),
         )
+
+
+def _fit_context(
+    context: AnalyzeContext, incident_id: str, attempt: int
+) -> tuple[AnalyzeContext, AgentTask]:
+    """입력 예산에 들어가는 Ticket까지만 실은 문맥과 조사 태스크(#453, D-103).
+
+    Incident당 Ticket 상한이 없어 입력이 `[agent.l2] max_input_chars`를 넘을 수 있다. 넘으면
+    `budget_exceeded`는 재시도 사유가 아니라 보류로 가고 입력이 줄지 않아 그 Incident는 다시
+    분석되지 않는다. 그래서 앞쪽 Ticket까지만 싣고 뺀 수를 모델 입력(`omitted_tickets`)에 남긴다.
+    Ticket 하나도 들어가지 않으면 하나만 싣는다(그래도 넘으면 기존대로 run이 알린다).
+    """
+
+    def build(shown: list[dict[str, Any]]) -> tuple[AnalyzeContext, AgentTask]:
+        limited = context.limited(len(shown))
+        return limited, make_investigate_task(
+            incident_id,
+            attempt=attempt,
+            data=limited.investigate_data(),
+            allowed_evidence_ids=limited.evidence_ids,
+        )
+
+    fitted, task = fit_to_budget(
+        list(context.bundles),
+        build,
+        lambda pair: first_call_size(pair[1]),
+        max_items=None,
+        max_chars=None,
+    )
+    return (fitted, task) if fitted.tickets else build(list(context.bundles)[:1])
 
 
 def build_worker(config: dict[str, Any]) -> L2AnalyzeWorker:
