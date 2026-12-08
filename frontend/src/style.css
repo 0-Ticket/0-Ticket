@@ -2944,6 +2944,7 @@ a.incident-row-link:hover strong {
 }
 .llm-rail-row > .llm-card {
   flex: 0 1 210px;
+  width: 210px;
 }
 .llm-rail-row[aria-label="분석 파이프라인"] > .llm-card {
   flex: 1 0 119px;
