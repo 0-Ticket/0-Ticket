@@ -351,6 +351,22 @@ test("the classification basis is folded and lists the saved paths and states", 
   expect(routes.textContent).toContain("host: lab-7");
 });
 
+test("the basis marks the attacker-side evidence strength of each saved path", () => {
+  const source = graphs!.find((graph) => graph.paths.length > 0)!;
+  const weak = {
+    ...source,
+    paths: source.paths.map((path) => ({
+      ...path,
+      incident_id: incident.id,
+      strength: "weak" as const,
+    })),
+  };
+  render(<ClassificationBasis incident={incident} ticketGraphs={[weak]} />);
+  const routes = screen.getByRole("list", { name: "저장된 연결 경로" });
+  expect(routes.textContent).toContain("(약한 근거)");
+  expect(routes.textContent).not.toContain("(근거 확인)");
+});
+
 test("the basis shows a vector-only membership without inventing a path", () => {
   const candidate = {
     ...graphs![0],
