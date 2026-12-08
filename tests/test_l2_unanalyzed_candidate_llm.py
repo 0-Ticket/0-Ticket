@@ -9,8 +9,9 @@
 - UC445_RUNS(기본 1)는 시나리오마다 모을 유효 회차 수다. 무효가 3회를 넘으면 멈춘다.
 - 회차마다 `[445] {json}` 한 줄을 낸다. -s로 보고 notes에 옮긴다. 판단은 모델마다 달라
   단언하지 않는다.
-- 이 파일과 tests/fixtures/l2/unanalyzed_candidate.json만 #442 전 커밋의 worktree에 복사하면
-  그 코드로 같은 측정을 한다. 어느 코드인지는 출력의 version·commit에 남는다.
+- 이 파일과 tests/fixtures/l2/unanalyzed_candidate.json만 다른 커밋(#442 전, #453 전)의 worktree에
+  복사하면 그 코드로 같은 측정을 한다. 어느 코드인지는 출력의 version·commit에 남는다.
+- #453부터 분류는 Qdrant 색인을 쓰지 않는다. 색인 워커·대기 행이 없는 코드에서는 그 부분을 건너뛴다.
 - 모델 연결은 #446 이후에는 개발 DB에 등록한 LLM(python -m soc.agent.dev_llm_seed)을 임시 DB로
   복사해 쓰고, #446 전 커밋에서는 config/local.toml의 [llm](키는 LLM_API_KEY)을 쓴다.
   나머지 설정은 config/default.toml에 local.toml의 [llm]·[agent]만 얹고, SIEM은 이 파일의
@@ -52,14 +53,20 @@ from soc.case_index.index import CaseIndexWorker
 from soc.contracts import to_datetime
 from soc.db.migrate import migrate
 from soc.l2.analyze import worker as analyze_module
-from soc.l2.branch.index import L2IndexWorker
-from soc.l2.branch.outbox import enqueue
 from soc.l2.branch.runtime import BranchService
 from soc.l2.branch.worker import L2BranchWorker
 from soc.l2.config import read_settings as read_branch_settings
 from soc.store import BgeM3Embedder, VectorStore
 from soc.store.config import read_settings as read_store_settings
 from soc.tools import siem as siem_module
+
+try:  # #453 전 코드에만 있다. 그 뒤로 분류는 Qdrant 색인을 쓰지 않는다(D-103)
+    from soc.l2.branch.index import L2IndexWorker  # noqa: I001
+    from soc.l2.branch.outbox import enqueue
+
+    HAS_CLASSIFY_INDEX = True
+except ImportError:
+    HAS_CLASSIFY_INDEX = False
 
 pytestmark = pytest.mark.llm
 
@@ -374,7 +381,8 @@ def add_tickets(database_url: str, rows: list[dict[str, Any]]) -> dict[str, str]
                     "details": Jsonb({}),
                 },
             )
-            enqueue(conn, ticket_id)
+            if HAS_CLASSIFY_INDEX:
+                enqueue(conn, ticket_id)
             groups[ticket_id] = row["group"]
     return groups
 
@@ -398,7 +406,7 @@ class Measurement:
         database_url: str,
         rows: list[dict[str, Any]],
         config: dict[str, Any],
-        service: BranchService,
+        service: BranchService | None,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         self.url = database_url
@@ -447,17 +455,18 @@ class Measurement:
         analyze._run = self._run
         analyze._clock = self._clock
         workers = {
-            "soc.l2.branch.index:build_worker": L2IndexWorker(database_url, None, service),
             "soc.l2.branch:build_worker": L2BranchWorker(
                 database_url,
                 read_branch_settings(config["l2"]),
                 run=self._run,
                 clock=self._clock,
-                service=service,
+                **({"service": service} if HAS_CLASSIFY_INDEX else {}),
             ),
             "soc.l2.analyze:build_worker": analyze,
             "soc.case_index:build_worker": CaseIndexWorker(database_url, None),
         }
+        if HAS_CLASSIFY_INDEX:
+            workers["soc.l2.branch.index:build_worker"] = L2IndexWorker(database_url, None, service)
         executor = Executor(
             {
                 "executor": {
@@ -488,6 +497,9 @@ class Measurement:
                             "summary_chars": len(item["summary"]),
                             "score": round(item.get("similarity_score") or 0, 3),
                             "paths": len(item["paths"]),
+                            "strength": sorted(
+                                {entity["strength"] for entity in item.get("matched_entities", [])}
+                            ),
                         }
                         for item in task.data["candidates"]
                     ],
@@ -609,9 +621,12 @@ def test_classification_against_unanalyzed_candidates(
 ) -> None:
     # worktree에서 돌릴 때 다른 체크아웃의 src를 재지 않게 한다
     assert Path(soc.__file__).resolve().is_relative_to(ROOT), soc.__file__
-    version = (
-        "after-442" if "index_one" in inspect.getsource(L2BranchWorker._finish) else "before-442"
-    )
+    if not HAS_CLASSIFY_INDEX:
+        version = "after-453"
+    elif "index_one" in inspect.getsource(L2BranchWorker._finish):
+        version = "after-442"
+    else:
+        version = "before-442"
     commit = _git("rev-parse", "--short", "HEAD")
     src_tree = _git("rev-parse", "--short", "HEAD:src")
     # 커밋하지 않은 수정이 있으면 commit·src_tree가 잰 코드를 말해 주지 못한다
@@ -621,17 +636,20 @@ def test_classification_against_unanalyzed_candidates(
     monkeypatch.setenv("ELK_API_KEY", "fake-key")
     caplog.set_level(logging.WARNING, logger="soc")
     config = measurement_config()
-    store_settings = read_store_settings(config["store"])
-    embedder = BgeM3Embedder(store_settings.embedder)
-    store = VectorStore("test_branch_445", embedder, store_settings)
-    service = BranchService(embedder, store)
+    service = store = None
+    if HAS_CLASSIFY_INDEX:
+        store_settings = read_store_settings(config["store"])
+        embedder = BgeM3Embedder(store_settings.embedder)
+        store = VectorStore("test_branch_445", embedder, store_settings)
+        service = BranchService(embedder, store)
 
     valid = invalid = 0
     try:
         while valid < RUNS:
-            if store.exists():
-                store.drop_collection()
-            store.ensure_collection()
+            if store is not None:
+                if store.exists():
+                    store.drop_collection()
+                store.ensure_collection()
             caplog.clear()
             with created_database(database_url) as url, monkeypatch.context() as patch:
                 migrate(url)
@@ -670,6 +688,6 @@ def test_classification_against_unanalyzed_candidates(
                 if invalid > MAX_INVALID:
                     pytest.fail(f"무효가 {MAX_INVALID}회를 넘었다(유효 {valid}회). 멈춘다")
     finally:
-        if store.exists():
+        if store is not None and store.exists():
             store.drop_collection()
     print(f"[445-요약] {scenario} {version} 유효={valid} 무효={invalid}")  # noqa: T201

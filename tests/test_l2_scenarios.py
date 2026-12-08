@@ -133,6 +133,7 @@ def test_candidate_summary_has_paths_but_no_entity_roles() -> None:
         "ticket_count",
         "duration_ms",
         "paths",
+        "matched_entities",
     }
     assert "target_hosts" not in summary
     entity_nodes = [

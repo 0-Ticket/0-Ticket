@@ -111,14 +111,15 @@
     },
     {
       "name": "no-direction-evidence",
-      "why": "문서용 대역은 둘 다 공인 IP로 보이지 않고 자산도 없다. 방향을 모르니 src는 weak, dst는 잇지 않는다",
+      "why": "문서용 대역은 둘 다 공인 IP로 보이지 않고 자산도 없다. 방향을 모르니 src는 weak, dst·target·역할 없음은 잇지 않는다",
       "details": {},
       "assets": [],
       "entities": [
         {"type": "ip", "value": "198.51.100.7", "role": "src"},
         {"type": "ip", "value": "192.0.2.10", "role": "dst"},
         {"type": "user", "value": "svc-deploy", "role": "actor"},
-        {"type": "host", "value": "web-01", "role": "target"}
+        {"type": "host", "value": "web-01", "role": "target"},
+        {"type": "host", "value": "shared-collector", "role": null}
       ],
       "expect_direction": "unknown",
       "expect_keys": [

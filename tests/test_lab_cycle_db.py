@@ -42,7 +42,6 @@ from soc.ingest.run import run as ingest_run
 from soc.l1.judge import L1Worker
 from soc.l1.ticketing import run as ticketing_run
 from soc.l2.analyze.worker import L2AnalyzeWorker
-from soc.l2.branch.index import L2IndexWorker
 from soc.l2.branch.runtime import BranchService
 from soc.l2.branch.worker import L2BranchWorker
 from soc.l2.config import AnalyzeSettings, BranchSettings
@@ -71,7 +70,7 @@ NORMALIZE = NormalizeSettings(
     batch_size=200, lease_seconds=600, connect_timeout_seconds=5, asset_statement_timeout_ms=5000
 )
 DEFAULT_POLICY = TicketingPolicy(mode="default", scenarios=())
-BRANCH = BranchSettings(candidate_window_ms=86_400_000, max_candidates=5, max_incident_tickets=10)
+BRANCH = BranchSettings(max_candidates=5)
 ANALYZE = AnalyzeSettings(
     lookback_ms=86_400_000,
     max_failures=3,
@@ -311,19 +310,13 @@ def branch_service() -> BranchService:
     return BranchService(FakeEmbedder(), NoMatchStore())
 
 
-def branch_worker(db: str, service: BranchService) -> L2BranchWorker:
-    return L2BranchWorker(db, BRANCH, run=branch_run, clock=lambda: NOW, service=service)
+def branch_worker(db: str) -> L2BranchWorker:
+    return L2BranchWorker(db, BRANCH, run=branch_run, clock=lambda: NOW)
 
 
-def drain_branch(db: str, service: BranchService) -> int:
-    """색인 워커와 분류 워커를 순서대로 실행한다."""
-    index = L2IndexWorker(db, None, service=service)
-    branch = branch_worker(db, service)
-    ids = branch.poll(100)
-    for ticket_id in ids:
-        drain(index)
-        branch.handle(ticket_id)
-    return len(ids)
+def drain_branch(db: str) -> int:
+    """분류 워커를 실행한다. 분류는 Qdrant를 쓰지 않는다(D-103)."""
+    return drain(branch_worker(db))
 
 
 def drain(worker: Any) -> int:
@@ -403,8 +396,7 @@ def test_lab_shaped_alert_flows_to_incident_artifact_and_rerun_adds_nothing(
     assert tool_rows["n"] == 4
 
     # 5 L2 분류: 공유 엔티티 경로가 없으므로 Ticket별로 Incident를 만든다
-    service = branch_service()
-    assert drain_branch(db, service) == 4
+    assert drain_branch(db) == 4
     incidents = q(conn, "SELECT * FROM incidents").fetchall()
     assert len(incidents) == 4
     assert all(len(incident["ticket_ids"]) == 1 for incident in incidents)
@@ -448,7 +440,7 @@ def test_lab_shaped_alert_flows_to_incident_artifact_and_rerun_adds_nothing(
     assert normalize_run(NORMALIZE, conn, "lab-cycle").claimed == 0
     assert ticketing_run(conn, DEFAULT_POLICY, clock=lambda: NOW_MS).created == 0
     assert drain(L1Worker(db, 0.8, run=l1_run(db), clock=lambda: NOW)) == 0
-    assert drain(branch_worker(db, service)) == 0
+    assert drain(branch_worker(db)) == 0
     assert drain(analyzer) == 0
     assert counts(conn) == first
 
@@ -494,7 +486,7 @@ def test_l3_ticket_from_lab_records_enters_l2_branch(
     ticket = q(conn, "SELECT * FROM tickets WHERE hunt_id = %s", (hunt["id"],)).fetchone()
     assert (ticket["origin"], ticket["status"]) == ("l3", "escalated")
 
-    assert drain_branch(db, branch_service()) == 1
+    assert drain_branch(db) == 1
     ticket = q(conn, "SELECT * FROM tickets WHERE id = %s", (ticket["id"],)).fetchone()
     assert ticket["status"] == "linked"
     incident = q(conn, "SELECT * FROM incidents").fetchone()

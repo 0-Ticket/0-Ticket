@@ -60,12 +60,8 @@ def test_default_tools_config(default_config_dir: Path) -> None:
     l1_tools = [*with_raw, "lookup_indicator", "search_similar_cases"]
     assert allowed["l1_alert_triage"] == l1_tools
     assert allowed["l1_ticket_judgment"] == l1_tools
-    assert allowed["l2_classify"] == [
-        "get_alert",
-        "get_event",
-        "query_records",
-        "search_similar_cases",
-    ]
+    # l2_classify는 공격자 측 엔티티로 후보를 찾아 유사 사례 검색을 쓰지 않는다(#453, D-103)
+    assert allowed["l2_classify"] == expected
     assert allowed["l2_investigate"] == [
         *expected,
         "query_siem",

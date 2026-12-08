@@ -53,6 +53,9 @@ def join_keys(
     keys: dict[tuple[str, str], str] = {}
     for entity in entities:
         role = entity.get("role")
+        if role is None:
+            # 역할 없는 엔티티는 연결 근거가 아니다. 방향을 모를 때 outside도 None이라 먼저 막는다.
+            continue
         if role == outside:
             strength = TRUSTED
         elif role == "actor" or (role == "src" and direction == UNKNOWN):

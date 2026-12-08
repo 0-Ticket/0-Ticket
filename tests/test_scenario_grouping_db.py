@@ -78,10 +78,10 @@ def test_alert_of_the_same_scenario_and_key_in_the_window_joins_the_new_ticket(
         "SELECT alert_id FROM ticket_alerts WHERE ticket_id = %s ORDER BY alert_id",
         (ticket["id"],),
     ).fetchall() == [(ALERTS["first"]["id"],), (ALERTS["second"]["id"],)]
-    # 붙일 때 L2 분류 색인을 다시 예약한다
+    # 분류는 공격자 측 엔티티로 후보를 찾으므로 색인을 예약하지 않는다(#453, D-103)
     assert conn.execute(
-        "SELECT revision FROM l2_ticket_index_jobs WHERE ticket_id = %s", (ticket["id"],)
-    ).fetchone() == (2,)
+        "SELECT count(*) FROM l2_ticket_index_jobs WHERE ticket_id = %s", (ticket["id"],)
+    ).fetchone() == (0,)
 
 
 def test_late_alert_before_the_anchor_joins_and_keeps_the_anchor(

@@ -445,7 +445,6 @@ def test_default_config_executor_values(default_config_dir: Path) -> None:
     assert [section[s]["workers"] for s in ("l1", "l2", "l3")] == [
         ["soc.l1.judge:build_worker"],
         [
-            "soc.l2.branch.index:build_worker",
             "soc.l2.branch:build_worker",
             "soc.l2.analyze:build_worker",
             "soc.case_index:build_worker",
@@ -455,7 +454,6 @@ def test_default_config_executor_values(default_config_dir: Path) -> None:
     ]
     workers = {
         "soc.l1.judge:build_worker": FakeWorker("l1", "l1"),
-        "soc.l2.branch.index:build_worker": FakeWorker("l2", "l2_branch_index"),
         "soc.l2.branch:build_worker": FakeWorker("l2", "l2"),
         "soc.l2.analyze:build_worker": FakeWorker("l2", "l2_analyze"),
         "soc.case_index:build_worker": FakeWorker("l2", "case_index"),
@@ -602,7 +600,6 @@ def test_main_installs_the_similar_service_before_the_workers_are_built(
 TOOL_FIXTURES = Path(__file__).parent / "fixtures" / "tools"
 DEFAULT_WORKERS = [
     "soc.l1.judge:build_worker",
-    "soc.l2.branch.index:build_worker",
     "soc.l2.branch:build_worker",
     "soc.l2.analyze:build_worker",
     "soc.case_index:build_worker",
@@ -612,7 +609,6 @@ DEFAULT_WORKERS = [
 def default_resolver(built: list[str]) -> Callable[[str], Any]:
     names = {
         "soc.l1.judge:build_worker": ("l1", "l1"),
-        "soc.l2.branch.index:build_worker": ("l2", "l2_branch_index"),
         "soc.l2.branch:build_worker": ("l2", "l2"),
         "soc.l2.analyze:build_worker": ("l2", "l2_analyze"),
         "soc.case_index:build_worker": ("l2", "case_index"),

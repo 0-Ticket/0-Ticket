@@ -24,9 +24,10 @@
         }
       ],
       "current": [{"entities": [["ip", "203.0.113.50", "src"], ["ip", "192.0.2.10", "dst"]]}],
-      "desired": "같은 공격자의 알럿이라 한 Incident로 묶인다",
-      "basis": "D-027: 양쪽 role이 src이고 타입·정규화 값이 같으면 후보 경로를 만든다",
+      "desired": "같은 공격자의 알럿이라 한 Incident로 묶인다. 방향 근거가 없어 약한 근거(weak)다",
+      "basis": "D-103: 양쪽에서 방향을 읽어 공격자 쪽으로 쓸 수 있는 엔티티의 타입·정규화 값이 같으면 후보 경로를 만든다. source_kind가 없으면 방향을 추정하고, 자산도 공인 IP도 없으면 src가 weak다",
       "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "일치",
       "llm_manual": true,
       "llm_expected": "existing"
@@ -74,9 +75,10 @@
           "expect_entities": [["ip", "203.0.113.50", "src"], ["ip", "192.0.2.10", "dst"]]
         }
       ],
-      "desired": "같은 공격자의 서로 다른 소스 알럿이라 한 Incident로 묶인다",
+      "desired": "같은 공격자의 서로 다른 소스 알럿이라 한 Incident로 묶인다. 한쪽(Suricata)은 방향을 몰라 weak다",
       "basis": "D-027, D-059·D-062: 정규화기가 ModSecurity client_ip와 Suricata source.ip를 모두 src로 만든다",
       "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "일치",
       "llm_manual": true,
       "llm_expected": "existing"
@@ -95,6 +97,7 @@
       "desired": "값 표기 차이만 있으므로 묶인다",
       "basis": "D-027: 정규화 값이 같을 때 연결한다. SQL은 btrim으로 공백을 뗀다",
       "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "일치"
     },
     {
@@ -111,6 +114,7 @@
       "desired": "같은 IP의 표기 차이이므로 묶인다",
       "basis": "D-027: 타입·정규화 값이 같을 때. normalize_entity_value는 ip를 ipaddress 정규형으로 바꾸지만 graph.py SQL은 저장 값에 btrim만 적용한다",
       "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "일치"
     },
     {
@@ -127,6 +131,7 @@
       "desired": "같은 IP의 표기 차이이므로 묶인다",
       "basis": "D-027: 지금 쪽 값은 파이썬에서 정규형으로 바꾸므로 저장 값이 정규형이면 맞는다",
       "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "일치"
     },
     {
@@ -167,6 +172,7 @@
       "desired": "같은 IP의 표기 차이이므로 묶인다",
       "basis": "D-027, D-059, #302: 정규화기는 원본 IPv6 표기를 그대로 저장한다(정규형으로 바꾸지 않는다). 그래서 1c2와 같은 저장 값이 실제 정규화 결과로도 생긴다",
       "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "일치"
     },
     {
@@ -178,6 +184,7 @@
       "desired": "묶인다",
       "basis": "#358: IP로 읽지 못하는 값은 기존 btrim 문자열 비교로 되돌아가고, 파이썬 후속 비교(normalize_entity_value)가 같은 키를 만든다",
       "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "일치"
     },
     {
@@ -200,6 +207,7 @@
       "desired": "묶인다",
       "basis": "#358: IP로 읽지 못하는 값은 기존 btrim 문자열 비교로 되돌아가고, 파이썬 후속 비교(normalize_entity_value)가 같은 키를 만든다",
       "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "일치"
     },
     {
@@ -222,6 +230,7 @@
       "desired": "묶인다",
       "basis": "#358: IP로 읽지 못하는 값은 기존 btrim 문자열 비교로 되돌아가고, 파이썬 후속 비교(normalize_entity_value)가 같은 키를 만든다",
       "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "일치"
     },
     {
@@ -244,6 +253,7 @@
       "desired": "묶인다",
       "basis": "#358: 마스크가 있는 값은 inet 비교에서 빼고 기존 btrim 문자열 비교를 쓴다",
       "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "일치"
     },
     {
@@ -266,6 +276,7 @@
       "desired": "묶인다",
       "basis": "D-027, #358: inet 정규형으로 같은 주소다",
       "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "일치"
     },
     {
@@ -299,12 +310,14 @@
       "desired": "묶인다",
       "basis": "#358: 같은 inet 값이다",
       "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "일치"
     },
     {
       "case": "2a-webshell-chain-suricata-outbound",
       "title": "웹쉘 체인: 들어오는 ModSecurity 알럿과 침해 호스트에서 나가는 Suricata 알럿",
       "input": "B",
+      "assets": [{"type": "ip", "value": "192.0.2.10", "name": "web-01", "criticality": 3, "owner": "플랫폼팀"}],
       "peers": [
         {
           "name": "peer",
@@ -344,9 +357,12 @@
           "expect_entities": [["ip", "192.0.2.10", "src"], ["ip", "203.0.113.50", "dst"]]
         }
       ],
-      "desired": "같은 공격 체인(침해 후 나가는 통신)이라 묶여야 한다",
-      "basis": "D-027·D-062: 양쪽이 모두 src일 때만 연결한다. 공격자 IP는 한쪽에서 src, 다른 쪽에서 dst라 공유되는 src가 없다. Suricata 샘플은 손으로 만든 것이라 이 결과는 정규화기 규칙 기준이고 실제 센서가 방향을 이렇게 채우는지는 별도 확인이 필요하다",
-      "expect": {"coverage": "complete", "reason": "no_path", "candidates": [], "llm_called": false, "result": "new"},
+      "desired": "같은 공격 체인(침해 후 나가는 통신)이라 묶인다. 자산이 src에 있어 outbound로 읽고 dst가 공격자다",
+      "basis": "D-103: 소스가 방향을 적지 않으면 자산 값이 있는 쪽을 우리로 본다. outbound의 dst와 inbound의 src가 모두 trusted면 trusted 경로다",
+      "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "trusted"},
+      "llm_manual": true,
+      "llm_expected": "existing",
       "classification": "불일치(규칙의 결과)"
     },
     {
@@ -411,9 +427,12 @@
           ]
         }
       ],
-      "desired": "같은 공격 체인이라 묶여야 한다",
-      "basis": "D-064: OUTBOUND에서는 로컬(피해 호스트) IP가 src, 원격(공격자) IP가 dst다. 공유되는 src가 없다",
-      "expect": {"coverage": "complete", "reason": "no_path", "candidates": [], "llm_called": false, "result": "new"},
+      "desired": "같은 공격 체인이라 묶인다. OUTBOUND에서는 dst(원격)가 공격자이고 src(우리 인스턴스)로는 잇지 않는다",
+      "basis": "D-103: details.network_direction이 outbound면 dst가 공격자 쪽이다. 양쪽이 trusted라 trusted 경로다",
+      "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "trusted"},
+      "llm_manual": true,
+      "llm_expected": "existing",
       "classification": "불일치(규칙의 결과)"
     },
     {
@@ -433,8 +452,8 @@
       "classification": "일치"
     },
     {
-      "case": "4-non-src-roles-only",
-      "title": "dst·target·actor·null role만 공유한다",
+      "case": "4-actor-only-is-weak-evidence",
+      "title": "src가 없고 계정 이름(actor)만 양쪽에 같다",
       "input": "A",
       "peers": [
         {
@@ -467,9 +486,10 @@
           ]
         }
       ],
-      "desired": "src가 아닌 role만 겹치면 연결하지 않는다",
-      "basis": "D-027, #329: 양쪽이 모두 src일 때만 연결한다. 기존 단위 테스트와 같은 결과를 DB 경로로 확인한다",
-      "expect": {"coverage": "complete", "reason": "no_path", "candidates": [], "llm_called": false, "result": "new"},
+      "desired": "계정 이름만 겹치므로 weak 근거 후보로 보여 주고, 그것만으로 합치지는 않는다",
+      "basis": "D-103: actor는 언제나 weak다. dst는 inbound·방향 불명에서 잇지 않고 target과 역할 없는 엔티티는 넣지 않는다",
+      "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "일치"
     },
     {
@@ -545,16 +565,14 @@
           ]
         }
       ],
-      "desired": "다른 계정·인스턴스의 알럿이라 분리된다",
-      "basis": "D-064: OUTBOUND의 로컬 IP가 src가 되고 #329가 사설·공개 IP 구분을 없앴다. 샘플 IP는 #362에서 사설(10.x)로 바꿨다. 그래프는 후보 경로를 만들고 에이전트가 거르는지가 관건이다",
-      "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
-      "classification": "불일치(규칙의 결과)",
-      "llm_manual": true,
-      "llm_expected": "new"
+      "desired": "다른 계정·인스턴스의 알럿이라 분리된다. 공유된 10.0.0.21은 우리 쪽이라 연결 근거가 아니다",
+      "basis": "D-103: OUTBOUND에서 src(localIp)는 우리 자산이라 잇지 않는다. 폐기된 D-100은 출발지 IP를 후보에 넣으면 같은 공격이 갈라졌다고 남겼다",
+      "expect": {"coverage": "complete", "reason": "no_path", "candidates": [], "llm_called": false, "result": "new"},
+      "classification": "일치"
     },
     {
       "case": "5b-same-local-ip-same-environment",
-      "title": "같은 환경의 같은 로컬 IP가 GuardDuty OUTBOUND에서 src가 된다 (10.0.0.21은 손으로 만든 가짜 사설 IP, RFC1918 예외 #362)",
+      "title": "같은 계정·인스턴스의 OUTBOUND 알럿이지만 원격 상대가 다르다",
       "input": "B",
       "peers": [
         {
@@ -625,12 +643,10 @@
           ]
         }
       ],
-      "desired": "같은 계정·인스턴스의 알럿이라 한 Incident로 묶인다",
-      "basis": "D-064: OUTBOUND의 로컬 IP가 src가 된다. 같은 계정·인스턴스라 한 Incident로 묶여야 한다는 #362 대조 케이스다. 샘플 IP는 가짜 사설(10.x, RFC1918 예외 #362)이다",
-      "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
-      "classification": "일치",
-      "llm_manual": true,
-      "llm_expected": "existing"
+      "desired": "같은 계정·인스턴스의 알럿이라 한 Incident로 묶이는 것이 바람직하지만, 공격자 쪽(원격 상대)이 달라 묶이지 않는다",
+      "basis": "D-103: 연결 근거는 공격자 측 엔티티뿐이고 침해된 우리 인스턴스(src·target)로는 잇지 않는다. 같은 침해 호스트의 여러 C2 통신을 묶으려면 별도 안건이 필요하다(폐기된 D-100은 출발지 IP를 넣으면 같은 공격이 더 갈라졌다고 남겼다)",
+      "expect": {"coverage": "complete", "reason": "no_path", "candidates": [], "llm_called": false, "result": "new"},
+      "classification": "불일치(규칙의 결과)"
     },
     {
       "case": "5c-same-public-src-different-environments",
@@ -705,9 +721,10 @@
           ]
         }
       ],
-      "desired": "공유 src가 공개 공격자 IP라 환경이 달라도 같은 공격으로 한 Incident로 묶인다",
-      "basis": "D-064: INBOUND의 원격 IP가 src가 된다. 공유 src가 공개 주소(문서용 대역)이면 환경이 달라도 분리하지 않는다는 #362 회귀 케이스다. 그래프는 후보 경로를 만든다",
+      "desired": "INBOUND의 공유 원격 IP가 공격자라 환경이 달라도 한 Incident로 묶인다",
+      "basis": "D-103: details.network_direction이 inbound면 src가 공격자 쪽이다. 양쪽이 trusted라 trusted 경로다",
       "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "trusted"},
       "classification": "일치",
       "llm_manual": true,
       "llm_expected": "existing"
@@ -750,13 +767,14 @@
       "desired": "같은 네트워크 탐지가 연달아 올린 알럿이라 한 Incident로 묶인다",
       "basis": "#399: 공유 사설 src로 후보 경로가 생긴다. 네트워크 탐지에는 host 엔티티가 없어 양쪽 target host가 비므로, 환경 비교를 하지 못한 것을 겹침 없음으로 읽지 않아야 한다. 수리카타 샘플은 손으로 만든 것이라 이 결과는 정규화기 규칙 기준이다",
       "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "불일치(결함)",
       "llm_manual": true,
       "llm_expected": "existing"
     },
     {
-      "case": "6a-full-incident-excluded",
-      "title": "Incident당 Ticket 10개가 가득 찼다",
+      "case": "6a-no-ticket-limit",
+      "title": "이미 Ticket 10개가 연결된 Incident에 11번째가 들어온다",
       "input": "A",
       "peers": [
         {
@@ -765,9 +783,10 @@
         }
       ],
       "current": [{"entities": [["ip", "203.0.113.50", "src"]]}],
-      "desired": "가득 찬 Incident는 후보에서 빠지고 새 Incident가 된다",
-      "basis": "D-027: max_incident_tickets=10, 가득 찬 Incident는 후보 수 제한 전에 제외한다",
-      "expect": {"coverage": "complete", "reason": "no_path", "candidates": [], "llm_called": false, "result": "new"},
+      "desired": "상한이 없으므로 후보가 되고 10개를 넘겨 연결할 수 있다",
+      "basis": "D-103: Incident당 Ticket 수 상한(max_incident_tickets·incident_full)을 없앴다",
+      "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "일치"
     },
     {
@@ -785,24 +804,6 @@
       "desired": "탐색 불완전으로 기록하고 새 Incident가 된다",
       "basis": "D-027: 한도에 걸리면 경로 없음과 구분해 incomplete/candidate_limit으로 보존하고 새 Incident를 만든다",
       "expect": {"coverage": "incomplete", "reason": "candidate_limit", "candidates": [], "llm_called": false, "result": "new"},
-      "classification": "일치"
-    },
-    {
-      "case": "6c-incident-fills-during-model-run",
-      "title": "모델이 기존 Incident를 고르는 사이 그 Incident가 가득 찬다",
-      "input": "A",
-      "peers": [
-        {
-          "name": "peer",
-          "tickets": [{"copies": 9, "alerts": [{"entities": [["ip", "203.0.113.50", "src"]]}]}]
-        }
-      ],
-      "current": [{"entities": [["ip", "203.0.113.50", "src"]]}],
-      "race_fill": "peer",
-      "fake_decision": "existing",
-      "desired": "저장 직전에 다시 확인해 새 Incident를 만들고 incident_full을 기록한다",
-      "basis": "D-027: 저장 직전 잠근 뒤에도 상한을 재확인한다",
-      "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new", "fallback": "incident_full"},
       "classification": "일치"
     },
     {
@@ -845,6 +846,7 @@
       "desired": "같은 공격자라 묶인다",
       "basis": "#326: 새 Alert는 host.name을 엔티티로 올리지 않지만 src IP 연결은 그대로다",
       "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "일치"
     },
     {
@@ -974,10 +976,38 @@
           "expect_entities": [["user", "Root", "actor"], ["host", "111111111111", "target"]]
         }
       ],
-      "desired": "같은 계정의 연속된 오남용이라 묶여야 한다",
-      "basis": "D-027: src 엔티티가 없으면 어떤 Ticket과도 연결할 수 없다. actor·target은 연결 근거가 아니다",
-      "expect": {"coverage": "complete", "reason": "no_path", "candidates": [], "llm_called": false, "result": "new"},
+      "desired": "같은 계정 이름(actor)이 이어 주어 weak 근거 후보가 된다",
+      "basis": "D-103: networkConnectionAction이 없는 GuardDuty는 inbound로 읽고, actor(계정 이름)는 weak 근거다",
+      "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "weak"},
       "classification": "불일치(규칙의 결과)"
+    },
+    {
+      "case": "8a-trusted-and-weak-candidates",
+      "title": "trusted 후보와 weak 후보가 함께 보인다",
+      "input": "A",
+      "peers": [
+        {
+          "name": "peer-trusted",
+          "tickets": [
+            {"alerts": [{"details": {"source_kind": "modsecurity"}, "entities": [["ip", "203.0.113.50", "src"], ["ip", "192.0.2.10", "dst"]]}]}
+          ]
+        },
+        {
+          "name": "peer-weak",
+          "tickets": [
+            {"alerts": [{"details": {"source_kind": "modsecurity"}, "entities": [["ip", "203.0.113.99", "src"], ["user", "admin", "actor"]]}]}
+          ]
+        }
+      ],
+      "current": [{"details": {"source_kind": "modsecurity"}, "entities": [["ip", "203.0.113.50", "src"], ["user", "admin", "actor"], ["ip", "192.0.2.10", "dst"]]}],
+      "desired": "공격자 IP가 같은 후보는 trusted, 계정 이름만 같은 후보는 weak로 보여 주고 모델이 고른다",
+      "basis": "D-103: 양쪽이 trusted인 같은 값만 trusted다. weak만 겹친 후보는 보여 주되 그것만으로 합치지 않는다",
+      "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer-trusted", "peer-weak"], "llm_called": true, "result": "new"},
+      "strength": {"peer-trusted": "trusted", "peer-weak": "weak"},
+      "classification": "일치",
+      "llm_manual": true,
+      "llm_expected": "existing"
     }
   ]
 }

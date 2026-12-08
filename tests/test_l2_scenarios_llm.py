@@ -31,18 +31,13 @@ from scenario_support import CASES, NOW, build_case
 from soc.agent import AgentResult, run_agent
 from soc.contracts import to_datetime
 from soc.db.migrate import migrate
-from soc.l2.branch.index import reindex
-from soc.l2.branch.runtime import BranchService
 from soc.l2.branch.worker import L2BranchWorker
 from soc.l2.config import BranchSettings
-from soc.store import BgeM3Embedder, VectorStore
-from soc.store.config import load_config as load_store_config
-from soc.store.config import read_settings as read_store_settings
 
 pytestmark = pytest.mark.llm
 
 READER = "soc_agent_reader"
-SETTINGS = BranchSettings(candidate_window_ms=86_400_000, max_candidates=5, max_incident_tickets=10)
+SETTINGS = BranchSettings(max_candidates=5)
 RUNS = int(os.environ.get("SCENARIO_LLM_RUNS", "3"))
 MANUAL = [case for case in CASES if case.get("llm_manual")]
 
@@ -77,9 +72,6 @@ def reader(
 @pytest.mark.parametrize("case", MANUAL, ids=lambda case: case["case"])
 def test_real_model_decides_existing_or_new(reader: HiddenUrl, case: dict[str, Any]) -> None:
     results: list[AgentResult] = []
-    store_settings = read_store_settings(load_store_config()["store"])
-    embedder = BgeM3Embedder(store_settings.embedder)
-    service = BranchService(embedder, VectorStore("test_branch_llm", embedder, store_settings))
 
     def recording_run(task: Any) -> AgentResult:
         result = run_agent(task)
@@ -89,16 +81,12 @@ def test_real_model_decides_existing_or_new(reader: HiddenUrl, case: dict[str, A
     decisions = []
     for _ in range(RUNS):
         with psycopg.connect(reader, autocommit=True) as conn:
-            conn.execute("TRUNCATE incidents, tickets, alerts, raw_records CASCADE")
+            conn.execute(
+                "TRUNCATE incidents, tickets, alerts, raw_records, assets, asset_identifiers"
+                " CASCADE"
+            )
             built = build_case(conn, case)
-        reindex(reader, service, recreate=True)
-        worker = L2BranchWorker(
-            reader,
-            SETTINGS,
-            run=recording_run,
-            clock=lambda: to_datetime(NOW),
-            service=service,
-        )
+        worker = L2BranchWorker(reader, SETTINGS, run=recording_run, clock=lambda: to_datetime(NOW))
         worker.handle(built.current_ticket_id)
         result = results[-1]
         assert result.ok, result.failure

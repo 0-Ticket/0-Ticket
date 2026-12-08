@@ -15,10 +15,7 @@ def test_default_config_reads_into_branch_settings() -> None:
     settings = read_settings(config["l2"])
 
     assert set(config) == {"l2"}
-    assert settings.candidate_window_ms == 86_400_000
     assert settings.max_candidates == 5
-    assert settings.max_incident_tickets == 10
-    assert settings.min_score == 0.7725
     assert settings.max_calls_per_cycle == 3
     assert settings.max_failures == 3
     assert settings.failure_retry_delay_ms == 300_000

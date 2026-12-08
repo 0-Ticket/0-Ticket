@@ -14,7 +14,9 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
+from soc.asset_lookup import lookup_assets
 from soc.contracts import to_datetime
+from soc.entities import normalize_entity_value
 from soc.ids import new_id
 from soc.normalize.config import Settings
 from soc.normalize.mapping import RawRow, Result, alert_row, finding_ocsf, normalize
@@ -82,14 +84,24 @@ def _raw(conn: psycopg.Connection, kind: str, ref: str, original: dict[str, Any]
 
 
 def _alert_a(conn: psycopg.Connection, spec: dict[str, Any], label: str) -> str:
-    """A 입력 알럿을 직접 넣고 alert id를 돌려준다."""
+    """A 입력 알럿을 직접 넣고 alert id를 돌려준다.
+
+    spec의 `details`는 그대로 Alert details가 된다(방향 근거 `source_kind`·`network_direction`을
+    손으로 적을 때 쓴다, #453). 없으면 details가 비어 정규화 전 기존 Alert처럼 방향을 추정한다.
+    자산은 정규화 경로와 같게 `lookup_assets`로 붙인다.
+    """
     alert_id = new_id("alt")
     raw_id = _raw(conn, "alert", label, {"_id": label, "_source": {}})
     entities = entities_of(spec)
     ocsf = finding_ocsf(
         {"finding_info": {"uid": label, "title": label}, "severity_id": 4}, NOW - 600_000, entities
     )
-    _insert(conn, "alerts", alert_row(alert_id, raw_id, ocsf, entities))
+    assets = lookup_assets(conn, entities, SETTINGS.asset_statement_timeout_ms)
+    _insert(
+        conn,
+        "alerts",
+        alert_row(alert_id, raw_id, ocsf, entities, spec.get("details"), assets),
+    )
     return alert_id
 
 
@@ -169,6 +181,20 @@ def _incident(conn: psycopg.Connection, case: str, label: str, ticket_ids: list[
     return incident_id
 
 
+def _assets(conn: psycopg.Connection, case: dict[str, Any]) -> None:
+    """케이스의 `assets`를 자산 표에 넣는다. 알럿 조립·정규화가 이 값을 조회해 붙인다(#453)."""
+    for item in case.get("assets", []):
+        asset_id = conn.execute(
+            "INSERT INTO assets (name, criticality, owner) VALUES (%s, %s, %s) RETURNING asset_id",
+            (item.get("name"), item.get("criticality"), item.get("owner")),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO asset_identifiers (asset_id, entity_type, entity_value)"
+            " VALUES (%s, %s, %s)",
+            (asset_id, item["type"], normalize_entity_value(item["type"], item["value"])),
+        )
+
+
 def build_case(conn: psycopg.Connection, case: dict[str, Any]) -> Built:
     """케이스의 이전 Incident·Ticket·Alert와 지금 Ticket(escalated)을 채운다.
 
@@ -177,6 +203,7 @@ def build_case(conn: psycopg.Connection, case: dict[str, Any]) -> Built:
         case: cases.json의 케이스 하나.
     """
     name = case["case"]
+    _assets(conn, case)
     # (라벨, spec) 목록을 만들어 B 입력은 한 번에 정규화한다
     plan: list[tuple[str, list[list[tuple[str, dict[str, Any]]]]]] = []
     for peer in case["peers"]:

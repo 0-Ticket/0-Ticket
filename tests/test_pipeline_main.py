@@ -137,12 +137,11 @@ def test_passing_check_runs_four_stages_and_never_l3(
     code = run_pipeline(
         config_dir,
         make_resolver(workers, built),
-        lambda: len(workers) == 7 and all(w.polls >= 2 for w in workers.values()),
+        lambda: len(workers) == 6 and all(w.polls >= 2 for w in workers.values()),
     )
     assert code == 0
     assert sorted(w.stage for w in workers.values()) == [
         "l1",
-        "l2",
         "l2",
         "l2",
         "l2",
@@ -177,7 +176,7 @@ def test_idle_rounds_neither_handle_nor_log(
         run_pipeline(
             config_dir,
             make_resolver(workers, []),
-            lambda: len(workers) == 7 and all(w.polls >= 5 for w in workers.values()),
+            lambda: len(workers) == 6 and all(w.polls >= 5 for w in workers.values()),
         )
     assert all(w.handled == [] for w in workers.values())
     assert not [r for r in caplog.records if r.getMessage().startswith("round ")]

@@ -13,7 +13,6 @@ from soc.entities import normalize_entity_value
 from soc.ids import new_id
 from soc.l2.branch.context import BranchContext
 from soc.l2.branch.decide import Decision
-from soc.l2.branch.outbox import enqueue
 from soc.l2.branch.read import _contract_row
 
 _OPEN_STATUSES = ("analyzing", "awaiting_review", "human_handling", "held")
@@ -48,7 +47,6 @@ def save_branch(
     branch_details: dict[str, Any],
     *,
     now_ms: int,
-    max_incident_tickets: int,
 ) -> SaveResult:
     """Ticket을 잠가 아직 escalated일 때만 Incident와 함께 저장한다."""
     with conn.transaction():
@@ -60,32 +58,32 @@ def save_branch(
         incident = None
         if decision.incident_id is not None:
             incident_row = _fetch_locked(conn, "incidents", decision.incident_id)
-            representatives = [
-                item["ticket_id"]
-                for item in branch_details.get("candidates", [])
-                if item.get("incident_id") == decision.incident_id
-            ]
+            # 후보를 읽은 뒤 소속이 바뀌었는지 본다. Incident당 Ticket 상한은 없다(D-103).
+            members = next(
+                (
+                    list(item.get("ticket_ids", []))
+                    for item in branch_details.get("candidates", [])
+                    if item.get("incident_id") == decision.incident_id
+                ),
+                [],
+            )
             if (
                 incident_row is not None
                 and incident_row["status"] in _OPEN_STATUSES
-                and len(incident_row["ticket_ids"]) < max_incident_tickets
-                and representatives
+                and members
+                and set(members) <= set(incident_row["ticket_ids"])
                 and conn.execute(
-                    """SELECT EXISTS(SELECT 1 FROM tickets WHERE id = %s AND status = 'linked')""",
-                    (representatives[0],),
+                    """SELECT count(*) FROM tickets WHERE id = ANY(%s) AND status = 'linked'""",
+                    (members,),
                 ).fetchone()[0]
-                and representatives[0] in incident_row["ticket_ids"]
+                == len(members)
             ):
                 incident = _contract_row("incident", incident_row)
             else:
                 return SaveResult(
                     False,
                     reason=(
-                        "incident_full"
-                        if incident_row is not None
-                        and incident_row["status"] in _OPEN_STATUSES
-                        and len(incident_row["ticket_ids"]) >= max_incident_tickets
-                        else "incident_closed"
+                        "incident_closed"
                         if incident_row is None or incident_row["status"] not in _OPEN_STATUSES
                         else "incident_membership_changed"
                     ),
@@ -112,7 +110,6 @@ def save_branch(
             "UPDATE tickets SET status = 'linked', updated_at = %s, details = %s WHERE id = %s",
             (to_datetime(now_ms), Jsonb(ticket["details"]), ticket["id"]),
         )
-        enqueue(conn, ticket["id"])
         return SaveResult(True, incident["id"])
 
 

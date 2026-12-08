@@ -1,9 +1,8 @@
-"""손제작 시나리오의 엔티티 경로를 L2 그래프 조회로 검증한다(db 마커).
+"""손제작 시나리오의 공격자 측 엔티티 경로를 L2 후보 조회로 검증한다(db 마커).
 
-Ticket 유사도 후보의 전체 분류는 test_l2_branch_db.py에서 검증한다.
+후보 분류 전체(진행·재시도·저장 직전 검증)는 test_l2_branch_db.py에서 검증한다.
 """
 
-from types import SimpleNamespace
 from typing import Any
 
 import psycopg
@@ -15,10 +14,9 @@ from soc.agent import AgentResult
 from soc.contracts import to_datetime
 from soc.db.migrate import migrate
 from soc.l2.branch import build_branch
-from soc.l2.branch.candidates import VectorCandidate
 from soc.l2.branch.decide import Candidate, make_task
 from soc.l2.branch.graph import read_graph
-from soc.l2.branch.worker import L2BranchWorker
+from soc.l2.branch.worker import L2BranchWorker, _sources
 from soc.l2.config import BranchSettings
 
 pytestmark = pytest.mark.db
@@ -30,30 +28,17 @@ def params() -> list[Any]:
 
 def graph_for(conn: psycopg.Connection, built: Built):
     context = build_branch(conn, built.current_ticket_id)
-    sources = tuple(
-        {"kind": "alert", "id": alert["details"]["id"], "entities": alert["details"]["entities"]}
-        for alert in context.alerts
-    )
-    if not sources and context.hunt is not None:
-        sources = (
-            {"kind": "hunt", "id": context.hunt["id"], "entities": context.hunt["entities"]},
-        )
-    return read_graph(
-        conn,
-        built.current_ticket_id,
-        sources,
-        to_datetime(NOW),
-        candidate_window_ms=86_400_000,
-        max_candidates=5,
-        max_incident_tickets=10,
-        incident_ids=tuple(built.incidents.values()),
-    )
+    return read_graph(conn, built.current_ticket_id, _sources(context), max_candidates=5)
+
+
+def strongest(candidate) -> str:
+    """후보의 가장 강한 근거. trusted가 하나라도 있으면 trusted다."""
+    kinds = {item["strength"] for item in candidate.matched_entities}
+    return "trusted" if "trusted" in kinds else "weak"
 
 
 @pytest.mark.parametrize("case", params())
-def test_scenario_matches_the_graph_rules(
-    temp_database: HiddenUrl, case: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_scenario_matches_the_graph_rules(temp_database: HiddenUrl, case: dict[str, Any]) -> None:
     migrate(temp_database)
     with psycopg.connect(temp_database, autocommit=True) as conn:
         built = build_case(conn, case)
@@ -63,22 +48,18 @@ def test_scenario_matches_the_graph_rules(
     expect = case["expect"]
     assert graph.coverage == "complete"
     if case["case"] == "6b-candidate-limit":
+        # 후보 이름이 동적이라 이름·강도를 적지 않고 수만 본다
         assert len(candidates) > 5
         assert graph.reason == "paths_found"
     else:
         assert graph.reason == expect["reason"]
         assert candidates == expect["candidates"]
-    assert bool(graph.paths) == bool(candidates)
-
-    vectors = tuple(
-        VectorCandidate(
-            candidate.incident,
-            candidate.incident["ticket_ids"][0],
-            0.9,
-            candidate.target_hosts,
+        assert {names[c.incident_id]: strongest(c) for c in graph.candidates} == case.get(
+            "strength", {}
         )
-        for candidate in graph.candidates
-    )
+    assert bool(graph.paths) == bool(candidates)
+    assert all(path["strength"] in ("trusted", "weak") for path in graph.paths)
+
     calls = []
 
     def fake_run(task):
@@ -97,14 +78,11 @@ def test_scenario_matches_the_graph_rules(
             run_id="run_01a19f93-1150-7000-8000-000000000601",
         )
 
-    monkeypatch.setattr("soc.l2.branch.worker.index_ready", lambda *_: True)
-    monkeypatch.setattr("soc.l2.branch.worker.find_candidates", lambda *_args, **_kwargs: vectors)
     L2BranchWorker(
         temp_database,
-        BranchSettings(86_400_000, 5, 10),
+        BranchSettings(5),
         run=fake_run,
         clock=lambda: to_datetime(NOW),
-        service=SimpleNamespace(),
     ).handle(built.current_ticket_id)
     with psycopg.connect(temp_database) as conn:
         status, details = conn.execute(
@@ -121,16 +99,15 @@ def test_scenario_matches_the_graph_rules(
     ] == candidates
     assert bool(calls) == bool(candidates)
     assert details["coverage"] == "complete"
-    assert details["reason"] == ("paths_found" if candidates else "no_similar_candidate")
-    assert details["decision_fallback"] == (None if candidates else "no_similar_candidate")
+    assert details["reason"] == ("paths_found" if candidates else "no_candidate")
+    assert details["decision_fallback"] == (None if candidates else "no_candidate")
 
 
 @pytest.mark.parametrize(
     ("name", "expected"),
     [
-        ("5-same-local-ip-different-environments", ["111111111111", "i-0aaaaaaaaaaaaaaaa"]),
-        ("5b-same-local-ip-same-environment", ["111111111111", "i-0aaaaaaaaaaaaaaaa"]),
         ("5c-same-public-src-different-environments", ["111111111111", "i-0aaaaaaaaaaaaaaaa"]),
+        ("7c-no-src-entity", ["111111111111"]),
         ("5d-network-detection-shared-src", None),
         ("1a-same-source-same-src-ip", None),
     ],

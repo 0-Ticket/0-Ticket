@@ -94,8 +94,9 @@ def test_public_src_ip_alone_connects_tickets() -> None:
     assert result.paths[0]["nodes"][2]["value"] == public_ip
 
 
-@pytest.mark.parametrize("role", [None, "dst", "target", "actor"])
-def test_non_src_entities_do_not_connect_tickets(role: str | None) -> None:
+@pytest.mark.parametrize("role", [None, "dst", "target"])
+def test_non_attacker_entities_do_not_connect_tickets(role: str | None) -> None:
+    """방향을 모르는 샘플이라 dst도 공격자 쪽이 아니다. target과 역할 없음은 언제나 아니다."""
     data = sample()
     entity = {"type": "host", "value": "shared-collector", "role": role}
     source = {**data["source"], "entities": [entity]}
@@ -105,6 +106,22 @@ def test_non_src_entities_do_not_connect_tickets(role: str | None) -> None:
 
     assert result.reason == "no_path"
     assert result.candidates == ()
+
+
+def test_actor_entities_connect_as_weak_evidence() -> None:
+    """계정·역할 이름은 약한 근거로 이어 준다(#453, D-103)."""
+    data = sample()
+    entity = {"type": "user", "value": "svc-deploy", "role": "actor"}
+    source = {**data["source"], "entities": [entity]}
+    match = {**data["matches"][0], "entities": [entity]}
+
+    result = classify_graph(data["ticket_id"], source, [match], max_candidates=5)
+
+    assert result.reason == "paths_found"
+    assert result.candidates[0].matched_entities == (
+        {"type": "user", "value": "svc-deploy", "strength": "weak"},
+    )
+    assert result.paths[0]["strength"] == "weak"
 
 
 @pytest.mark.parametrize("source_role, peer_role", [("src", "dst"), ("dst", "src")])

@@ -1,4 +1,4 @@
-"""L2 분류 워커는 DB와 분류 색인 설정을 읽는다."""
+"""L2 분류 워커는 DB와 분류 설정을 읽는다. 분류용 벡터 설정은 없다(#453, D-103)."""
 
 from typing import Any
 
@@ -13,10 +13,7 @@ def config() -> dict[str, Any]:
     return {
         "l2": {
             "branch": {
-                "candidate_window_ms": 1000,
                 "max_candidates": 5,
-                "max_incident_tickets": 10,
-                "min_score": 0.7725,
                 "max_calls_per_cycle": 3,
                 "max_failures": 3,
                 "failure_retry_delay_ms": 300_000,
@@ -26,7 +23,7 @@ def config() -> dict[str, Any]:
     }
 
 
-def test_build_worker_reads_database_and_vector_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_build_worker_reads_database_and_branch_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", "postgresql://not-used")
 
     built = worker.build_worker(config())
