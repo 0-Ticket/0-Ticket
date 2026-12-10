@@ -75,7 +75,7 @@ def read_hunt_settings(l3: dict[str, Any]) -> HuntSettings:
 
 
 def lookback_window(settings: HuntSettings, now: datetime) -> dict[str, int]:
-    """조회 구간(UTC epoch ms). 가설 생성과 검증 run이 같은 값을 모델에 준다(#403)."""
+    """검증 run의 조회 구간(UTC epoch ms). 모델이 시각을 계산하지 않게 값으로 준다(#403)."""
     return {
         "from": to_epoch_ms(now - timedelta(days=settings.lookback_days)),
         "to": to_epoch_ms(now),

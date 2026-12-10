@@ -724,7 +724,7 @@ def test_default_config_has_ssh_settings_and_no_hosts(default_config_dir: Path) 
     assert NAME not in allowed["l1_alert_triage"]
     assert NAME not in allowed["l1_ticket_judgment"]
     assert NAME in allowed["l2_investigate"]
-    assert NAME in allowed["l3_hypothesize"]
+    assert NAME not in allowed["l3_hypothesize"]  # #462, D-104
     assert NAME in allowed["l3_verify"]
 
 

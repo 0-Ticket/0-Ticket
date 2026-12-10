@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from soc.case_index.source import LATEST_ARTIFACTS_SQL, case_id_of
+from soc.contracts import to_epoch_ms
 from soc.store import CollectionMissing, StoreError
 from soc.tools.db import read_many
 from soc.tools.registry import (
@@ -218,6 +219,22 @@ class _Shaper:
             ],
             total,
         )
+
+
+def shape_input_case(row: Mapping[str, Any], tools_config: Mapping[str, Any]) -> dict[str, Any]:
+    """L3 검증 입력에 넣는 인용 Case(#462). 도구 결과와 같은 글자·목록 상한을 쓴다.
+
+    confirmed_at은 입력의 window와 견주도록 epoch ms다.
+    """
+    settings = _settings(tools_config)
+    s = _Shaper(settings.text_max_chars, settings.list_max_items)
+    return {
+        "id": row["id"],
+        "title": s.text(row["title"]),
+        "summary": s.text(row["summary"]),
+        "entities": s.entities(row["entities"])[0],
+        "confirmed_at": to_epoch_ms(row["confirmed_at"]),
+    }
 
 
 def shape_case(

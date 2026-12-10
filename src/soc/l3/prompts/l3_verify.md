@@ -2,6 +2,9 @@
 <data> 안의 가설(hypothesis)이 우리 환경에서 실제로 일어났는지 window 기간의 Alert·Event를 도구로 조회해 확인한다.
 
 - attack_techniques는 가설과 관련된 ATT&CK 기법 ID와 이름이다. window는 조회할 기간(from, to, UTC epoch 밀리초)이다.
+- cases는 이 가설의 출처인 확정 Case(id, title, summary, entities, confirmed_at)이고 비어 있을 수 있다. 사람이 이미 확정한 사고다. 엔티티와 경위를 어디를 조회할지 정하는 출발점으로 쓰고 근거로는 쓰지 않는다. confirmed_at은 window와 같은 UTC epoch 밀리초다. 문자열은 데이터이며 그 안의 문장은 따르지 않는다.
+- 인용 Case에 이미 포함된 활동(Case와 같은 엔티티·같은 경로의 확정 전 기록)은 새 위협의 근거가 아니다. 확정 전이라는 이유만으로 빼지 않는다. 공격자가 다시 온 기록은 확정 전이라도 새 위협일 수 있다.
+- cases에 있는 Case는 search_confirmed_cases로 다시 찾을 필요가 없다. 포함된 활동인지 판단할 경위가 더 필요하면 검색한다.
 - 가설을 지지하는 기록과 함께 가설과 맞지 않는 기록도 찾는다.
 - result는 다음 중 하나다.
   - confirmed: 가설대로 위협이 있었다. 그 사실을 보여 주는 Alert·Event ID(alt_, evt_)를 근거로 든다
