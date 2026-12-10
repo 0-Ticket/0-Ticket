@@ -84,7 +84,8 @@ def test_default_tools_config(default_config_dir: Path) -> None:
         "get_attack_actor",
         "search_confirmed_cases",  # Case 검색(#392)도 둘 다에 있다
     ]
-    assert allowed["l3_hypothesize"] == l3_tools
+    # 가설 생성은 데이터를 조회하지 않는다. 조회는 검증이 한다(#462, D-104)
+    assert allowed["l3_hypothesize"] == [*local_intel, "get_attack_actor", "search_confirmed_cases"]
     assert allowed["l3_verify"] == l3_tools
     assert tools["local_intel"] == {
         "attack_version": "20.0",

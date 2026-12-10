@@ -35,7 +35,7 @@ from soc.l3.config import load_config
 from soc.l3.hunt import store
 from soc.l3.hunt.hypothesize import hypothesize
 from soc.l3.hunt.prompts import load_prompt
-from soc.l3.hunt.settings import lookback_window, read_hunt_settings
+from soc.l3.hunt.settings import read_hunt_settings
 from soc.l3.hunt.verify import HuntVerifier
 from soc.store import StoreError
 from soc.tools import confirmed_cases as module
@@ -171,7 +171,7 @@ def test_a_malformed_output_gives_no_case_id(output: Any) -> None:
 # 입력 예산: 가설 생성 run이 두 도구를 함께 쓸 때(D-088)
 
 ACTOR_RESULT_CHARS = 4_100  # #389 실측 2,700~4,100자의 위쪽
-SIEM_RESULT_CHARS = 8_000  # [agent.l3] max_tool_result_chars
+LOOKUP_RESULT_CHARS = 8_000  # [agent.l3] max_tool_result_chars. ATT&CK 검색 한 번의 상한
 ESCAPE_MARGIN = 1.05  # 도구 결과를 입력 항목으로 다시 직렬화하면 따옴표 이스케이프로 약 4% 늘어난다
 
 
@@ -200,12 +200,11 @@ def worst_task() -> tuple[AgentTask, dict[str, Any]]:
         }
         for n in range(1, hunt.case_limit + 1)
     ]
-    window = lookback_window(hunt, datetime(2026, 11, 28, tzinfo=UTC))
     task = AgentTask(
         stage="l3",
         task="l3_hypothesize",
         prompt=load_prompt("l3_hypothesize"),
-        data={"news": news, "cases": cases, "max_hypotheses": 1, "window": window},
+        data={"news": news, "cases": cases, "max_hypotheses": 1},
         output_contract="hunt_hypotheses",
         cited_ids=lambda output: (),
         subject_type="hunt",
@@ -224,16 +223,42 @@ def test_the_first_call_with_the_fullest_input_fits_the_budget() -> None:
     assert chars < 20_000  # 첫 호출은 예산의 일부일 뿐이다. 나머지는 도구 결과가 쓴다
 
 
-def test_five_actor_calls_two_case_searches_and_a_siem_result_fit_the_budget() -> None:
+def test_five_actor_calls_two_case_searches_and_a_lookup_result_fit_the_budget() -> None:
     task, cfg = worst_task()
     chars, limit = first_call_size(task, cfg)
     case_cap = cfg["tools"]["confirmed_cases"]["result_max_chars"]
 
     last_call = chars + math.ceil(
-        (5 * ACTOR_RESULT_CHARS + 2 * case_cap + SIEM_RESULT_CHARS) * ESCAPE_MARGIN
+        (5 * ACTOR_RESULT_CHARS + 2 * case_cap + LOOKUP_RESULT_CHARS) * ESCAPE_MARGIN
     )
 
     assert last_call <= limit  # 마지막(최종 답) 호출이 가장 크다. 48,000자로는 51,000자대라 넘었다
+
+
+def test_the_verify_input_with_five_full_cases_leaves_room_for_lookups() -> None:
+    config = load_agent_config()
+    row = {
+        "id": cid(1),
+        "title": "제목" * 1_000,
+        "summary": "가" * 5_000,
+        "entities": [{"type": "url", "value": "u" * 500, "role": "target"}] * 50,
+        "confirmed_at": datetime(2026, 11, 28, tzinfo=UTC),
+    }
+    cases = [module.shape_input_case(row, config["tools"]) for _ in range(5)]
+    task = AgentTask(
+        stage="l3",
+        task="l3_verify",
+        prompt=load_prompt("l3_verify"),
+        data={"hypothesis": "가" * 500, "cases": cases},
+        output_contract="hunt_verification",
+        cited_ids=lambda output: (),
+        subject_type="hunt",
+        subject_id=new_id("hnt"),
+    )
+
+    chars, limit = first_call_size(task, config)
+
+    assert chars + 3 * LOOKUP_RESULT_CHARS <= limit
 
 
 def test_the_turns_cover_the_tool_calls_the_prompt_allows() -> None:

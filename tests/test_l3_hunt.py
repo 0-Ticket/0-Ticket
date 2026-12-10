@@ -235,8 +235,10 @@ VERSIONS_BEFORE_EVENTS = {
 }
 
 
-@pytest.mark.parametrize("name", ["l3_hypothesize", "l3_verify"])
-def test_both_prompts_point_at_collected_events_and_treat_their_text_as_data(name: str) -> None:
+@pytest.mark.parametrize("name", ["l3_verify"])
+def test_the_verify_prompt_points_at_collected_events_and_treats_their_text_as_data(
+    name: str,
+) -> None:
     prompt = load_prompt(name)
 
     assert prompt.version != VERSIONS_BEFORE_EVENTS[name]
@@ -259,3 +261,28 @@ def test_verify_prompt_says_read_event_ids_are_cited_directly() -> None:
 
     assert "읽은 evt_는 evidence_ids에 바로 쓴다" in text
     assert "siem_refs에 적는다" in text
+
+
+# 가설 생성은 재료로만, 검증은 인용 Case에서 출발(#462, D-104)
+
+
+def test_the_hypothesize_prompt_has_no_lookup_guidance() -> None:
+    text = load_prompt("l3_hypothesize").text
+
+    for word in ("window", "query_records", "get_event", "query_siem", "get_raw"):
+        assert word not in text, word
+    assert "단정하지 않는다" in text
+    assert "뉴스가 없어도 Case만으로" in text
+
+
+def test_the_verify_prompt_starts_from_the_cited_cases_but_does_not_count_them() -> None:
+    text = load_prompt("l3_verify").text
+
+    for phrase in (
+        "출발점으로 쓰고 근거로는 쓰지 않는다",
+        "이미 포함된 활동",
+        "새 위협의 근거가 아니다",
+        "확정 전이라는 이유만으로 빼지 않는다",
+        "다시 찾을 필요가 없다",
+    ):
+        assert phrase in text, phrase

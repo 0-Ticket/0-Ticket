@@ -339,8 +339,8 @@ def test_hypothesize_task_reads_recent_news_and_cases(conn: psycopg.Connection) 
     assert [c["id"] for c in task.data["cases"]] == [CAS_1, CAS_2]
     assert set(task.data["cases"][0]) == {"id", "title", "summary", "severity", "entities"}
     assert task.data["max_hypotheses"] == 2
-    # 검증 run과 같은 조회 구간(#403). 모델이 시각을 계산하지 않는다
-    assert task.data["window"] == {"from": NOW_MS - 7 * DAY_MS, "to": NOW_MS}
+    # 조회 도구가 없으므로 조회 구간을 주지 않는다(#462, D-104)
+    assert "window" not in task.data
     assert result.saved == []
 
 
@@ -791,8 +791,64 @@ def test_verify_task_has_hypothesis_techniques_and_window(
             {"id": "T1505.003", "name": "Web Shell"},
         ],
         "window": {"from": NOW_MS - 7 * DAY_MS, "to": NOW_MS},
+        "cases": [],  # details.sources가 없는 Hunt(개발용 시드)
     }
     assert list(task.cited_ids(verification("rejected", 0.8, [ALT_1]))) == [ALT_1]
+
+
+def cite_cases(conn: psycopg.Connection, hunt_id: str, case_ids: list[str]) -> None:
+    conn.execute(
+        "UPDATE hunts SET details = %s WHERE id = %s",
+        (Jsonb({"sources": {"news": [], "case_ids": case_ids}}), hunt_id),
+    )
+
+
+def test_verify_input_has_the_cited_cases_in_cited_order(db: str, conn: psycopg.Connection) -> None:
+    hunt_id = add_hunt(conn)
+    missing = "cas_01a19f93-1150-7000-8000-0000000000ff"
+    cite_cases(conn, hunt_id, [CAS_2, missing, CAS_1])
+    run = FakeRun(ok(verification("inconclusive", 0.3, [])))
+
+    verifier(db, run).handle(hunt_id)
+
+    cases = run.tasks[0].data["cases"]
+    assert [c["id"] for c in cases] == [CAS_2, CAS_1]  # 없는 ID는 건너뛴다
+    seed = SEED["cases"][0]
+    assert cases[1] == {
+        "id": CAS_1,
+        "title": seed["title"],
+        "summary": seed["summary"],
+        "entities": seed["entities"],
+        "confirmed_at": seed["confirmed_at"],
+    }
+    assert cases[0]["summary"] is None
+
+
+def test_verify_input_keeps_at_most_five_cited_cases(db: str, conn: psycopg.Connection) -> None:
+    extra = [f"cas_01a19f93-1150-7000-8000-00000000010{n}" for n in range(5)]
+    for n, case_id in enumerate(extra):
+        conn.execute(
+            "INSERT INTO incidents SELECT (jsonb_populate_record(i, %s)).* FROM incidents i"
+            " LIMIT 1",
+            (Jsonb({"id": f"inc_01a19f93-1150-7000-8000-00000000010{n}"}),),
+        )
+        conn.execute(
+            "INSERT INTO cases SELECT (jsonb_populate_record(c, %s)).* FROM cases c"
+            " WHERE c.id = %s",
+            (
+                Jsonb(
+                    {"id": case_id, "incident_id": f"inc_01a19f93-1150-7000-8000-00000000010{n}"}
+                ),
+                CAS_1,
+            ),
+        )
+    hunt_id = add_hunt(conn)
+    cite_cases(conn, hunt_id, [*extra, CAS_1])
+    run = FakeRun(ok(verification("inconclusive", 0.3, [])))
+
+    verifier(db, run).handle(hunt_id)
+
+    assert [c["id"] for c in run.tasks[0].data["cases"]] == extra
 
 
 @pytest.mark.parametrize(

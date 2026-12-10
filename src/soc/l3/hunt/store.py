@@ -96,6 +96,19 @@ def recent_cases(conn: psycopg.Connection, *, limit: int) -> list[dict[str, Any]
     return [dict(zip(keys, row, strict=True)) for row in rows]
 
 
+def cases_by_ids(
+    conn: psycopg.Connection, case_ids: Sequence[str], *, limit: int
+) -> list[dict[str, Any]]:
+    """case_ids 순서대로 DB에 있는 Case 최대 limit건. 없는 ID는 건너뛴다(#462)."""
+    keys = ("id", "title", "summary", "entities", "confirmed_at")
+    rows = conn.execute(
+        "SELECT id, title, summary, entities, confirmed_at FROM cases WHERE id = ANY(%s)",
+        (list(case_ids),),
+    ).fetchall()
+    found = {row[0]: dict(zip(keys, row, strict=True)) for row in rows}
+    return [found[i] for i in case_ids if i in found][:limit]
+
+
 def insert_hunts(conn: psycopg.Connection, hunts: Iterable[dict[str, Any]]) -> None:
     query = (
         f"INSERT INTO hunts ({', '.join(_HUNT_COLUMNS)})"  # 컬럼 이름은 상수다

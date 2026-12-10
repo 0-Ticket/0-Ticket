@@ -8,13 +8,14 @@ pending이 아닌 Hunt는 건드리지 않고, 갱신은 읽은 상태가 그대
 
 import logging
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
 import psycopg
 
 from soc.agent import AgentResult, AgentTask, run_agent
+from soc.agent.config import load_config as load_agent_config
 from soc.contracts import to_epoch_ms, validate_contract
 from soc.evidence import issue
 from soc.ids import new_id
@@ -22,11 +23,13 @@ from soc.l3.hunt import store
 from soc.l3.hunt.prompts import load_prompt
 from soc.l3.hunt.settings import ConfigError, HuntSettings, lookback_window, read_hunt_settings
 from soc.ticketing import clean_title
+from soc.tools.confirmed_cases import shape_input_case
 
 logger = logging.getLogger(__name__)
 
 Run = Callable[[AgentTask], AgentResult]
 RECORD_PREFIXES = ("alt_", "evt_")
+MAX_CITED_CASES = 5  # 검증 입력에 넣는 인용 Case 수(#462)
 
 
 def decide(output: dict[str, Any], *, threshold: float) -> tuple[str, list[str]]:
@@ -85,6 +88,7 @@ class HuntVerifier:
         clock: Callable[[], datetime] = _utcnow,
         siem_config: dict[str, Any] | None = None,
         evidence_profile: str = "",
+        tools_config: Mapping[str, Any] | None = None,
     ) -> None:
         self._database_url = database_url
         self._settings = settings
@@ -93,6 +97,8 @@ class HuntVerifier:
         self._evidence_profile = evidence_profile
         self._run = run
         self._clock = clock
+        # 인용 Case의 글자·목록 상한([tools.confirmed_cases])
+        self._tools = load_agent_config()["tools"] if tools_config is None else tools_config
 
     def poll(self, limit: int | None) -> list[str]:
         """pending Hunt ID(오래된 것부터). None이면 전부."""
@@ -106,6 +112,13 @@ class HuntVerifier:
                 return
             names = store.attack_names(conn, self._settings.attack_version)
             now = self._clock()
+            sources = hunt["details"].get("sources", {})  # 개발용 시드 Hunt에는 없다
+            cases = [
+                shape_input_case(row, self._tools)
+                for row in store.cases_by_ids(
+                    conn, sources.get("case_ids", []), limit=MAX_CITED_CASES
+                )
+            ]
             read_attempts = hunt["attempts"]
             # 모델 실행은 DB 트랜잭션 밖에서 한다
             result = self._run(
@@ -119,6 +132,7 @@ class HuntVerifier:
                             {"id": t, "name": names.get(t)} for t in hunt["attack_techniques"]
                         ],
                         "window": lookback_window(self._settings, now),
+                        "cases": cases,
                     },
                     output_contract="hunt_verification",
                     cited_ids=_cited,
@@ -249,6 +263,7 @@ def build_worker(config: dict[str, Any]) -> HuntVerifier:
         read_hunt_settings(config.get("l3", {})),
         siem_config=dict(siem),
         evidence_profile=evidence_profile,
+        tools_config=config.get("tools", {}),
     )
 
 

@@ -1117,8 +1117,10 @@ def test_default_config_has_siem_settings_without_secrets(default_config_dir: Pa
     # 근거를 발급하는 태스크만 심을 본다. l1은 건수 집계를 쓰지 않는다
     for task in ("l1_alert_triage", "l1_ticket_judgment"):
         assert "query_siem" in allowed[task] and "count_siem" not in allowed[task], task
-    for task in ("l2_investigate", "l3_hypothesize", "l3_verify"):
+    for task in ("l2_investigate", "l3_verify"):
         assert {"query_siem", "count_siem"} <= set(allowed[task]), task
+    # 가설 생성은 조회하지 않는다(#462, D-104)
+    assert not {"query_siem", "count_siem"} & set(allowed["l3_hypothesize"])
     # 인용해도 발급할 다음 태스크가 없는 두 태스크다(D-086)
     for task in ("l2_classify", "l2_report"):
         assert not {"query_siem", "count_siem"} & set(allowed[task]), task

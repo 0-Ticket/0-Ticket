@@ -59,10 +59,11 @@ def test_tasks_that_cite_evidence_can_read_the_original() -> None:
         "l1_alert_triage",
         "l1_ticket_judgment",
         "l2_investigate",
-        "l3_hypothesize",
         "l3_verify",
     ):
         assert NAME in allowed[task], task
+    # 가설 생성은 근거를 인용하지 않고 원문도 읽지 않는다(#462, D-104)
+    assert NAME not in allowed["l3_hypothesize"]
 
 
 def test_classify_and_report_cannot_read_the_original() -> None:
