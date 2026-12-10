@@ -134,10 +134,10 @@ max_limit = 100
 [tools.allowed]
 # 키는 태스크 이름이다(#382, D-086). 단계가 아니다. 이름 목록은 soc.agent.types.TASK_NAMES이고
 # 여기에 키가 없는 태스크는 도구가 하나도 붙지 않는다(기본 거부).
-# SIEM 도구(#212): query_siem은 근거를 발급하는 태스크에만, count_siem은 l2_investigate·l3에
+# SIEM 도구(#212): query_siem은 근거를 발급하는 태스크에만, count_siem은 l2_investigate·l3_verify에
 # 둔다. l2_classify와 l2_report에는 주지 않는다 — 그 태스크가 siem_ref를 인용해도 발급할 다음
 # 태스크가 없다(D-086).
-# SSH 점검 도구(#213): run_host_check는 l2_investigate·l3. [[tools.ssh.hosts]]가 비어 있으면 등록되지 않는다
+# SSH 점검 도구(#213): run_host_check는 l2_investigate·l3_verify. [[tools.ssh.hosts]]가 비어 있으면 등록되지 않는다
 # 유사 사례 검색(#313, D-053): search_similar_cases는 l1·l2_investigate. l2_classify에서는 뺐다(D-103).
 # 환경변수 QDRANT_URL이 없으면 등록되지 않는다
 # 위협 인텔 조회(#309): lookup_indicator는 l1·l2_investigate. l3에 넣지 않는다(무료 키 분당 4건을
