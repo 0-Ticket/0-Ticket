@@ -51,3 +51,10 @@ supersedes: [403-l3-hypothesize-window.md]
 - 기본 테스트: `uv run pytest`
 - DB 테스트: `DATABASE_URL`을 지정해 `uv run pytest -m db`
 - 주요 테스트: `test_verify_input_has_the_cited_cases_in_cited_order`, `test_verify_input_keeps_at_most_five_cited_cases`, `test_the_verify_input_with_five_full_cases_leaves_room_for_lookups`, `test_the_hypothesize_prompt_has_no_lookup_guidance`
+
+결과(2026-12-10, 개발 PC):
+
+- 린트·포맷 통과.
+- 기본 테스트: `config/local.toml`이 없는 작업본에서 3,924개 통과. 이 PC의 작업 폴더에서는 5개가 실패한다(`docs/notes/403-l3-hypothesize-window.md`에 적힌 `local.toml`의 옛 `l1` 키 때문).
+- `uv run pytest -m "db or qdrant"`: 위 작업본에서 1,022개 통과. `DATABASE_URL`은 실제로 있는 DB를 가리켜야 하고 `QDRANT_URL`도 필요하다.
+- `QDRANT_URL` 없이 `-m db`를 돌리면 실패 1건과 오류 7건이 난다. 값을 주면 그 8건은 이 브랜치와 `origin/main` 복사본 모두에서 통과한다.
