@@ -365,7 +365,11 @@ def save(
         result = check(config, connection, sorted(wanted))
         if result.failure:
             raise SettingsError(
-                422, "llm_check_failed", failure=result.failure, status=result.status
+                422,
+                "llm_check_failed",
+                failure=result.failure,
+                status=result.status,
+                message=result.message,
             )
     if api_key:
         stored = encrypt(api_key)

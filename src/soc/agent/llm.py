@@ -49,7 +49,26 @@ def build_client(
         # openai 기본 클라이언트는 리다이렉트를 따라간다. 검사한 주소 밖으로 나가지 않게 끈다
         http_client=http_client or httpx2.AsyncClient(follow_redirects=False, timeout=timeout),
     )
+    # SDK는 문자열 content만 읽는다. 블록 배열(Mistral의 thinking·text)은 읽기 전에 바꾼다(#459)
+    create = client.chat.completions.create
+
+    async def create_with_text_content(*args: Any, **kwargs: Any) -> Any:
+        return _join_text_blocks(await create(*args, **kwargs))
+
+    client.chat.completions.create = create_with_text_content  # type: ignore[method-assign]
     return client, connection.model
+
+
+def _join_text_blocks(completion: Any) -> Any:
+    """배열 content를 맨 위 text 블록의 글자로 바꾼다. thinking 안의 text는 쓰지 않는다."""
+    for choice in getattr(completion, "choices", None) or []:
+        content = getattr(choice.message, "content", None)
+        if isinstance(content, list):
+            texts = (
+                b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text"
+            )
+            choice.message.content = "".join(t for t in texts if isinstance(t, str)) or None
+    return completion
 
 
 def build_model(

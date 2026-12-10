@@ -33,12 +33,17 @@ const refusals: Record<string, string> = {
   origin_not_allowed: "허용되지 않은 접속 주소예요.",
   invalid_body: "입력값을 확인해 주세요.",
 };
-const failed = (kind: unknown, status: unknown) =>
-  `연결 확인 실패: ${failures[String(kind)] ?? "알 수 없는 실패"}${typeof status === "number" ? ` (HTTP ${status})` : ""}`;
+// The provider's message is an outside string: React renders it as text only.
+const failed = (kind: unknown, status: unknown, message: unknown) =>
+  `연결 확인 실패: ${failures[String(kind)] ?? "알 수 없는 실패"}${typeof status === "number" ? ` (HTTP ${status})` : ""}${typeof message === "string" ? `: ${message}` : ""}`;
 function refusal(error: unknown) {
   if (error instanceof ApiError) {
     if (error.code === "llm_check_failed")
-      return failed(error.detail.failure, error.detail.status);
+      return failed(
+        error.detail.failure,
+        error.detail.status,
+        error.detail.message,
+      );
     if (refusals[error.code]) return refusals[error.code];
   }
   return "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.";
@@ -311,7 +316,7 @@ export function LlmForm({
           </p>
         ) : (
           <p role="alert" className="review-error">
-            {failed(result.failure, result.status)}
+            {failed(result.failure, result.status, result.message)}
           </p>
         ))}
       {error && (

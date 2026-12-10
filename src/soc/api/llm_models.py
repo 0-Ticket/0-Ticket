@@ -33,6 +33,7 @@ class LlmCheckResult(_Model):
     ok: bool
     failure: str | None
     status: int | None
+    message: str | None
 
 
 class LlmItem(_Model):

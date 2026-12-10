@@ -328,3 +328,47 @@ test("a saved connection updates the banner and the pipeline", async () => {
     document.querySelectorAll('.llm-card:not([data-state="ready"])'),
   ).toHaveLength(0);
 });
+
+test("a failed check shows the provider message as plain text", async () => {
+  api({
+    ok: false,
+    failure: "http_error",
+    status: 400,
+    message: "<b>bad request</b>",
+  });
+  await openNew();
+  fill();
+  fireEvent.click(button("연결 확인"));
+  expect(
+    await screen.findByText(
+      "연결 확인 실패: 서버 오류 (HTTP 400): <b>bad request</b>",
+    ),
+  ).toBeInTheDocument();
+});
+
+test("a refused save shows the provider message", async () => {
+  api();
+  server.use(
+    http.post("*/api/llm/connections", () =>
+      HttpResponse.json(
+        {
+          error: "llm_check_failed",
+          failure: "auth_failed",
+          status: 401,
+          message: "key not valid",
+        },
+        { status: 422 },
+      ),
+    ),
+  );
+  await openNew();
+  fill();
+  fireEvent.click(button("연결 확인"));
+  await screen.findByText("연결 확인에 성공했어요");
+  fireEvent.click(button("저장"));
+  expect(
+    await screen.findByText(
+      "연결 확인 실패: 인증 실패 (HTTP 401): key not valid",
+    ),
+  ).toBeInTheDocument();
+});

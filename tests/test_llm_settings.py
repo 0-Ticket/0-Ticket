@@ -175,12 +175,14 @@ BODY = "secret-response-body"
         (500, "http_error"),
     ],
 )
-def test_http_failures_are_told_apart_without_the_body(
+def test_http_failures_are_told_apart_with_the_body_only_in_message(
     status: int, failure: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG, logger="soc")
-    result = check(lambda r: httpx2.Response(status, text=BODY, headers={"location": "http://x"}))
+    text = f"{BODY} {KEY} " + "y" * 300
+    result = check(lambda r: httpx2.Response(status, text=text, headers={"location": "http://x"}))
     assert (result.failure, result.status) == (failure, status)
+    assert result.message.startswith(f"{BODY} [REDACTED] ") and len(result.message) == 200
     assert BODY not in repr(result) and BODY not in caplog.text and KEY not in caplog.text
 
 
