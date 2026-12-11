@@ -55,23 +55,30 @@ MAX_CONSECUTIVE_FAILURES = 2
 CUT_MARK = "…"
 # 레코드 하나를 줄일 때 이보다 짧은 문자열은 줄이지 않는다
 _MIN_SHORTEN = 16
+# 모델 문구에 넣을 수 있는 사유 코드의 모양(#472)
+_REASON_CODE = re.compile(r"[a-z][a-z0-9_]{0,39}")
 
 
 class ToolError(Exception):
     """핸들러가 오류 코드로 실패를 알린다. 메시지는 모델과 detail에 보내지 않는다.
 
-    reason은 Agent Log tool 줄의 details.reason에만 남기는 짧은 사유 이름이다(예: auth, #212).
-    모델에게 가는 문구는 reason과 상관없이 같다. 비밀 값이나 응답 본문을 넣지 않는다.
+    reason은 짧은 사유 이름이다(예: auth, #212). Agent Log tool 줄의 details.reason에 남긴다.
+    arg는 사유의 원인인 인자 이름이다. 도구에 정의된 이름만 쓴다(모델이 보낸 문자열은 안 된다).
+    `invalid_argument`일 때만 reason과 arg가 모델 문구에 들어간다(#472). 다른 코드의 모델 문구는
+    reason과 상관없이 같다. 비밀 값이나 응답 본문을 넣지 않는다.
     """
 
-    def __init__(self, code: ErrorCode, reason: str | None = None) -> None:
+    def __init__(self, code: ErrorCode, reason: str | None = None, arg: str | None = None) -> None:
         if code not in ERROR_CODES:
             raise ValueError("알 수 없는 도구 오류 코드")
         if reason is not None and (not isinstance(reason, str) or not reason):
             raise ValueError("reason은 빈 값이 아닌 문자열이다")
+        if arg is not None and (not isinstance(arg, str) or not arg):
+            raise ValueError("arg는 빈 값이 아닌 문자열이다")
         super().__init__(code)
         self.code = code
         self.reason = reason
+        self.arg = arg
 
 
 class ToolConfigError(Exception):
@@ -423,7 +430,7 @@ class ToolSession:
             if spec.check is not None:
                 spec.check(args, self._tools_config)
         except ToolError as exc:
-            return self._fail(name, tool_call_id, exc.code, reason=exc.reason)
+            return self._fail(name, tool_call_id, exc.code, reason=exc.reason, arg=exc.arg)
         ctx = CallContext(
             call_id=call_id,
             tools_config=self._tools_config,
@@ -435,7 +442,7 @@ class ToolSession:
             raw = await _call_handler(spec, args, ctx)
             body, shown_ids = self._shape(spec, call_id, raw)
         except ToolError as exc:
-            return self._fail(name, tool_call_id, exc.code, reason=exc.reason)
+            return self._fail(name, tool_call_id, exc.code, reason=exc.reason, arg=exc.arg)
         except Exception:  # 메시지에 SQL·주소가 들어 있을 수 있어 종류도 남기지 않는다
             return self._fail(name, tool_call_id, "failed")
         self._failures[name] = 0
@@ -457,9 +464,21 @@ class ToolSession:
         *,
         blocked: bool = False,
         reason: str | None = None,
+        arg: str | None = None,
     ) -> str:
-        text = tool_error_text(name, code)
-        if name in self._specs:
+        spec = self._specs.get(name)
+        if code == "invalid_argument":
+            # 모델 문구에는 정해진 모양의 사유 코드와 정의된 인자 이름만 넣는다(#472)
+            if reason is not None and not _REASON_CODE.fullmatch(reason):
+                reason = None
+            defined = {a.name for a in _all_args(spec, self._tools_config)} if spec else set()
+            if arg not in defined:
+                arg = None
+            text = tool_error_text(name, code, reason=reason, arg=arg)
+        else:
+            text = tool_error_text(name, code)
+        # 인자 오류는 연속 실패로 세지 않는다. 카운터를 올리지도 되돌리지도 않는다(#472)
+        if spec is not None and code != "invalid_argument":
             self._failures[name] = self._failures.get(name, 0) + 1
         self._recorder.report_tool(tool_call_id, text, code, blocked, reason)
         return text
@@ -594,9 +613,22 @@ def _configured(spec: ToolSpec, tools: Mapping[str, Any]) -> ToolSpec | None:
     return shaped
 
 
-def tool_error_text(name: str, code: str) -> str:
-    """모델에게 보내는 오류 문구. 예외 메시지·SQL·DB 주소·call_id는 넣지 않는다."""
-    return f"TOOL_ERROR tool={name} code={code}\n다른 도구를 쓰거나 지금까지의 근거로 답하라"
+def tool_error_text(
+    name: str, code: str, *, reason: str | None = None, arg: str | None = None
+) -> str:
+    """모델에게 보내는 오류 문구. 예외 메시지·SQL·DB 주소·call_id는 넣지 않는다.
+
+    reason과 arg는 `invalid_argument`일 때만 쓴다. 다른 코드의 문구는 둘과 상관없이 같다(#472).
+    호출하는 쪽이 reason은 정해진 사유 코드, arg는 도구에 정의된 인자 이름인지 먼저 거른다.
+    """
+    if code != "invalid_argument":
+        return f"TOOL_ERROR tool={name} code={code}\n다른 도구를 쓰거나 지금까지의 근거로 답하라"
+    head = f"TOOL_ERROR tool={name} code={code}"
+    if reason is not None:
+        head += f" reason={reason}"
+    if arg is not None:
+        head += f" arg={arg}"
+    return f"{head}\n인자가 도구 규칙에 맞지 않는다. 도구 설명을 보고 인자를 고쳐 다시 호출하라"
 
 
 def dumped_len(value: Any) -> int:
@@ -736,18 +768,20 @@ def _parse_arguments(
     try:
         data = json.loads(arguments) if arguments else {}
     except ValueError:
-        raise ToolError("invalid_argument") from None
+        raise ToolError("invalid_argument", "bad_json") from None
     if not isinstance(data, dict):
-        raise ToolError("invalid_argument")
+        raise ToolError("invalid_argument", "bad_json")
     defined = {arg.name: arg for arg in _all_args(spec, tools_config)}
     if set(data) - set(defined):
-        raise ToolError("invalid_argument")  # 정의에 없는 인자
+        raise ToolError(
+            "invalid_argument", "unknown_argument"
+        )  # 이름은 모델이 보낸 문자열이라 뺀다
     out: dict[str, Any] = {}
     for name, arg in defined.items():
         value = data.get(name)
         if value is None:
             if arg.required:
-                raise ToolError("invalid_argument")
+                raise ToolError("invalid_argument", "missing_required", arg.name)
             out[name] = None
             continue
         _check_value(arg, value)
@@ -761,21 +795,21 @@ def _check_value(arg: Arg, value: Any) -> None:
     if arg.type in ("integer", "number"):
         # bool·문자열 숫자는 받지 않는다. integer는 float도, number는 NaN·무한대도 받지 않는다
         if arg.type == "integer" and type(value) is not int:
-            raise ToolError("invalid_argument")
+            raise ToolError("invalid_argument", "type", arg.name)
         if arg.type == "number" and (type(value) not in (int, float) or not math.isfinite(value)):
-            raise ToolError("invalid_argument")
+            raise ToolError("invalid_argument", "type", arg.name)
         if arg.minimum is not None and value < arg.minimum:
-            raise ToolError("invalid_argument")
+            raise ToolError("invalid_argument", "range", arg.name)
         if arg.maximum is not None and value > arg.maximum:
-            raise ToolError("invalid_argument")
+            raise ToolError("invalid_argument", "range", arg.name)
     else:
         if not isinstance(value, str):
-            raise ToolError("invalid_argument")
+            raise ToolError("invalid_argument", "type", arg.name)
         if arg.min_length is not None and len(value) < arg.min_length:
-            raise ToolError("invalid_argument")
+            raise ToolError("invalid_argument", "length", arg.name)
         if arg.max_length is not None and len(value) > arg.max_length:
-            raise ToolError("invalid_argument")
+            raise ToolError("invalid_argument", "length", arg.name)
         if arg.pattern is not None and not re.fullmatch(arg.pattern, value):
-            raise ToolError("invalid_argument")
+            raise ToolError("invalid_argument", "pattern", arg.name)
     if arg.enum is not None and value not in arg.enum:
-        raise ToolError("invalid_argument")
+        raise ToolError("invalid_argument", "enum", arg.name)

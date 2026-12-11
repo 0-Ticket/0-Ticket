@@ -53,6 +53,7 @@ from soc.agent.llm import (
     Sleep,
     build_client,
     input_chars,
+    tool_definition_chars,
 )
 from soc.agent.redact import build_redactor
 from soc.agent.types import AgentResult, AgentTask
@@ -319,17 +320,56 @@ def _stop_before_start(
     )
 
 
+class _NoRecorder:
+    """first_call_size가 도구 묶음을 만들 때 넘기는 빈 기록기. 도구를 안 부르므로 쓰이지 않는다."""
+
+    def tool_log_id(self, tool_call_id: str) -> str | None:
+        return None
+
+    def report_tool(
+        self,
+        tool_call_id: str,
+        output: Any,
+        failure: str | None,
+        blocked: bool,
+        reason: str | None = None,
+    ) -> None:
+        return None
+
+
+def _tool_chars(task: AgentTask, config: dict[str, Any]) -> int:
+    """task의 첫 호출에 붙는 도구 정의 글자 수. run_task와 같은 session 경로로 고른다(#472).
+
+    설정이 틀려 session이 ToolConfigError를 내면 0이다. 그 오류는 run이 provider_error로 끝낸다.
+    session은 설정과 환경변수만 읽는다(네트워크·DB 접근 없음). 운영 레지스트리(default_registry)만
+    쓴다. run_task에 주입한 registry는 알 수 없다.
+    """
+    try:
+        session = default_registry().session(
+            stage=task.stage,
+            task=task.task,
+            config=config,
+            recorder=_NoRecorder(),
+            services=tool_services.snapshot(),
+        )
+    except ToolConfigError:
+        return 0
+    return tool_definition_chars(session.function_tools())
+
+
 def first_call_size(task: AgentTask, config: dict[str, Any] | None = None) -> tuple[int, int]:
     """(첫 모델 호출의 입력 글자 수, 그 단계의 max_input_chars). 호출하지 않고 잰다(#382).
 
     run_task가 보내기 직전에 검사하는 것과 같은 길이다: system 지시 + 구분자로 감싸고 모델 입력
-    필터(`screen_input`)를 거친 입력 항목. 입력에 더할 값이 예산에 들어가는지 미리 맞출 때 쓴다.
+    필터(`screen_input`)를 거친 입력 항목 + 도구 정의(#472). 입력에 더할 값이 예산에 들어가는지
+    미리 맞출 때 쓴다. 도구는 운영 레지스트리 기준이다(run_task에 주입한 registry는 모른다).
     """
     config = load_config() if config is None else config
     stage = config["agent"][task.stage]
     instructions = compose_instructions(task, max_turns=int(stage["max_turns"]))
     item = _screen_item({"role": "user", "content": wrap_data(task.data)}, build_redactor(config))
-    return input_chars(instructions, [item]), int(stage["max_input_chars"])
+    size = input_chars(instructions, [item], _tool_chars(task, config))
+    return size, int(stage["max_input_chars"])
 
 
 def wrap_data(data: Any) -> str:
@@ -353,6 +393,8 @@ def _execute(
     stage = config["agent"][task.stage]
     max_turns = int(stage["max_turns"])
     max_input_chars = int(stage["max_input_chars"])
+    function_tools = list(tools.function_tools())
+    tool_chars = tool_definition_chars(function_tools)  # run마다 한 번. 호출마다 같은 값이다(#472)
     agent = Agent(
         name=f"soc-{task.stage}",
         instructions=instructions,
@@ -362,7 +404,7 @@ def _execute(
             sleep=sleep,
             on_retry=recorder.note_retry,
         ),
-        tools=list(tools.function_tools()),
+        tools=function_tools,
         # retry는 켜지 않는다(None). 재시도는 RetryingModel 하나만 한다.
         model_settings=ModelSettings(
             parallel_tool_calls=False,
@@ -375,13 +417,13 @@ def _execute(
 
         항목마다 따로 가려서 같은 입력 이력은 같은 결과가 된다(D-036 input_from 접두 비교).
         SDK가 이 결과를 on_llm_start에 넘기므로 Agent Log의 model 줄은 보낸 입력과 같다.
-        가리지 못하면 원문을 보내지 않는다.
+        가리지 못하면 원문을 보내지 않는다. 예산에는 도구 정의 글자 수도 들어간다(#472).
         """
         try:
             items = [_screen_item(item, redact) for item in data.model_data.input]
         except Exception:
             raise _Stop("provider_error", "입력 가림에 실패해 보내지 않았다") from None
-        chars = input_chars(data.model_data.instructions, items)
+        chars = input_chars(data.model_data.instructions, items, tool_chars)
         if chars > max_input_chars:
             recorder.add_budget_exceeded(chars, max_input_chars)
             raise _Stop("budget_exceeded", "입력 예산(max_input_chars)을 넘어 보내지 않았다")

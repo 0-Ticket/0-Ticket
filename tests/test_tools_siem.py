@@ -692,15 +692,64 @@ def test_invalid_arguments_are_rejected_before_any_request(
 ) -> None:
     c = caller(elk)
     out = call(c, name, arguments)
-    assert out == tool_error_text(name, "invalid_argument")
+    assert out.startswith(f"TOOL_ERROR tool={name} code=invalid_argument")
     assert elk.requests == []
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments", "reason", "arg"),
+    [
+        ("query_siem", query(end_ms=START + 8 * DAY), "time_range", "end_ms"),
+        ("query_siem", query(end_ms=START), "time_range", "end_ms"),
+        ("query_siem", query(destination_ip="192.0.2.0/33"), "ip_format", "destination_ip"),
+        ("query_siem", query(sort="relevance"), "enum", "sort"),
+        ("query_siem", query(query="*"), "unknown_argument", None),
+        ("count_siem", count(field="message"), "enum", "field"),
+        ("count_siem", count(field="cloud_account_id"), "field_not_allowed", "field"),
+        (
+            "count_siem",
+            count(target="alerts", field="rule_name", url_path="/"),
+            "filter_not_allowed",
+            "url_path",
+        ),
+    ],
+)
+def test_siem_check_reports_reason_and_defined_arg(
+    elk: FakeElk, name: str, arguments: dict[str, Any], reason: str, arg: str | None
+) -> None:
+    c = caller(elk)
+    out = call(c, name, arguments)
+    expected = f"TOOL_ERROR tool={name} code=invalid_argument reason={reason}"
+    assert out.splitlines()[0] == expected + (f" arg={arg}" if arg else "")
+    assert "7" not in out.splitlines()[0]  # 설정 상한(max_range_days)은 문구에 넣지 않는다
+    assert elk.requests == []
+
+
+def test_siem_too_many_filters_reports_reason(elk: FakeElk) -> None:
+    c = caller(elk)
+    args = query(
+        source_ip="192.0.2.1",
+        destination_ip="192.0.2.2",
+        status_code=404,
+        user_name="u",
+        host_name="h",
+        url_path="/",
+        http_method="GET",
+    )
+    out = call(c, "query_siem", args)
+    assert (
+        out.splitlines()[0]
+        == "TOOL_ERROR tool=query_siem code=invalid_argument reason=too_many_filters"
+    )
 
 
 def test_target_removed_from_config_is_invalid(elk: FakeElk) -> None:
     siem = {**SIEM, "targets": [t for t in TARGETS if t["name"] != "cloudtrail"]}
     c = caller(elk, config(siem=siem))
     args = {"target": "cloudtrail", "start_ms": START, "end_ms": END}
-    assert call(c, "query_siem", args) == tool_error_text("query_siem", "invalid_argument")
+    assert call(c, "query_siem", args).startswith(
+        "TOOL_ERROR tool=query_siem code=invalid_argument reason=target_not_configured arg=target"
+    )
     assert elk.requests == []
 
 

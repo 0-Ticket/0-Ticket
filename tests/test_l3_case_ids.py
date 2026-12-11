@@ -219,7 +219,7 @@ def test_the_first_call_with_the_fullest_input_fits_the_budget() -> None:
 
     chars, limit = first_call_size(task, cfg)
 
-    assert limit == 64_000
+    assert limit == 78_000
     assert chars < 20_000  # 첫 호출은 예산의 일부일 뿐이다. 나머지는 도구 결과가 쓴다
 
 

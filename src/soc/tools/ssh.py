@@ -21,7 +21,7 @@ import asyncio
 import os
 import re
 import shlex
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -95,27 +95,35 @@ _READ_CHUNK = 65_536
 def check_value(text: str) -> str:
     """모든 인자 값의 공통 검사: -로 시작하면 옵션으로 해석될 수 있어 거부한다."""
     if not text or text.startswith("-"):
-        raise ToolError("invalid_argument")
+        raise ToolError("invalid_argument", "value_format")
     return text
 
 
 def check_path(path: str) -> str:
     """절대 경로만. 허용 문자 밖, .. 구간, 연속 /, 끝의 /, 256자 초과는 거부한다."""
     if len(path) > PATH_MAX_CHARS or not _PATH.fullmatch(path):
-        raise ToolError("invalid_argument")
+        raise ToolError("invalid_argument", "value_format", "path")
     if "//" in path or path.endswith("/") or ".." in path.split("/"):
-        raise ToolError("invalid_argument")
-    return check_value(path)
+        raise ToolError("invalid_argument", "value_format", "path")
+    return _named(check_value, path, "path")
+
+
+def _named(check: Callable[[str], str], text: str, arg: str) -> str:
+    """check_value 같은 공통 검사의 실패에 인자 이름을 붙인다."""
+    try:
+        return check(text)
+    except ToolError as exc:
+        raise ToolError(exc.code, exc.reason, arg) from None
 
 
 def _arg_text(name: str, value: Any) -> str:
     if name == "path":
         if not isinstance(value, str):
-            raise ToolError("invalid_argument")
+            raise ToolError("invalid_argument", "type", "path")
         return check_path(value)
     if type(value) is not int:
-        raise ToolError("invalid_argument")
-    return check_value(str(value))
+        raise ToolError("invalid_argument", "type", name)
+    return _named(check_value, str(value), name)
 
 
 def build_command(check: str, args: Mapping[str, Any]) -> str:
@@ -127,7 +135,7 @@ def build_command(check: str, args: Mapping[str, Any]) -> str:
         if raw is None:
             raw = _DEFAULTS.get(spec.arg)
         if raw is None:
-            raise ToolError("invalid_argument")
+            raise ToolError("invalid_argument", "missing_required", spec.arg)
         value = _arg_text(spec.arg, raw)
     words = [value if word is None else word for word in spec.words]
     return " ".join(shlex.quote(str(word)) for word in words)
@@ -193,12 +201,14 @@ def _configure(tools_config: Mapping[str, Any]) -> ToolSpec | None:
 def _check(args: dict[str, Any], tools_config: Mapping[str, Any]) -> None:
     """접속 전 검사. 설정에 없는 호스트, 그 호스트에서 켜지 않은 점검, 점검에 맞지 않는 인자."""
     entry = _hosts(tools_config).get(args["host"])
-    if entry is None or args["check"] not in entry.get("checks", []):
-        raise ToolError("invalid_argument")
+    if entry is None:
+        raise ToolError("invalid_argument", "host_not_configured", "host")
+    if args["check"] not in entry.get("checks", []):
+        raise ToolError("invalid_argument", "host_check_not_allowed", "check")
     spec = CHECKS[args["check"]]
-    for name in CHECK_ARGS:
+    for name in CHECK_ARGS:  # 상수 이름이라 인자 이름으로 써도 된다
         if name != spec.arg and args.get(name) is not None:
-            raise ToolError("invalid_argument")
+            raise ToolError("invalid_argument", "check_argument", name)
     build_command(args["check"], args)  # 값 검사(허용 문자, -로 시작, 필수 path)
 
 

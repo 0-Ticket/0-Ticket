@@ -11,6 +11,7 @@ import pytest
 from soc.agent import llm_store
 from soc.agent.config import load_full_config
 from soc.agent.executor import Executor, ExecutorConfigError, check_tools
+from soc.pipeline import check as check_module
 from soc.pipeline.check import Probes, Skip, probe_llm, run_checks
 from soc.pipeline.config import build_executor_config
 
@@ -171,3 +172,32 @@ def test_the_llm_check_ignores_norm_event_while_norm_is_off(
     with pytest.raises(Skip):
         probe_llm(load_full_config(default_config_dir))
     assert "norm_event" not in asked
+
+
+def test_the_llm_probe_sends_a_fixed_ping_without_any_token_limit(
+    default_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 추론 모델과 옛 OpenAI 호환 서버가 모두 받도록 토큰 상한 인자를 보내지 않는다(#472)
+    _asked_tasks(monkeypatch, connected={"l1_alert_triage"})
+    sent: list[dict[str, Any]] = []
+
+    class FakeCompletions:
+        async def create(self, **kwargs: Any) -> None:
+            sent.append(kwargs)
+
+    class FakeClient:
+        chat = type("Chat", (), {"completions": FakeCompletions()})()
+
+        async def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(
+        check_module, "build_client", lambda config, connection: (FakeClient(), "m")
+    )
+
+    probe_llm(load_full_config(default_config_dir))
+
+    assert len(sent) == 1
+    assert "max_tokens" not in sent[0]
+    assert "max_completion_tokens" not in sent[0]
+    assert sent[0]["messages"] == [{"role": "user", "content": "ping"}]

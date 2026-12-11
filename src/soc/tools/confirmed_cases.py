@@ -164,7 +164,7 @@ def _configure(tools_config: Mapping[str, Any]) -> ToolSpec:
 
 def _check(args: dict[str, Any], tools_config: Mapping[str, Any]) -> None:
     if len(args["query"].strip()) < QUERY_MIN:
-        raise ToolError("invalid_argument")
+        raise ToolError("invalid_argument", "query_length", "query")
 
 
 # 값 다듬기

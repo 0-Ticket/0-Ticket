@@ -86,7 +86,7 @@ def _check(args: dict[str, Any], tools_config: Mapping[str, Any]) -> None:
     try:
         normalize(args["indicator_type"], args["value"])
     except ValueError:
-        raise ToolError("invalid_argument") from None
+        raise ToolError("invalid_argument", "indicator_format", "value") from None
 
 
 # 설정

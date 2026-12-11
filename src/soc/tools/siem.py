@@ -336,19 +336,22 @@ def _used_filters(args: Mapping[str, Any]) -> list[str]:
 def _check(args: dict[str, Any], tools_config: Mapping[str, Any]) -> None:
     check_time_range(args, tools_config)
     if args["target"] not in _configured_targets(tools_config):
-        raise ToolError("invalid_argument")  # 설정에서 뺀 대상
+        raise ToolError("invalid_argument", "target_not_configured", "target")  # 설정에서 뺀 대상
     allowed = TARGET_FILTERS[args["target"]]
-    used = _used_filters(args)
-    if len(used) > MAX_FILTERS or any(name not in allowed for name in used):
-        raise ToolError("invalid_argument")
+    used = _used_filters(args)  # FILTERS 상수의 이름만 담긴다(모델이 보낸 키가 아니다)
+    for name in used:
+        if name not in allowed:
+            raise ToolError("invalid_argument", "filter_not_allowed", name)
+    if len(used) > MAX_FILTERS:
+        raise ToolError("invalid_argument", "too_many_filters")
     for name in IP_FILTERS:
         if args.get(name) is not None:
             try:
                 ipaddress.ip_network(args[name], strict=False)
             except ValueError:
-                raise ToolError("invalid_argument") from None
+                raise ToolError("invalid_argument", "ip_format", name) from None
     if "field" in args and args["field"] not in allowed:
-        raise ToolError("invalid_argument")
+        raise ToolError("invalid_argument", "field_not_allowed", "field")
 
 
 # 쿼리
@@ -469,11 +472,11 @@ def fetch_document(
         raise ToolError("failed", reason="config")
     # 맵의 값은 히트 하나의 _index라 늘 구체 이름이다. 쉼표·와일드카드는 _doc 경로에 쓸 수 없다.
     if not index or not _INDEX.fullmatch(index) or index.startswith("_"):
-        raise ToolError("invalid_argument")
+        raise ToolError("invalid_argument", "index_format")
     if "," in index or "*" in index:
-        raise ToolError("invalid_argument")
+        raise ToolError("invalid_argument", "index_format")
     if not doc_id:
-        raise ToolError("invalid_argument")
+        raise ToolError("invalid_argument", "doc_id")
     path = f"/{index}/_doc/{quote(doc_id, safe='')}"
     data = _request(siem, "GET", path, None, transport, clock)
     if data.get("found") is not True:

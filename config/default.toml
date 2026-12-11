@@ -24,19 +24,19 @@ log_statement_timeout_ms = 5000
 
 # 단계별 설정.
 # max_turns: 모델 호출 상한. 넘으면 budget_exceeded.
-# max_input_chars: 한 호출에 보내는 system 지시 + 입력 항목(JSON) 글자 수 상한. 넘으면 보내지 않고 budget_exceeded.
+# max_input_chars: 한 호출에 보내는 system 지시 + 입력 항목(JSON) + 도구 정의(JSON) 글자 수 상한. 넘으면 보내지 않고 budget_exceeded.
 # reasoning_effort: Chat Completions의 reasoning_effort(low | medium | high).
 # max_tool_result_chars: 모델에게 보내는 도구 결과 JSON 본문의 글자 수 상한. 넘으면 뒤 레코드부터 뺀다(#211).
 [agent.l1]
 confidence_threshold = 0.8
 max_turns = 6
-max_input_chars = 32000
+max_input_chars = 40000
 reasoning_effort = "low"
 max_tool_result_chars = 6000
 
 [agent.l2]
 max_turns = 12
-max_input_chars = 64000
+max_input_chars = 78000
 reasoning_effort = "medium"
 max_tool_result_chars = 8000
 
@@ -46,7 +46,7 @@ max_tool_result_chars = 8000
 # 실모델로 잰 것이 아니라 도구 결과 상한과 앞 이슈들의 실측으로 계산했다
 [agent.l3]
 max_turns = 12
-max_input_chars = 64000
+max_input_chars = 78000
 reasoning_effort = "medium"
 max_tool_result_chars = 8000
 
@@ -56,7 +56,7 @@ max_tool_result_chars = 8000
 # 잡았다(계획 424 "방법" 2). 모델은 이 파일이 아니라 admin이 LLM 설정 API로 `norm_event`에 연결한 LLM이다(#446).
 [agent.norm]
 max_turns = 10
-max_input_chars = 56000
+max_input_chars = 60000
 reasoning_effort = "low"
 max_tool_result_chars = 8000
 
