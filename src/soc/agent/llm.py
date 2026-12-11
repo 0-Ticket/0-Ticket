@@ -8,12 +8,12 @@ openai 자체 재시도(max_retries=0)와 SDK의 ModelSettings.retry는 끈다.
 
 import json
 import math
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from typing import Any
 
 import httpx2
 import openai
-from agents import OpenAIChatCompletionsModel
+from agents import FunctionTool, OpenAIChatCompletionsModel
 from agents.models.interface import Model
 
 from soc.agent.agent_log import jsonable
@@ -134,7 +134,29 @@ def _retry_after_seconds(exc: openai.RateLimitError) -> float | None:
     return seconds
 
 
-def input_chars(instructions: str | None, items: Any) -> int:
-    """그 호출에 보내는 system 지시 글자 수 + 입력 항목을 JSON으로 바꾼 글자 수."""
+def tool_definition_chars(tools: Iterable[FunctionTool]) -> int:
+    """모델에게 보내는 도구 정의(`tools`)를 JSON으로 바꾼 글자 수. 도구가 없으면 0이다(#472).
+
+    Agents SDK가 Chat Completions로 보내는 모양(type·function.name·description·parameters·strict)을
+    그대로 직렬화한다. 도구가 없으면 요청에 `tools` 키 자체가 없으므로 빈 목록도 0이다.
+    실행 검사(runner._execute)와 사전 측정(runner.first_call_size)이 이 함수 하나를 함께 쓴다.
+    """
+    definitions = [
+        {
+            "type": "function",
+            "function": {
+                "name": tool.name,
+                "description": tool.description,
+                "parameters": tool.params_json_schema,
+                "strict": tool.strict_json_schema,
+            },
+        }
+        for tool in tools
+    ]
+    return len(json.dumps(definitions, ensure_ascii=False)) if definitions else 0
+
+
+def input_chars(instructions: str | None, items: Any, tool_chars: int = 0) -> int:
+    """그 호출에 보내는 system 지시 + 입력 항목(JSON) + 도구 정의(tool_chars) 글자 수."""
     payload = json.dumps(jsonable(items), ensure_ascii=False)
-    return len(instructions or "") + len(payload)
+    return len(instructions or "") + len(payload) + tool_chars

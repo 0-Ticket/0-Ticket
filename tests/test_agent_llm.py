@@ -12,9 +12,9 @@ from test_agent_core import CONFIG, REGISTRY, make_task, no_sleep
 
 from soc.agent import llm_store, run_agent
 from soc.agent.agent_log import MemoryLogSink
-from soc.agent.llm import PLACEHOLDER_API_KEY, build_model, input_chars
+from soc.agent.llm import PLACEHOLDER_API_KEY, build_model, input_chars, tool_definition_chars
 from soc.agent.llm_store import LLMConfigError, LLMConnection
-from soc.agent.runner import run_task
+from soc.agent.runner import _NoRecorder, run_task
 from soc.contracts import validate_contract
 
 FAKE_KEY = "fake-llm-key-5555"
@@ -273,9 +273,11 @@ def test_real_client_429_is_retried_then_rate_limited() -> None:
 
 
 def _sizes() -> list[int]:
-    """예산이 넉넉할 때 호출마다 보낸 글자 수."""
+    """예산이 넉넉할 때 호출마다 보낸 글자 수. 도구 정의도 더한다(#472)."""
     _, model, _ = run("verdict_ok")
-    return [input_chars(c["system"], c["input"]) for c in model.calls]
+    session = REGISTRY.session(stage="l1", task="l1_triage", config=CONFIG, recorder=_NoRecorder())
+    tool_chars = tool_definition_chars(session.function_tools())
+    return [input_chars(c["system"], c["input"], tool_chars) for c in model.calls]
 
 
 def test_input_chars_counts_instructions_and_json_without_ascii_escape() -> None:
