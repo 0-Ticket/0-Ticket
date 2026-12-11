@@ -84,10 +84,19 @@ def test_bad_concurrency_is_a_config_error(value: Any) -> None:
 def test_concurrent_worker_runs_in_parallel_but_classify_stays_one_at_a_time() -> None:
     """분석 동시 수를 올려도 같은 단계의 분류(표시 없는 워커)는 한 번에 1건이다."""
     classify, analyze = Peak(), Peak()
+    meet = threading.Barrier(
+        3, timeout=WAIT
+    )  # 첫 세 건이 함께 들어와야 지나간다(시간에 기대지 않게)
+
+    def analyze_together(subject_id: str) -> None:
+        if subject_id in ("i0", "i1", "i2"):
+            meet.wait()
+        analyze(subject_id)
+
     workers = {
         "branch": FakeWorker("l2", "branch", [f"t{i}" for i in range(5)], on_handle=classify),
         "analyze": ConcurrentWorker(
-            "l2", "analyze", [f"i{i}" for i in range(5)], on_handle=analyze
+            "l2", "analyze", [f"i{i}" for i in range(5)], on_handle=analyze_together
         ),
     }
     executor = start({"l2": l2(3, "branch", "analyze")}, workers)
