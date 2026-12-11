@@ -26,7 +26,7 @@ supersedes: []
 - **위치 경로는 안내일 뿐이다.** 판정은 태스크의 `cited_ids`·`cited_refs`가 하고, 경로는 `evidence_ids`·`siem_refs` 키 아래 목록만 본다. 새 태스크가 다른 키에서 근거를 꺼내면 경로가 비어 문장만 간다. 그때는 재요청 효과가 떨어지므로 그 태스크의 근거 키 이름을 맞추는 편이 낫다.
 - **재요청 1회의 비용.** 재요청은 앞 대화 전체를 다시 보낸다. 긴 조사 run에서는 재요청 호출이 `max_input_chars`를 넘어 `budget_exceeded`가 날 수 있다(형식 재요청과 같은 한계, `docs/notes/382-siem-direct-evidence.md`).
 - **로컬 전용 실패.** 이 PC의 `config/local.toml`(git 무시)이 수집 설정을 덮어써 `tests/ingest/unit/test_config.py`·`test_main_warnings.py` 56건이 로컬에서만 실패한다. 깨끗한 작업 트리에서는 통과한다. 이번 변경과 무관하다.
-- **실모델 확인은 아직이다.** 재요청으로 실제 복구되는 비율은 사람이 실제 LLM으로 잰다(완료 기준 마지막 항목).
+- **L1 `l1_ticket_judgment`는 실모델로 재지 않았다.** 이 태스크를 실제 LLM으로 돌리는 측정 테스트가 없고, 개발 DB 기준 위반 비율이 1.9%(8/418)라 변화를 보려면 수백 run이 필요하다. 재요청은 L2와 같은 실행기 코드를 타고, L1 동작은 `tests/l1/test_l1_judge_db.py`와 실행기 단위 테스트로 확인했다. 배포 뒤 `agent_logs`에서 근거 재요청 건수를 보면 된다.
 
 ## 확인 방법
 
@@ -41,6 +41,16 @@ supersedes: []
 | `PYTHONUTF8=1 uv run pytest -m "db and not qdrant"` | 1,023 통과, 0 실패, 4,005 제외, 692.70초 |
 
 `-m db` 전체로 돌리면 Qdrant 마커가 함께 붙은 8건(`tests/test_case_index_qdrant.py`, `tests/test_tools_case_search_qdrant.py` 등)이 이 PC의 Qdrant 설정 때문에 실패·오류가 난다(#458 기록과 같다). 그 밖의 DB 테스트는 위 명령으로 모두 통과했다.
+
+실모델 확인(2026-12-11, 사용자 요청으로 AI 도구가 실행): #445 측정 테스트 `tests/test_l2_unanalyzed_candidate_llm.py`(가짜 ELK, 실제 LLM `gpt-6-luna`)를 커밋 `54a95fd`에서 `UC445_RUNS=3`으로 돌렸다(2 passed, 265.85초, Q4·Q5 유효 3회씩). 레포 밖 pytest 플러그인이 회차마다 임시 DB `agent_logs`에서 재요청 문구 포함 여부와 최종 코드만 셌다.
+
+| 태스크 | run | 근거 재요청 run (장부 / siem_ref) | 재요청 뒤 복구 | 최종 실패 |
+|---|---:|---|---:|---:|
+| `l2_investigate` | 24 | 2 (1 / 1) | 2 | 0 |
+| `l2_report` | 24 | 1 (1 / 0) | 1 | 0 |
+| `l2_classify` | 9 | 0 | — | 0 |
+
+변경 전이라면 근거 위반으로 버려졌을 run 3건이 모두 재요청 1회로 복구됐다. 형식 재요청·턴 부족은 0건이다. 토큰은 입력 479,894, 출력 30,821이다. 비교: #456 방법 B(같은 테스트, 변경 전, 1회차씩)는 조사 9건 중 3건이 `evidence_id_error`였고, 개발 DB `agent_logs`는 조사 75건 중 12건이었다. 재요청이 3건뿐이라 복구율은 참고용이다.
 
 주요 테스트:
 
