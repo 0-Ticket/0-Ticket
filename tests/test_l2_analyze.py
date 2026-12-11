@@ -6,9 +6,17 @@ from pathlib import Path
 
 import pytest
 
+from soc.agent import first_call_size
 from soc.contracts import ContractError, validate_contract
+from soc.contracts.alert import alert_model_input
+from soc.contracts.event import event_model_input
 from soc.l2.analyze import worker as analyze_worker
-from soc.l2.analyze.context import AnalyzeContext, calculate_window
+from soc.l2.analyze.context import (
+    AnalyzeContext,
+    calculate_window,
+    investigate_alert,
+    investigate_event,
+)
 from soc.l2.analyze.store import build_records
 from soc.l2.analyze.tasks import (
     analysis_citations,
@@ -19,6 +27,7 @@ from soc.l2.analyze.tasks import (
 from soc.l2.analyze.worker import should_retry_report, summarize_lookup
 
 FIXTURE = Path(__file__).parent / "fixtures" / "l2" / "analyze.json"
+INVESTIGATE_FIXTURE = FIXTURE.with_name("investigate_input.json")
 RECOVERY_FIXTURE = FIXTURE.with_name("analysis_recovery.json")
 LOOKUP_FIXTURE = Path(__file__).parent / "fixtures" / "l2" / "lookup.json"
 INCIDENT_ID = "inc_01a19f93-1150-7000-8000-000000000003"
@@ -409,7 +418,14 @@ def analyze_context(count: int) -> AnalyzeContext:
             {
                 "ticket": {"id": ticket_id, "title": f"샘플 {number}", "details": {}},
                 "graph": {"ticket_id": ticket_id, "paths": []},
-                "alerts": [{"id": alert_id, "title": "샘플 경보", "details": {"x": "y" * 500}}],
+                "alerts": [
+                    {
+                        "id": alert_id,
+                        "time": number,
+                        "title": "샘플 경보",
+                        "details": {"x": "y" * 500},
+                    }
+                ],
                 "events": [],
                 "hunt": None,
                 "evidence_ids": [alert_id],
@@ -482,13 +498,17 @@ def test_big_incident_input_is_cut_to_the_budget_instead_of_held(
     monkeypatch.setattr(
         analyze_worker,
         "first_call_size",
-        lambda task: (len(json.dumps(task.data, ensure_ascii=False)), base + 2_600),
+        lambda task: (
+            len(json.dumps(task.data, ensure_ascii=False)),
+            base + 2_600 + analyze_worker.INVESTIGATE_RESERVE_CHARS,  # 여유가 24,000자다(#475)
+        ),
     )
 
     fitted, task = analyze_worker._fit_context(context, INCIDENT_ID, 1)
 
     assert 0 < len(fitted.tickets) < 5
     assert task.data["omitted_tickets"] == 5 - len(fitted.tickets)
+    assert task.data["omitted_alerts"] == 0
     assert task.data["tickets"] == [
         {"id": ticket["id"], "title": ticket["title"]} for ticket in fitted.tickets
     ]
@@ -502,3 +522,182 @@ def test_one_ticket_is_sent_even_when_nothing_fits(monkeypatch: pytest.MonkeyPat
 
     assert len(fitted.tickets) == 1
     assert task.data["omitted_tickets"] == 3
+    # 알릴 Alert 생략은 없다: 이 Ticket은 Alert 1건이고 예산이 0이라 0건을 싣는다
+    assert task.data["omitted_alerts"] == 1 and task.data["alerts"] == []
+
+
+def investigate_sample() -> dict:
+    return json.loads(INVESTIGATE_FIXTURE.read_text(encoding="utf-8"))
+
+
+def test_investigate_alert_summary_drops_ocsf_and_keeps_only_the_chosen_keys() -> None:
+    alert = investigate_sample()["alert"]
+    full = alert_model_input(alert)
+
+    summary = investigate_alert(full)
+
+    assert "ocsf" not in summary
+    assert set(summary) == {
+        "id",
+        "raw_id",
+        "time",
+        "severity",
+        "title",
+        "rule_id",
+        "entities",
+        "assets",
+        "triage",
+        "details",
+        "finding_info",
+    }
+    assert summary["finding_info"] == {
+        "types": ["web-attack", "sqli"],
+        "analytic": {"name": "SQLi Rule"},
+    }
+    assert summary["details"] == {"note": "details 나머지 샘플"}
+    assert summary["time"] == full["time"]
+    # 분류 입력(alert_model_input)은 그대로 ocsf 전문을 가진다
+    assert full["ocsf"]["finding_info"]["desc"]
+    assert len(json.dumps(summary)) < len(json.dumps(full)) / 2
+
+
+def test_investigate_alert_summary_leaves_out_empty_keys() -> None:
+    alert = investigate_sample()["alert"]
+    del alert["finding_info"]["types"]
+    del alert["finding_info"]["analytic"]
+    del alert["details"]["note"]
+
+    summary = investigate_alert(alert_model_input(alert))
+
+    assert "finding_info" not in summary and "details" not in summary
+
+
+def test_investigate_event_summary_only_drops_ocsf() -> None:
+    full = event_model_input(investigate_sample()["event"])
+
+    summary = investigate_event(full)
+
+    assert summary == {key: value for key, value in full.items() if key != "ocsf"}
+    assert "ocsf" not in summary and summary["time"] == full["time"]
+    assert "ocsf" in full
+
+
+PREVIOUS_IDS = (
+    "alt_01a19f93-1150-7000-8000-0000000f0001",
+    "agl_01a19f93-1150-7000-8000-0000000f0002",
+)
+
+
+def alert_heavy_context(count: int) -> AnalyzeContext:
+    """Ticket 하나에 Alert count건(픽스처 1건을 id·time만 바꿔 복제)이 붙은 문맥(#475)."""
+    sample_alert = investigate_sample()["alert"]
+    alerts = []
+    for number in range(count):
+        copy = json.loads(json.dumps(sample_alert))
+        copy["details"]["id"] = f"alt_01a19f93-1150-7000-8000-{number + 1000:012d}"
+        copy["start_time"] = copy["time"] = 1793678578000 + number * 1000
+        alerts.append(investigate_alert(alert_model_input(copy)))
+    alerts.reverse()  # 시각 역순으로 받아도 시간순으로 자른다
+    event = investigate_event(event_model_input(investigate_sample()["event"]))
+    ticket_id = "tkt_01a19f93-1150-7000-8000-000000000001"
+    evidence = [a["id"] for a in alerts] + [event["id"], PREVIOUS_IDS[1]]
+    bundle = {
+        "ticket": {"id": ticket_id, "title": "샘플", "details": {}},
+        "graph": {"ticket_id": ticket_id, "paths": []},
+        "alerts": alerts,
+        "events": [event],
+        "hunt": None,
+        "evidence_ids": evidence,
+    }
+    return AnalyzeContext(
+        incident={"id": INCIDENT_ID, "ticket_ids": [ticket_id]},
+        tickets=(bundle["ticket"],),
+        alerts=tuple(alerts),
+        events=(event,),
+        hunts=(),
+        assets=[],
+        ticket_graphs=(bundle["graph"],),
+        window={"from": 1793000000000, "to": 1793765000000},
+        previous_artifact=None,
+        rejection=None,
+        evidence_ids=(*evidence, PREVIOUS_IDS[0]),
+        asset_lookup_failed=False,
+        max_range_days=7,
+        bundles=(bundle,),
+        previous_evidence_ids=PREVIOUS_IDS,
+    )
+
+
+def test_hundred_alerts_in_one_ticket_fit_with_the_investigate_reserve() -> None:
+    context = alert_heavy_context(100)
+    # 실제 측정기를 쓴다(네트워크·DB 없이 동작한다, #472)
+    full_chars, limit = first_call_size(
+        make_investigate_task(
+            INCIDENT_ID,
+            attempt=1,
+            data=context.investigate_data(),
+            allowed_evidence_ids=context.evidence_ids,
+        )
+    )
+    assert full_chars > limit - analyze_worker.INVESTIGATE_RESERVE_CHARS  # 생략이 필요한 크기
+
+    fitted, task = analyze_worker._fit_context(context, INCIDENT_ID, 1)
+
+    chars, limit = first_call_size(task)
+    assert chars <= limit - 24_000
+    assert analyze_worker.INVESTIGATE_RESERVE_CHARS == 24_000
+    shown = [alert["id"] for alert in task.data["alerts"]]
+    assert 0 < len(shown) < 100
+    assert task.data["omitted_alerts"] == 100 - len(shown)
+    assert task.data["omitted_tickets"] == 0
+    # 시간순 앞쪽이 실린다
+    times = [alert["time"] for alert in task.data["alerts"]]
+    assert times == sorted(times)
+    assert times[0] == 1793678578000
+    assert fitted.window == context.window and task.data["window"] == context.window
+    assert len(task.data["events"]) == 1  # Event는 생략하지 않는다
+
+
+def test_omitted_alerts_leave_the_allowed_evidence_ids_but_other_evidence_stays() -> None:
+    context = alert_heavy_context(100)
+
+    fitted, task = analyze_worker._fit_context(context, INCIDENT_ID, 1)
+
+    shown = {alert["id"] for alert in task.data["alerts"]}
+    allowed = set(task.allowed_evidence_ids)
+    all_alerts = {alert["id"] for alert in context.bundles[0]["alerts"]}
+    assert allowed & all_alerts == shown
+    assert "evt_01a19f93-1150-7000-8000-000000000001" in allowed
+    assert set(PREVIOUS_IDS) <= allowed  # 이전 Artifact 근거와 판정 근거는 남는다
+    assert set(fitted.evidence_ids) == allowed
+
+
+def test_limited_alert_count_cuts_by_time_then_id_and_keeps_previous_evidence() -> None:
+    context = alert_heavy_context(5)
+
+    limited = context.limited(1, 2)
+
+    assert [alert["time"] for alert in limited.alerts] == [1793678578000, 1793678579000]
+    assert limited.omitted_alerts == 3
+    assert limited.investigate_data()["omitted_alerts"] == 3
+    assert PREVIOUS_IDS[0] in limited.evidence_ids  # 묶음에 없는 이전 Artifact 근거도 남는다
+    assert limited.evidence_ids.index(PREVIOUS_IDS[0]) > limited.evidence_ids.index(PREVIOUS_IDS[1])
+    assert len(set(limited.evidence_ids)) == len(limited.evidence_ids)
+    # Alert를 하나도 안 싣고도 Ticket은 남는다
+    empty = context.limited(1, 0)
+    assert len(empty.tickets) == 1 and empty.alerts == () and empty.omitted_alerts == 5
+
+
+def test_limited_keeps_previous_evidence_without_alert_cut() -> None:
+    context = analyze_context(3)
+    context = replace(
+        context,
+        previous_evidence_ids=PREVIOUS_IDS,
+        evidence_ids=(*context.evidence_ids, *PREVIOUS_IDS),
+    )
+
+    limited = context.limited(1)
+
+    assert set(PREVIOUS_IDS) <= set(limited.evidence_ids)
+    assert limited.investigate_data()["omitted_alerts"] == 0
+    assert context.limited(3) is context

@@ -100,14 +100,18 @@ def fit_to_budget[T](
     *,
     max_items: int | None = MAX_ITEMS,
     max_chars: int | None = MAX_TOTAL_CHARS,
+    reserve_chars: int = RESERVE_CHARS,
 ) -> T:
     """입력 예산에 들어가는 만큼의 앞쪽 항목으로 태스크를 만든다.
 
     `build(items)`는 그 항목을 실어 태스크를 만들고(뺀 수는 호출한 쪽이 `len(excerpts)`로
     알린다), `measure(task)`는 (첫 호출 입력 글자 수, max_input_chars)다. 항목이 더하는 길이는
-    max_chars와 `남은 예산 - RESERVE_CHARS` 중 작은 값을 넘지 않는다. 한 건을 중간에서
+    max_chars와 `남은 예산 - reserve_chars` 중 작은 값을 넘지 않는다. 한 건을 중간에서
     자르지 않는다. 남은 예산이 없으면 항목 없이 만든다. 항목 없이도 한도를 넘으면 그대로 두고
     기존대로 run이 budget_exceeded가 된다.
+
+    reserve_chars는 항목 뒤에 남겨 둘 여유다. 기본은 RESERVE_CHARS이고, 도구 결과가 쌓이는
+    조사처럼 여유가 더 필요한 호출은 키워드로 늘려 넘긴다(#475).
 
     SIEM 발췌가 아닌 입력(Ticket 묶음 등)에는 발췌용 상한을 끄고 쓴다: max_items·max_chars=None.
     """
@@ -115,7 +119,7 @@ def fit_to_budget[T](
     if not excerpts:
         return best
     base, limit = measure(best)
-    allowed = limit - base - RESERVE_CHARS
+    allowed = limit - base - reserve_chars
     if max_chars is not None:
         allowed = min(max_chars, allowed)
     count_limit = len(excerpts) if max_items is None else min(len(excerpts), max_items)

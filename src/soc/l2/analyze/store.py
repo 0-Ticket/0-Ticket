@@ -22,6 +22,11 @@ class SaveResult:
     dropped_techniques: int = 0
 
 
+# held 상태에서 되살아날 때 함께 지우는 표식. auto_retry=false는 복구 불가 실패로 held가 되어
+# Ticket 구성(held_ticket_ids)이 바뀔 때까지 자동 재시도하지 않는다는 뜻이다(D-107)
+_RETRY_MARKS = ("held_at", "auto_retry", "held_ticket_ids")
+
+
 class InputKeyValidationError(Exception):
     """The current input key could not be checked before a successful save."""
 
@@ -189,9 +194,14 @@ def save_failure(
     max_failures: int,
     now_ms: int,
     unreadable_tickets: int = 0,
+    unrecoverable: bool = False,
     expected_input_key: dict[str, Any] | None = None,
     input_key_is_current: Callable[[psycopg.Connection], bool] | None = None,
 ) -> bool:
+    """실패 한 번을 저장한다. 연속 실패가 `max_failures`에 닿으면 held가 된다.
+
+    `unrecoverable`(시간이 지나도 낫지 않는 실패)이면 held와 함께 자동 재시도 제외 표식을 남긴다.
+    """
     with conn.transaction():
         incident = _locked_incident(conn, incident_id)
         if (
@@ -234,6 +244,11 @@ def save_failure(
         }
         if updated["status"] == "held":
             l2["held_at"] = now_ms
+            l2.pop("auto_retry", None)
+            l2.pop("held_ticket_ids", None)
+            if unrecoverable:
+                l2["auto_retry"] = False
+                l2["held_ticket_ids"] = list(incident["ticket_ids"])
         validate_contract("incident", updated)
         _update_incident(conn, updated)
         if updated["status"] == "held":
@@ -258,6 +273,27 @@ def save_failure(
         return True
 
 
+def resume_held(database_url: str, incident_id: str, now_ms: int) -> bool:
+    """held인 Incident만 analyzing으로 돌린다. 재개했으면 True(수동 재개, #475)."""
+    with psycopg.connect(database_url) as conn, conn.transaction():
+        incident = _locked_incident(conn, incident_id)
+        if incident is None or incident["status"] != "held":
+            return False
+        l2 = dict(incident["details"].get("l2_analyze", {}))
+        l2["failure_streak"] = 0
+        for key in _RETRY_MARKS:
+            l2.pop(key, None)
+        updated = {
+            **incident,
+            "status": "analyzing",
+            "updated_at": now_ms,
+            "details": {**incident["details"], "l2_analyze": l2},
+        }
+        validate_contract("incident", updated)
+        _update_incident(conn, updated)
+        return True
+
+
 def _diagnostics(
     details: dict[str, Any],
     *,
@@ -269,7 +305,8 @@ def _diagnostics(
 ) -> dict[str, Any]:
     l2 = dict(details.get("l2_analyze", {}))
     l2.pop("stopped", None)
-    l2.pop("held_at", None)
+    for key in _RETRY_MARKS:
+        l2.pop(key, None)
     l2.update(
         asset_lookup_failed=asset_lookup_failed,
         dropped_techniques=dropped_techniques,
