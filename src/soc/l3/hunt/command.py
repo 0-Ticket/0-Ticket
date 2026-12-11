@@ -1,9 +1,12 @@
 """uv run python -m soc.l3 hunt의 본체: 수집 → 가설 생성 run 1회 → pending Hunt 전부 검증.
 
 출력은 건수와 실패 종류만이다. 가설·이유·뉴스 같은 본문과 DB 주소는 출력하지 않는다.
-종료 코드: 0 정상(가설 0건, 일부 Hunt failed 포함), 1 가설 생성 run 실패 또는 DB 오류, 2 설정 오류.
+Hunt 하나를 검증하다 예외가 나면 다음 Hunt로 가고, 끝에 "검증 오류: N건(예외 종류 건수)" 줄을 낸다.
+종료 코드: 0 정상(가설 0건, 일부 Hunt failed 포함), 1 가설 생성 run 실패, Hunt 검증 중 예외 또는
+DB 오류, 2 설정 오류(도구·근거 발급·인용 Case 설정 포함).
 """
 
+from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -72,8 +75,15 @@ def run_hunt(
             )
             out(format_hypothesize(made, settings.attack_version))
             hunt_ids = verifier.poll(None)
+            errors: Counter[str] = Counter()
             for hunt_id in hunt_ids:
-                verifier.handle(hunt_id)
+                try:
+                    verifier.handle(hunt_id)
+                except Exception as exc:  # 한 건이 다음 Hunt를 막지 않는다. 종류만 남긴다
+                    errors[type(exc).__name__] += 1
+            if errors:
+                kinds = ", ".join(f"{name} {count}" for name, count in sorted(errors.items()))
+                err(f"검증 오류: {errors.total()}건({kinds})")
             counts = store.status_counts(conn, hunt_ids)
     except psycopg.Error as exc:
         # 원래 예외 메시지에는 접속 대상 주소가 들어 있을 수 있어 종류만 남긴다.
@@ -81,4 +91,4 @@ def run_hunt(
         return 1
     summary = ", ".join(f"{s} {counts.get(s, 0)}" for s in STATUSES)
     out(f"검증: Hunt {len(hunt_ids)}건 / {summary}")
-    return 1 if made.failure else 0
+    return 1 if made.failure or errors else 0

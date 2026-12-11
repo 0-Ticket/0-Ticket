@@ -3,7 +3,8 @@
 워커 모양은 #215 설계(stage, name, poll(limit), handle(subject_id))를 따른다. 실행기에는
 [executor.l3] workers의 "soc.l3.hunt.verify:build_worker"로 등록한다(#245). handle은 멱등이다:
 pending이 아닌 Hunt는 건드리지 않고, 갱신은 읽은 상태가 그대로일 때만 한다. 종료로 끊긴 run
-(failure = "cancelled")은 시도로 세지 않는다.
+(failure = "cancelled")은 시도로 세지 않는다. run이 끝난 뒤 저장까지에서 난 예외는 시도 1회로
+세고(post_run_error, 예외 클래스 이름만) 다시 올린다(#466).
 """
 
 import logging
@@ -147,23 +148,62 @@ class HuntVerifier:
                 # 한다. 그 run은 Agent Log에만 남는다(#215 약속, #245)
                 return
             now_ms = to_epoch_ms(self._clock())
-            hunt = {**hunt, "attempts": read_attempts + 1, "updated_at": now_ms}
-            if result.ok:
-                # 인용한 SIEM 문서를 먼저 발급한다(#382). 그 evt_ ID의 엔티티를 아래
-                # record_entities가 읽는다. 발급 실패는 그 근거만 버리고 계속한다
-                output = self._issue(conn, result, now_ms)
-                hunt = self._verified(conn, hunt, output, now_ms, result.run_id)
-            else:
-                hunt = self._failed(hunt, result)
-            validate_contract("hunt", hunt)
-            ticket = _ticket(hunt, now_ms) if hunt["status"] == "confirmed" else None
+            # 검증 전 pending Hunt에 이번 시도만 더한 것
+            tried = {**hunt, "attempts": read_attempts + 1, "updated_at": now_ms}
+            try:
+                self._save(conn, tried, result, now_ms, read_attempts)
+            except Exception as exc:
+                # 세지 않으면 원인이 그대로인 동안 같은 Hunt를 LLM으로 되풀이 검증한다
+                self._count_error(conn, tried, result.run_id, exc, read_attempts)
+                raise
+
+    def _save(
+        self,
+        conn: psycopg.Connection,
+        hunt: dict[str, Any],
+        result: AgentResult,
+        now_ms: int,
+        read_attempts: int,
+    ) -> None:
+        """run 결과를 Hunt에 반영하고, confirmed면 Ticket을 만든다."""
+        if result.ok:
+            # 인용한 SIEM 문서를 먼저 발급한다(#382). 그 evt_ ID의 엔티티를 아래
+            # record_entities가 읽는다. 발급 실패는 그 근거만 버리고 계속한다
+            output = self._issue(conn, result, now_ms)
+            hunt = self._verified(conn, hunt, output, now_ms, result.run_id)
+        else:
+            hunt = self._failed(hunt, {"failure": result.failure, "run_id": result.run_id})
+        validate_contract("hunt", hunt)
+        ticket = _ticket(hunt, now_ms) if hunt["status"] == "confirmed" else None
+        if ticket is not None:
+            validate_contract("ticket", ticket)
+        with conn.transaction():
+            if not store.update_hunt(conn, hunt, read_attempts=read_attempts):
+                return  # 다른 실행이 먼저 처리했다
             if ticket is not None:
-                validate_contract("ticket", ticket)
+                store.insert_ticket(conn, ticket)  # 이미 있으면 그 Ticket을 쓴다
+
+    def _count_error(
+        self,
+        conn: psycopg.Connection,
+        hunt: dict[str, Any],
+        run_id: str,
+        error: Exception,
+        read_attempts: int,
+    ) -> None:
+        """저장하다 난 예외를 시도 1회로 남긴다(#466).
+
+        예외 메시지는 밖에서 온 문자열일 수 있어 클래스 이름만 남긴다(docs/security.md). 이 기록도
+        실패하면 세지 않는다. 원래 예외는 부른 쪽이 올린다.
+        """
+        record = {"failure": "post_run_error", "error": type(error).__name__, "run_id": run_id}
+        try:
+            failed = self._failed(hunt, record)
+            validate_contract("hunt", failed)
             with conn.transaction():
-                if not store.update_hunt(conn, hunt, read_attempts=read_attempts):
-                    return  # 다른 실행이 먼저 처리했다
-                if ticket is not None:
-                    store.insert_ticket(conn, ticket)  # 이미 있으면 그 Ticket을 쓴다
+                store.update_hunt(conn, failed, read_attempts=read_attempts)
+        except Exception as exc:
+            logger.warning("L3 검증 실패를 기록하지 못했다(%s)", type(exc).__name__)
 
     def _issue(self, conn: psycopg.Connection, result: AgentResult, now_ms: int) -> dict[str, Any]:
         """발급한 evt_ ID를 evidence_ids에 더하고 siem_refs를 뗀 출력(#382).
@@ -219,10 +259,10 @@ class HuntVerifier:
             "details": details,
         }
 
-    def _failed(self, hunt: dict[str, Any], result: AgentResult) -> dict[str, Any]:
+    def _failed(self, hunt: dict[str, Any], failure: dict[str, Any]) -> dict[str, Any]:
         failures = [
             *hunt["details"].get("verify_failures", []),
-            {"attempt": hunt["attempts"], "failure": result.failure, "run_id": result.run_id},
+            {"attempt": hunt["attempts"], **failure},
         ]
         exhausted = hunt["attempts"] >= self._settings.max_attempts
         return {

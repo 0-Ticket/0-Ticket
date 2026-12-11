@@ -1274,6 +1274,136 @@ def test_command_issues_cited_siem_documents_and_finishes(
     assert row == ("elk-evidence",)
 
 
+@pytest.mark.parametrize("exc_type", [RuntimeError, psycopg.OperationalError])
+def test_a_post_run_error_counts_as_an_attempt_without_the_message(
+    db: str,
+    conn: psycopg.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    exc_type: type[Exception],
+) -> None:
+    monkeypatch.setattr(store, "record_entities", broken(exc_type))
+    hunt_id = add_hunt(conn)
+    run = FakeRun(confirmed(), confirmed())
+    worker = built_verifier(db, run)
+
+    for _ in range(2):
+        with pytest.raises(exc_type):
+            worker.handle(hunt_id)
+    worker.handle(hunt_id)  # failed는 다시 실행하지 않는다
+
+    hunt = read(conn, hunt_id)
+    validate_contract("hunt", hunt)
+    assert (hunt["status"], hunt["attempts"]) == ("failed", 2)
+    failures = hunt["details"]["verify_failures"]
+    assert [(f["attempt"], f["failure"], f["error"]) for f in failures] == [
+        (1, "post_run_error", exc_type.__name__),
+        (2, "post_run_error", exc_type.__name__),
+    ]
+    assert all(set(f) == {"attempt", "failure", "error", "run_id"} for f in failures)
+    assert all(f["run_id"].startswith("run_") for f in failures)
+    assert SECRET not in json.dumps(hunt["details"], ensure_ascii=False)
+    assert (hunt["confidence"], hunt["reason"], hunt["evidence_ids"]) == (None, None, [])
+    assert len(run.tasks) == 2
+    assert tickets_of(conn, hunt_id) == []
+
+
+def test_a_failed_ticket_insert_rolls_back_the_result_and_counts(
+    db: str, conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(store, "insert_ticket", broken(RuntimeError))
+    hunt_id = add_hunt(conn)
+
+    with pytest.raises(RuntimeError):
+        built_verifier(db, FakeRun(confirmed())).handle(hunt_id)
+
+    hunt = read(conn, hunt_id)
+    assert (hunt["status"], hunt["attempts"], hunt["confidence"]) == ("pending", 1, None)
+    assert hunt["details"]["verify_failures"][0]["failure"] == "post_run_error"
+    assert tickets_of(conn, hunt_id) == []
+
+
+def test_when_the_failure_record_fails_too_nothing_is_counted(
+    db: str, conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(store, "record_entities", broken(RuntimeError))
+    monkeypatch.setattr(store, "update_hunt", broken(psycopg.OperationalError))
+    hunt_id = add_hunt(conn)
+    before = read(conn, hunt_id)
+
+    with pytest.raises(RuntimeError):  # 원래 예외
+        built_verifier(db, FakeRun(confirmed())).handle(hunt_id)
+
+    assert read(conn, hunt_id) == before
+
+
+def test_a_post_run_error_does_not_overwrite_another_runs_result(
+    db: str, conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(store, "record_entities", broken(RuntimeError))
+    hunt_id = add_hunt(conn)
+
+    def other_process_finishes_first(task: AgentTask) -> AgentResult:
+        conn.execute(
+            "UPDATE hunts SET status = 'rejected', attempts = 1, confidence = 0.8, reason = 'x',"
+            " evidence_ids = %s, verified_at = now() WHERE id = %s",
+            ([EVT_1], hunt_id),
+        )
+        return confirmed()
+
+    with pytest.raises(RuntimeError):
+        built_verifier(db, FakeRun(other_process_finishes_first)).handle(hunt_id)
+
+    hunt = read(conn, hunt_id)
+    assert (hunt["status"], hunt["attempts"]) == ("rejected", 1)
+    assert "verify_failures" not in hunt["details"]
+
+
+@pytest.mark.parametrize("exc_type", [RuntimeError, psycopg.OperationalError])
+def test_command_goes_on_to_the_next_hunt_after_an_error(
+    db: str,
+    conn: psycopg.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    exc_type: type[Exception],
+) -> None:
+    real = store.record_entities
+    calls: list[int] = []
+
+    def fail_once(*args: Any) -> Any:
+        calls.append(1)
+        if len(calls) == 1:
+            raise exc_type(SECRET)
+        return real(*args)
+
+    monkeypatch.setattr(store, "record_entities", fail_once)
+    first = add_hunt(conn, created_at=NOW_MS - 5000)
+    second = add_hunt(conn, created_at=NOW_MS - 1000)
+    run = FakeRun(ok({"hypotheses": []}), confirmed(), ok(verification("rejected", 0.8, [EVT_1])))
+    output = Output()
+
+    code = command(db, run, output)
+
+    assert code == 1
+    assert [t.subject_id for t in run.tasks[1:]] == [first, second]
+    assert f"검증 오류: 1건({exc_type.__name__} 1)" in output.err
+    assert (
+        "검증: Hunt 2건 / confirmed 0, rejected 1, inconclusive 0, pending 1, failed 0"
+        in output.out
+    )
+    text = output.text()
+    for hidden in (SECRET, "웹셸", "postgresql://", first):
+        assert hidden not in text
+
+
+def test_command_ordinary_verify_failure_keeps_exit_0(db: str, conn: psycopg.Connection) -> None:
+    add_hunt(conn)
+    output = Output()
+
+    code = command(db, FakeRun(ok({"hypotheses": []}), failed("provider_error")), output)
+
+    assert code == 0
+    assert "검증 오류" not in output.text()
+
+
 # 검증 run이 읽은 Case의 기록(#393, D-088)
 
 
