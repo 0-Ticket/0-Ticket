@@ -85,7 +85,7 @@ def contains_arg(name: str, what: str) -> Arg:
 def check_time_range(args: Mapping[str, Any], tools_config: Mapping[str, Any]) -> None:
     span = args["end_ms"] - args["start_ms"]
     if span <= 0 or span > int(tools_config["max_range_days"]) * DAY_MS:
-        raise ToolError("invalid_argument")
+        raise ToolError("invalid_argument", "time_range", "end_ms")
 
 
 def like_pattern(text: str) -> str:
@@ -112,7 +112,7 @@ def entity_where(args: Mapping[str, Any], where: list[str], params: list[Any]) -
 
 def check_entity(args: Mapping[str, Any]) -> None:
     if (args.get("entity_type") is None) != (args.get("entity_value") is None):
-        raise ToolError("invalid_argument")
+        raise ToolError("invalid_argument", "entity_pair")
 
 
 def _get(table: str):
@@ -130,10 +130,10 @@ def _check_query_records(args: dict[str, Any], tools_config: Mapping[str, Any]) 
     check_entity(args)
     other = _EVENT_ONLY if args["kind"] == "alert" else _ALERT_ONLY
     if any(args.get(name) is not None for name in other):
-        raise ToolError("invalid_argument")  # kind와 맞지 않는 필터
+        raise ToolError("invalid_argument", "kind_filter", "kind")  # kind와 맞지 않는 필터
     low, high = args.get("severity_min"), args.get("severity_max")
     if low is not None and high is not None and low > high:
-        raise ToolError("invalid_argument")
+        raise ToolError("invalid_argument", "severity_range", "severity_min")
 
 
 def _query_records(args: dict[str, Any], ctx: CallContext) -> list[dict[str, Any]]:

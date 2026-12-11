@@ -54,14 +54,14 @@ def _check_technique(args: dict[str, Any], tools_config: Mapping[str, Any]) -> N
     try:
         normalize_technique_id(args["technique_id"])
     except ValueError:
-        raise ToolError("invalid_argument") from None
+        raise ToolError("invalid_argument", "technique_id", "technique_id") from None
 
 
 def _check_cve(args: dict[str, Any], tools_config: Mapping[str, Any]) -> None:
     try:
         normalize_cve_id(args["cve_id"])
     except ValueError:
-        raise ToolError("invalid_argument") from None
+        raise ToolError("invalid_argument", "cve_id", "cve_id") from None
 
 
 # 설정
@@ -360,7 +360,7 @@ _NAME_MAX = 100
 
 def _check_actor_name(args: dict[str, Any], tools_config: Mapping[str, Any]) -> None:
     if len(str(args["name"]).strip()) < _NAME_MIN:
-        raise ToolError("invalid_argument")
+        raise ToolError("invalid_argument", "name_length", "name")
 
 
 def _get_attack_actor(args: dict[str, Any], ctx: CallContext) -> dict[str, Any]:

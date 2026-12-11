@@ -1,0 +1,14 @@
+[
+  {"name": "not_json", "arguments": "not json", "reason": "bad_json", "arg": null},
+  {"name": "not_object", "arguments": "[1, 2]", "reason": "bad_json", "arg": null},
+  {"name": "missing_required", "arguments": {}, "reason": "missing_required", "arg": "word"},
+  {"name": "null_required", "arguments": {"word": null}, "reason": "missing_required", "arg": "word"},
+  {"name": "unknown_argument", "arguments": {"word": "a", "evil_key": 1}, "reason": "unknown_argument", "arg": null},
+  {"name": "wrong_type", "arguments": {"word": 3}, "reason": "type", "arg": "word"},
+  {"name": "too_short", "arguments": {"word": ""}, "reason": "length", "arg": "word"},
+  {"name": "too_long", "arguments": {"word": "toolong"}, "reason": "length", "arg": "word"},
+  {"name": "bad_enum", "arguments": {"word": "a", "kind": "ticket"}, "reason": "enum", "arg": "kind"},
+  {"name": "out_of_range", "arguments": {"word": "a", "level": 7}, "reason": "range", "arg": "level"},
+  {"name": "float_for_integer", "arguments": {"word": "a", "level": 1.5}, "reason": "type", "arg": "level"},
+  {"name": "limit_too_big", "arguments": {"word": "a", "limit": 101}, "reason": "range", "arg": "limit"}
+]

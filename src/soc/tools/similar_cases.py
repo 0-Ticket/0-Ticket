@@ -130,9 +130,9 @@ def _check(args: dict[str, Any], tools_config: Mapping[str, Any]) -> None:
     has_ticket = args.get("ticket_id") is not None
     query = args.get("query")
     if has_ticket == (query is not None):  # 둘 다 없거나 둘 다 있다
-        raise ToolError("invalid_argument")
+        raise ToolError("invalid_argument", "ticket_or_query")
     if query is not None and len(query.strip()) < QUERY_MIN:
-        raise ToolError("invalid_argument")
+        raise ToolError("invalid_argument", "query_length", "query")
 
 
 # 값 다듬기

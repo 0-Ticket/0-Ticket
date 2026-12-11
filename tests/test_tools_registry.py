@@ -3,6 +3,7 @@
 import asyncio
 import copy
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -44,6 +45,12 @@ def _boom(args: dict[str, Any], ctx: Any) -> Any:
 
 def _coded(args: dict[str, Any], ctx: Any) -> Any:
     raise ToolError(args["code"])
+
+
+def _flaky(args: dict[str, Any], ctx: Any) -> list[dict[str, Any]]:
+    if args["fail"]:
+        raise ToolError("timeout")
+    return []
 
 
 def _text(args: dict[str, Any], ctx: Any) -> str:
@@ -106,8 +113,23 @@ SPY = spec(
         Arg("level", "integer", minimum=0, maximum=6),
     ),
 )
-REGISTRY = ToolRegistry([RECORDS, BOOM, CODED, TEXT, SPY])
-ALL = ["records", "boom", "coded", "text", "spy"]
+
+
+def _bad_arg(args: dict[str, Any], ctx: Any) -> Any:
+    """핸들러 안에서 나는 인자 오류(ssh.build_command처럼). arg는 이 도구에 정의된 이름이다."""
+    raise ToolError("invalid_argument", args["why"], args["culprit"])
+
+
+BAD_ARG = spec(
+    "badarg",
+    _bad_arg,
+    args=(
+        Arg("why", "string", required=True),
+        Arg("culprit", "string", required=True),
+    ),
+)
+REGISTRY = ToolRegistry([RECORDS, BOOM, CODED, TEXT, SPY, BAD_ARG])
+ALL = ["records", "boom", "coded", "text", "spy", "badarg"]
 
 
 def config(allowed: list[str] | None = None, *, chars: int = 6_000, strict: bool = True):
@@ -262,6 +284,97 @@ def test_invalid_arguments_are_rejected_before_running(arguments: Any) -> None:
     assert row["details"]["failure"] == "invalid_argument"
 
 
+INVALID_ARGUMENT_CASES = json.loads(
+    (Path(__file__).parent / "fixtures" / "tools" / "invalid_arguments.json").read_text(
+        encoding="utf-8"
+    )
+)
+
+
+@pytest.mark.parametrize("case", INVALID_ARGUMENT_CASES, ids=lambda c: c["name"])
+def test_invalid_argument_text_names_reason_and_defined_arg(case: dict[str, Any]) -> None:
+    CALLS.clear()
+    caller = Caller(REGISTRY, config())
+    out = call(caller, "spy", case["arguments"])
+    head = f"TOOL_ERROR tool=spy code=invalid_argument reason={case['reason']}"
+    if case["arg"]:
+        head += f" arg={case['arg']}"
+    assert out == tool_error_text("spy", "invalid_argument", reason=case["reason"], arg=case["arg"])
+    assert out.splitlines()[0] == head
+    assert CALLS == []
+    details = caller.rows[-1]["details"]
+    assert details["failure"] == "invalid_argument"
+    assert details["reason"] == case["reason"]
+    validate_contract("agent_log", caller.rows[-1])
+
+
+def test_invalid_argument_text_never_echoes_model_values() -> None:
+    caller = Caller(REGISTRY, config())
+    out = call(caller, "spy", {"word": "fake-secret-value-9999"})
+    assert "fake-secret-value-9999" not in out
+    assert "fake-secret-value-9999" not in caller.rows[-1]["output"]  # input 칸은 원래 호출 인자다
+    assert "fake-secret-value-9999" not in json.dumps(caller.rows[-1]["details"])
+    out = call(caller, "spy", {"word": "a", "evil_key": "fake-secret-value-9999"})
+    assert "evil_key" not in out
+    assert "fake-secret-value-9999" not in out
+    assert "evil_key" not in caller.rows[-1]["output"]
+    assert "evil_key" not in json.dumps(caller.rows[-1]["details"])
+    out = call(caller, "spy", {"word": 12345})
+    assert "12345" not in out
+
+
+def test_invalid_argument_text_drops_undefined_arg_and_odd_reason() -> None:
+    caller = Caller(REGISTRY, config())
+    out = call(caller, "badarg", {"why": "type", "culprit": "evil_key"})  # 정의에 없는 인자 이름
+    assert out.splitlines()[0] == "TOOL_ERROR tool=badarg code=invalid_argument reason=type"
+    out = call(caller, "badarg", {"why": "Bad Reason: fake-secret-value-9999", "culprit": "why"})
+    assert out.splitlines()[0] == "TOOL_ERROR tool=badarg code=invalid_argument arg=why"
+    assert "fake-secret-value-9999" not in out
+    assert "reason" not in caller.rows[-1]["details"]  # 모양이 틀린 사유는 로그에도 남기지 않는다
+    validate_contract("agent_log", caller.rows[-1])
+
+
+def test_tool_error_text_other_codes_ignore_reason_and_arg() -> None:
+    for code in ("not_allowed", "unavailable", "timeout", "failed"):
+        plain = f"TOOL_ERROR tool=t code={code}\n다른 도구를 쓰거나 지금까지의 근거로 답하라"
+        assert tool_error_text("t", code) == plain
+        assert tool_error_text("t", code, reason="auth", arg="word") == plain
+
+
+def test_tool_error_arg_must_be_text() -> None:
+    with pytest.raises(ValueError):
+        ToolError("invalid_argument", "type", arg="")
+    assert ToolError("invalid_argument").arg is None
+
+
+def test_invalid_arguments_do_not_block_the_tool() -> None:
+    caller = Caller(REGISTRY, config())
+    for _ in range(3):
+        out = call(caller, "spy", {"word": "toolong"})
+        assert out.startswith("TOOL_ERROR tool=spy code=invalid_argument")
+    assert all(row["details"].get("blocked") is not True for row in caller.rows)
+    parse(call(caller, "spy", {"word": "a"}))
+
+
+def test_invalid_argument_from_handler_does_not_block_the_tool() -> None:
+    caller = Caller(REGISTRY, config())
+    for _ in range(3):
+        out = call(caller, "badarg", {"why": "value_format", "culprit": "why"})
+        assert out.startswith("TOOL_ERROR tool=badarg code=invalid_argument reason=value_format")
+    assert all(row["details"].get("blocked") is not True for row in caller.rows)
+    assert caller.rows[-1]["details"]["reason"] == "value_format"
+
+
+def test_invalid_argument_neither_raises_nor_resets_the_failure_count() -> None:
+    caller = Caller(REGISTRY, config())
+    call(caller, "coded", {"code": "timeout"})
+    call(caller, "coded", {"code": "bogus"})  # invalid_argument(enum)
+    call(caller, "coded", {"code": "timeout"})
+    out = call(caller, "coded", {"code": "timeout"})
+    assert out.startswith("TOOL_ERROR tool=coded code=not_allowed")
+    assert caller.rows[-1]["details"]["blocked"] is True
+
+
 def test_valid_arguments_fill_defaults() -> None:
     CALLS.clear()
     caller = Caller(REGISTRY, config())
@@ -310,12 +423,12 @@ def test_two_consecutive_failures_block_the_tool() -> None:
 
 
 def test_success_resets_failure_count() -> None:
-    caller = Caller(REGISTRY, config())
-    call(caller, "spy", {"word": "toolong"})
-    parse(call(caller, "spy", {"word": "a"}))
-    call(caller, "spy", {"word": "toolong"})
-    out = call(caller, "spy", {"word": "a"})
-    parse(out)  # 연속 실패가 2회가 아니므로 막히지 않는다
+    registry = ToolRegistry([spec("flaky", _flaky, args=(Arg("fail", "integer", required=True),))])
+    caller = Caller(registry, config(["flaky"]))
+    call(caller, "flaky", {"fail": 1})
+    parse(call(caller, "flaky", {"fail": 0}))  # 성공이 카운터를 0으로 되돌린다
+    call(caller, "flaky", {"fail": 1})
+    parse(call(caller, "flaky", {"fail": 0}))  # 연속 실패가 2회가 아니므로 막히지 않는다
 
 
 def test_usage_counts_tool_errors_and_error_lines() -> None:
@@ -815,9 +928,8 @@ def test_configure_shapes_the_tool_from_config() -> None:
     tool = _tool(caller, "configured")
     assert tool.description == "hosts: web01, db01"
     assert tool.params_json_schema["properties"]["host"]["enum"] == ["web01", "db01"]
-    assert call(caller, "configured", {"host": "other"}) == tool_error_text(
-        "configured", "invalid_argument"
-    )
+    out = call(caller, "configured", {"host": "other"})
+    assert out == tool_error_text("configured", "invalid_argument", reason="enum", arg="host")
     CALLS.clear()
     parse(call(caller, "configured", {"host": "db01"}))
     assert CALLS == [{"host": "db01"}]

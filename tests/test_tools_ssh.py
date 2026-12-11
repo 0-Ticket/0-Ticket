@@ -163,6 +163,8 @@ def test_every_argument_value_goes_through_shlex_quote(monkeypatch: pytest.Monke
 
 # 인자 검사: 모두 접속 전에 invalid_argument
 
+INVALID = f"TOOL_ERROR tool={NAME} code=invalid_argument"
+
 
 SHELL_PATHS = [
     "/etc/passwd;id",
@@ -198,7 +200,7 @@ SHELL_PATHS = [
 @pytest.mark.parametrize("path", SHELL_PATHS)
 def test_bad_path_is_rejected_before_connecting(server: FakeSshServer, path: str) -> None:
     c = caller(server)
-    assert call(c, check("file_hash", path=path)) == tool_error_text(NAME, "invalid_argument")
+    assert call(c, check("file_hash", path=path)).startswith(INVALID)
     assert server.connections == 0
 
 
@@ -239,13 +241,14 @@ def test_bad_arguments_are_rejected_before_connecting(
     server: FakeSshServer, arguments: dict[str, Any]
 ) -> None:
     c = caller(server)
-    assert call(c, arguments) == tool_error_text(NAME, "invalid_argument")
+    assert call(c, arguments).startswith(INVALID)
     assert server.connections == 0
 
 
 def test_check_not_enabled_on_the_host_is_rejected(server: FakeSshServer) -> None:
     c = caller(cfg=config(ssh_settings([host(server, checks=["processes"])])))
-    assert call(c, check("listening_ports")) == tool_error_text(NAME, "invalid_argument")
+    out = call(c, check("listening_ports"))
+    assert out.startswith(f"{INVALID} reason=host_check_not_allowed arg=check")
     assert server.connections == 0
     assert parse(call(c, check("processes")))["check"] == "processes"
 
