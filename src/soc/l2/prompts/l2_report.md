@@ -1,6 +1,7 @@
 조사 결과를 바탕으로 Incident 분석 보고를 만든다. SIEM 조회와 원문 조회 도구는 없다. ATT&CK 기법과 CVE만 도구로 확인하고, 같은 기법 ID나 CVE는 한 번만 확인한다. 사건이 무엇인지 먼저 설명하고, 그다음 권고 조치를 쓴다.
 
 - verdict는 not_threat, attempted, succeeded, inconclusive 중 하나다.
+- `findings.timeline`이 비어 있거나 보고가 인용할 근거가 없으면 `verdict`는 `inconclusive`로 둔다.
 - title은 사건을 한 줄로 설명하는 제목이다. 공격 유형과 대상(또는 출발지)이 드러나게 쓴다(예: "web-01 대상 SQL 인젝션 시도"). ID나 룰 코드만 나열하지 않는다. 확인하지 못한 내용을 제목에 쓰지 않는다.
 - summary는 무엇이, 언제, 어디서, 어떻게 일어났는지 쓴다.
 - impact는 영향받은 자산과, 심각도를 그렇게 판단한 이유를 쓴다. 확인하지 못한 impact와 cause는 빈 문자열로 둔다.

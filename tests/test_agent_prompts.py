@@ -330,6 +330,16 @@ def test_l2_report_prompt_keeps_blocked_attempts_open() -> None:
     assert "확인하지 못한 impact와 cause는 빈 문자열로 둔다." in text  # 기존 규칙은 그대로
 
 
+def test_l2_report_prompt_requires_inconclusive_without_timeline_or_evidence() -> None:
+    text = compose_instructions(
+        make_task(stage="l2", prompt=l2_task_prompt("l2_report")), max_turns=12
+    )
+    assert (
+        "`findings.timeline`이 비어 있거나 보고가 인용할 근거가 없으면 "
+        "`verdict`는 `inconclusive`로 둔다."
+    ) in text
+
+
 def test_l2_investigate_prompt_records_block_or_success_in_timeline() -> None:
     # l2.md도 합성되므로 합성 텍스트가 아니라 조사 프롬프트 파일을 직접 본다
     text = l2_task_prompt("l2_investigate").text

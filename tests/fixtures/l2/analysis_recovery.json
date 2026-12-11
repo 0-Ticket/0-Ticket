@@ -1,0 +1,29 @@
+{
+  "contract_cases": {
+    "empty_timeline": {
+      "findings": {"timeline": []},
+      "analysis": {}
+    },
+    "empty_evidence": {
+      "findings": {"timeline": [], "entities": [], "evidence_ids": []},
+      "analysis": {"techniques": [], "evidence_ids": []}
+    }
+  },
+  "missing_ticket_ids": [
+    "tkt_01a19f93-1150-7000-8000-000000000901",
+    "tkt_01a19f93-1150-7000-8000-000000000902"
+  ],
+  "unchanged_inputs": ["cancelled", "format_error"],
+  "changed_inputs": [
+    "ticket_added",
+    "ticket_became_readable",
+    "ticket_became_unreadable",
+    "rejection",
+    "previous_artifact",
+    "evidence_ids",
+    "input_budget",
+    "resume_round"
+  ],
+  "oversized_checkpoint_limit": 64,
+  "exception_message": "합성 저장 예외 원문"
+}
