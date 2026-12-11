@@ -35,13 +35,14 @@ supersedes: []
 - **L2 체크포인트 상한(#458)도 78,000으로 커졌다.** `max_input_chars`를 따라간다.
 - **Agent Log tool 줄 `input`에는 원래부터 모델이 보낸 인자가 그대로 남는다.** 이번 변경은 모델 문구·`output`·`details`에 값이 없게 한 것이다.
 - **로컬 검사 환경.** Windows(cp949)에서는 `PYTHONUTF8=1` 없이 pytest 수집이 깨진다. 커밋되지 않는 `config/local.toml`이 있으면 `tests/ingest/unit/test_config.py`·`test_main_warnings.py` 56건이 실패한다(깨끗한 `origin/main` 작업 트리에서는 통과. 이 이슈와 무관).
-- 확인하지 못한 것: `tests/test_l2_branch_db.py`(`db` 마커, PostgreSQL 필요), 실제 LLM에서 `python -m soc.pipeline`의 `llm` 점검.
+- 확인하지 못한 것: 실제 LLM에서 `python -m soc.pipeline`의 `llm` 점검.
 
 ## 확인 방법
 
 - `uv run ruff format --check .`, `uv run ruff check .`: 통과
 - `PYTHONUTF8=1 uv run pytest`: 3,944 통과, 56 실패(위 `config/local.toml` 원인의 ingest 테스트만), 1,095 deselected
 - 관련 테스트 묶음 563건 통과
+- `uv run pytest -m "db or qdrant"`(로컬 PostgreSQL·Qdrant): 1,073 통과. `tests/test_l2_branch_db.py` 107건 포함
 - 주요 테스트
   - `tests/test_tools_registry.py`: `test_invalid_arguments_do_not_block_the_tool`, `test_invalid_argument_from_handler_does_not_block_the_tool`, `test_invalid_argument_neither_raises_nor_resets_the_failure_count`, `test_invalid_argument_text_names_reason_and_defined_arg`(fixture `tests/fixtures/tools/invalid_arguments.json` 12건), `test_invalid_argument_text_never_echoes_model_values`, `test_invalid_argument_text_drops_undefined_arg_and_odd_reason`, `test_tool_error_text_other_codes_ignore_reason_and_arg`
   - `tests/test_tools_siem.py`: `test_siem_check_reports_reason_and_defined_arg`, `test_siem_too_many_filters_reports_reason`
