@@ -679,7 +679,8 @@ def test_verdict_citing_the_call_id_passes(server: FakeSshServer) -> None:
 def test_citing_alert_id_in_output_is_evidence_id_error(server: FakeSshServer) -> None:
     cited = "alt_01a19f93-1150-7000-8000-00000000beef"
     server.respond("ss -tuln", stdout=f"근거는 {cited}\n")
-    steps = [ssh_call(check("listening_ports")), {"final": verdict(ALERT_ID, cited)}]
+    bad = {"final": verdict(ALERT_ID, cited)}  # 재요청 뒤에도 같은 ID를 인용한다
+    steps = [ssh_call(check("listening_ports")), bad, bad]
     result, _, _ = run(steps, full_config(server))
     assert result.failure == "evidence_id_error"
 

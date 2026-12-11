@@ -397,7 +397,16 @@ def test_error_call_id_cannot_be_cited() -> None:
 
     registry = ToolRegistry([spec("boom", boom_and_remember)])
     cfg = config(["boom"])
-    model = FakeModel({"steps": [tool_call("boom", {}), {"final_fn": cite_error_row}]})
+    # 재요청 뒤에도 같은 ID를 인용한다(한 번 더 고친 답도 장부 검사에서 막힌다)
+    model = FakeModel(
+        {
+            "steps": [
+                tool_call("boom", {}),
+                {"final_fn": cite_error_row},
+                {"final_fn": cite_error_row},
+            ]
+        }
+    )
     result = run_task(
         make_task(),
         model=model,
@@ -424,7 +433,8 @@ def test_id_like_string_in_result_body_is_not_in_ledger() -> None:
         return [{"id": ALERT_ID, "title": f"{OTHER_ALERT} 와 같은 공격"}]
 
     registry = ToolRegistry([spec("lookup", body_with_id)])
-    steps = [tool_call("lookup", {}), {"final": verdict(OTHER_ALERT)}]
+    bad = {"final": verdict(OTHER_ALERT)}  # 재요청 뒤에도 같은 ID를 인용한다
+    steps = [tool_call("lookup", {}), bad, bad]
     result, _, _ = run(steps, cfg=config(["lookup"]), registry=registry)
     assert result.failure == "evidence_id_error"
     caller = Caller(registry, config(["lookup"]))
@@ -456,7 +466,8 @@ def test_records_are_dropped_from_the_end_and_log_has_what_the_model_saw() -> No
 
 def test_hidden_record_cannot_be_cited() -> None:
     hidden = f"alt_01a19f93-1150-7000-8000-{50:012x}"
-    steps = [tool_call("records", {"word": "a", "count": 50}), {"final": verdict(hidden)}]
+    bad = {"final": verdict(hidden)}  # 재요청 뒤에도 같은 ID를 인용한다
+    steps = [tool_call("records", {"word": "a", "count": 50}), bad, bad]
     result, _, _ = run(steps, cfg=config(chars=600))
     assert result.failure == "evidence_id_error"
 
@@ -522,7 +533,8 @@ def test_unqueried_nested_id_cannot_be_cited() -> None:
         [spec("nested", _fixed([_nested(OTHER_ALERT)]), id_fields=("details.id",))]
     )
     unqueried = "alt_01a19f93-1150-7000-8000-00000000abcd"
-    steps = [tool_call("nested", {}), {"final": verdict(unqueried)}]
+    bad = {"final": verdict(unqueried)}  # 재요청 뒤에도 같은 ID를 인용한다
+    steps = [tool_call("nested", {}), bad, bad]
     result, _, _ = run(steps, cfg=config(["nested"]), registry=registry)
     assert result.failure == "evidence_id_error"
     steps = [tool_call("nested", {}), {"final": verdict(OTHER_ALERT)}]
