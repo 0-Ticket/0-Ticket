@@ -1,7 +1,8 @@
 """uv run python -m soc.l3 <명령>: L3 위협 헌팅.
 
-- hunt: L3 가설 헌팅을 한 번 돌린다(#223). 종료 코드: 0 정상, 1 가설 생성 run 실패 또는 DB 오류,
-  2 설정 오류.
+- hunt: L3 가설 헌팅을 한 번 돌린다(#223). 실행기와 같은 도구 준비를 거친다(#466): 설정 검사,
+  공유 서비스, 근거 발급·인용 Case 설정. 종료 코드: 0 정상, 1 가설 생성 run 실패, Hunt 검증 중
+  예외 또는 DB 오류, 2 설정 오류(LLM 미설정 포함. 수집·모델 호출 전에 끝난다).
 - dev-seed [--remove]: 개발 DB 전용 시드를 지우고 다시 넣는다(--remove는 지우기만, #224).
   종료 코드: 0 정상, 1 시드가 Incident에 붙어 지우지 않음 또는 DB 오류, 2 DATABASE_URL·샘플 오류.
 
@@ -12,13 +13,16 @@ DB 주소는 환경변수 DATABASE_URL이다. 마이그레이션은 하지 않�
 import argparse
 import os
 import sys
+import tomllib
 
 import psycopg
 
 from soc.agent import llm_store
-from soc.l3.config import load_config
+from soc.agent.config import load_full_config
+from soc.agent.executor import prepare_tools
 from soc.l3.hunt.command import run_hunt
 from soc.l3.hunt.dev_seed import run_dev_seed
+from soc.tools import ToolConfigError
 
 DEV_SEED_HELP = (
     "개발 DB 전용. tests/fixtures/l3_hunt/dev_seed.json의 시드(위협 있음·없음 pending Hunt 2개와"
@@ -61,7 +65,20 @@ def main(argv: list[str] | None = None) -> int:
                     "(등록돼 있으면 LLM_MASTER_KEY를 확인한다)"
                 )
                 return 2
-    return run_hunt(load_config()["l3"], database_url, err=err)
+    try:
+        config = load_full_config()
+        # 실행기와 같은 준비. [executor] 설정과 관계없이 l3를 검사한다
+        failure = prepare_tools(config, stages=("l3",))
+    except ToolConfigError as exc:
+        err(f"도구 설정 오류: {exc}")
+        return 2
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        err(f"설정 파일을 읽지 못했다({type(exc).__name__})")
+        return 2
+    if failure is not None:
+        err(f"도구 설정 오류: {failure}")
+        return 2
+    return run_hunt(config, database_url, err=err)
 
 
 if __name__ == "__main__":

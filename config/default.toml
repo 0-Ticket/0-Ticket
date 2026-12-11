@@ -562,6 +562,9 @@ deadline_seconds = 180
 
 # L3 가설 헌팅(#223). 실행: uv run python -m soc.l3 hunt
 # 수집 → 가설 생성 run 1회 → pending Hunt 검증. ATT&CK 기법은 [l3.intel.attack] version으로 고른다.
+# 수동 명령은 실행기와 같은 도구 준비를 거친다(#466, D-107): [executor]와 관계없이 l3 도구 설정을 검사하고
+# 공유 서비스를 만든다. 도구 설정, [tools.siem] evidence_siem_profile, [tools.confirmed_cases]가 틀리면
+# 수집·모델 호출 전에 종료 코드 2로 끝난다
 [l3.hunt]
 # 헌팅 전에 soc.l3.intel 수집을 한 번 돌린다. 수집이 실패해도 저장된 뉴스로 계속한다
 collect_before = true
