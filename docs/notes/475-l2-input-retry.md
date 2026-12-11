@@ -37,7 +37,10 @@ supersedes: []
 - **배포 직후 체크포인트(#458)는 한 번 버려질 수 있다.** 여유 값이 바뀌어 실리는 Ticket·Alert가 달라지면 재사용 키가 달라지고, 지금처럼 지운 뒤 다시 조사한다.
 - **Alert 생략 fit은 Alert 수만큼 태스크를 만들어 잰다.** Alert 100건이면 100번 직렬화하고, `_input_key_matches`·`_save_checkpoint`에서도 같은 계산을 한다. 느려지면 이분 탐색으로 바꿀 수 있다(결과는 같다).
 - **로컬 검사 환경.** Windows에서는 `PYTHONUTF8=1`이 필요하다. 커밋되지 않는 `config/local.toml`이 있으면 `tests/ingest/unit/test_config.py`·`test_main_warnings.py` 56건이 실패한다(#472와 같은 원인). 깨끗한 작업 트리에서는 58건 모두 통과했다.
-- **확인하지 못한 것.** 실제 LLM에서 중간 턴 `budget_exceeded`가 얼마나 주는지는 아직 재지 않았다. 아래 "사람 확인 계획"대로 확인한다.
+- **기준의 첫 호출 초과 9건은 이미 #453이 없앤 것이다.** 모두 2026-12-05 run이고, #453(12-08)의 Ticket 단위 예산 맞춤 전이다. 지금 데이터를 변경 전 방식으로 맞춰도 첫 호출은 78,000을 넘지 않는다. 이 이슈의 효과는 첫 호출 크기 감소(최대 67,606 → 53,620)와 중간 턴 여유다.
+- **실제 데이터에서는 Alert 생략이 한 번도 일어나지 않았다.** 대상 Incident는 모두 Ticket당 Alert 1건이었다. Alert가 몰린 시나리오 묶음은 단위 테스트(100건)로만 확인했다.
+- **`max_turns` 초과는 그대로 남는다.** 실제 확인에서 12 run 중 2건이 12턴을 다 썼다. 예산이 아니라 조사가 끝나지 않는 문제라 이 이슈 범위 밖이다.
+- **확인하지 못한 것.** 실데이터에서 복구 불가 실패로 3회 연속 `held`가 된 건이 없었다. 그래서 표식이 붙은 보류가 다시 뽑히지 않는 것은 DB 테스트로만 확인했다.
 
 ## 확인 방법
 
@@ -59,6 +62,25 @@ supersedes: []
     - `test_resume_held_returns_the_incident_to_analyzing_and_clears_marks`
     - `test_analyze_resume_cli_prints_resumed_or_not_held`
   - `tests/test_agent_prompts.py::test_investigate_prompt_explains_summarized_and_omitted_input`
+
+### 실제 LLM 확인 결과 (2026-12-11)
+
+- **환경:** 로컬 개발 DB와 실습 ELK(루프백). L2 슬롯 3개에 같은 LLM을 연결했다. 측정 스크립트와 결과 파일은 저장소 밖 `.result/475/`에 있다.
+- **대상:** 기준 Incident 13개 중 사람 검토 중인 1개를 뺀 12개. `held`이던 10개는 `python -m soc.l2.analyze resume`으로 되살렸다(10/10 `resumed`). 모두 워커 `handle()`을 1회씩 돌렸다.
+
+| 같은 12개 Incident | 조사 run | 첫 호출 초과 | 중간 턴(입력 예산) | 중간 턴(`max_turns`) |
+|---|---|---|---|---|
+| 변경 전 | 46 | 9 | 11 (23.9%) | 2 |
+| 변경 후 | 12 | 0 | 2 (16.7%) | 2 |
+
+- **조사 첫 호출 입력(실제 `first_call_size`):**
+  - 변경 전 방식으로 다시 맞추면 28,959~67,606자로, 한도 − 24,000 이하는 6/12다.
+  - 변경 후는 25,914~53,620자로 12/12다.
+  - Alert 글자 수는 약 71% 줄었다.
+  - 10 Ticket Incident에서 생략된 Ticket은 4/6/5개에서 3/6/5개가 됐다. 여유가 커졌는데도 늘지 않았다.
+- **결과:** `awaiting_review` 7, `analyzing` 5(조사 `budget_exceeded` 4, 보고 `evidence_id_error` 1). 조사 `evidence_id_error`·`missing_siem_query`는 0이다.
+- **보고 `evidence_id_error` 1건:** 모델이 DB 어디에도 없는 `evt_` ID를 지어낸 것이다. 근거 검사가 막았고 Ticket 생략과는 무관하다.
+- **판정:** 입력 예산 때문인 중간 턴 초과는 줄었다. 다만 변경 후 표본이 12 run(Incident당 1회)이라 줄어든 크기는 단정하지 않는다.
 
 ### 사람 확인 계획 (실제 LLM, 완료 기준 마지막 항목)
 
