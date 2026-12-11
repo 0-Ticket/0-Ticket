@@ -113,9 +113,11 @@ def probe_llm(config: dict[str, Any]) -> None:
     async def ping(connection: llm_store.LLMConnection) -> None:
         client, model = build_client(config, connection)
         try:
-            # 고정 문자열 한 건. 로그·DB 값은 보내지 않는다. 키가 틀리면 L1이 첫 건부터 실패를 센다
+            # 고정 문자열 한 건. 로그·DB 값은 보내지 않는다. 키가 틀리면 L1이 첫 건부터 실패를 센다.
+            # 토큰 상한 인자(max_tokens·max_completion_tokens)는 보내지 않는다.
+            # 추론 모델과 옛 OpenAI 호환 서버가 모두 받도록 하려는 것이다(#472)
             await client.chat.completions.create(
-                model=model, messages=[{"role": "user", "content": "ping"}], max_tokens=16
+                model=model, messages=[{"role": "user", "content": "ping"}]
             )
         finally:
             await client.close()

@@ -100,7 +100,7 @@ def test_default_norm_budget_and_switches(default_config_dir: Path) -> None:
     config = load_full_config(default_config_dir)
     norm = config["agent"]["norm"]
     assert norm["max_turns"] == 10
-    assert norm["max_input_chars"] == 56_000
+    assert norm["max_input_chars"] == 60_000
     assert norm["max_tool_result_chars"] == 8_000
     assert norm["reasoning_effort"] == "low"
     assert "model" not in norm  # 비면 [llm].model

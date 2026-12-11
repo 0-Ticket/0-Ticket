@@ -132,7 +132,7 @@ class L2AnalyzeWorker:
         attack_version: str,
         siem_config: dict[str, Any] | None = None,
         evidence_profile: str = "",
-        max_checkpoint_chars: int = 64_000,
+        max_checkpoint_chars: int = 78_000,
         run: Run = run_agent,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
@@ -692,7 +692,7 @@ def build_worker(config: dict[str, Any]) -> L2AnalyzeWorker:
     if not isinstance(l2_agent_config, dict):
         raise ValueError("agent.l2.max_input_chars must be a positive integer")
     max_input_chars = _positive(
-        l2_agent_config.get("max_input_chars", 64_000), "agent.l2.max_input_chars"
+        l2_agent_config.get("max_input_chars", 78_000), "agent.l2.max_input_chars"
     )
     settings = read_analyze_settings(config["l2"])
     max_range_days = _positive(config["tools"]["max_range_days"], "tools.max_range_days")

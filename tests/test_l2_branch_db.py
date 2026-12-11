@@ -250,7 +250,7 @@ def analyze_worker(
     run: Any,
     now: list[int] | None = None,
     *,
-    max_checkpoint_chars: int = 64_000,
+    max_checkpoint_chars: int = 78_000,
 ) -> L2AnalyzeWorker:
     lookup = json.loads(
         (Path(__file__).parent / "fixtures" / "l2" / "lookup.json").read_text(encoding="utf-8")
@@ -1110,7 +1110,7 @@ def test_analyze_context_uses_saved_graph_and_does_not_collect_related_records(
         compose_instructions(task, max_turns=12),
         [{"role": "user", "content": wrap_data(task.data)}],
     )
-    assert chars <= 64_000
+    assert chars <= 78_000
 
 
 def test_analyze_worker_saves_artifact_proposals_and_incident_atomically(
