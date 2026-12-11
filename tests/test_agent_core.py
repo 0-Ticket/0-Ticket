@@ -10,7 +10,7 @@ from fake_model import FakeModel
 
 from soc.agent import FAILURES, AgentResult, AgentTask, TaskPrompt, llm_store, run_agent
 from soc.agent.agent_log import LogWriteError, MemoryLogSink
-from soc.agent.runner import run_task
+from soc.agent.runner import _bad_item_paths, run_task
 from soc.contracts import validate_contract
 from soc.tools import Arg, ToolRegistry, ToolSpec
 
@@ -173,10 +173,13 @@ def test_format_error_twice() -> None:
 
 
 def test_evidence_not_in_ledger() -> None:
-    result, _, _ = run("evidence_id_error")
+    # 근거 재요청 뒤에도 같은 위반이 남는 시나리오(#465)
+    result, model, _ = run("evidence_id_error")
     assert result.ok is False
     assert result.failure == "evidence_id_error"
     assert result.output is None
+    assert result.cited_siem_refs == {}
+    assert len(model.calls) == 2
 
 
 def test_max_turns_exceeded_is_budget_exceeded() -> None:
@@ -199,6 +202,172 @@ def test_retry_counts_toward_max_turns() -> None:
     )
     assert result.failure == "budget_exceeded"
     assert len(model.calls) == 1
+
+
+def config_with_turns(turns: int) -> dict[str, Any]:
+    l1 = {**CONFIG["agent"]["l1"], "max_turns": turns}
+    return {**CONFIG, "agent": {**CONFIG["agent"], "l1": l1}}
+
+
+def run_with(scenario: str, *, turns: int | None = None, task: AgentTask | None = None):
+    model = FakeModel(scenario)
+    sink = MemoryLogSink()
+    result = run_task(
+        task or make_task(),
+        model=model,
+        model_name="fake-model",
+        log_sink=sink,
+        config=CONFIG if turns is None else config_with_turns(turns),
+        registry=REGISTRY,
+        sleep=no_sleep,
+    )
+    return result, model, sink
+
+
+def retry_text(model: FakeModel, call: int = 1) -> str:
+    retry = model.calls[call]["input"][-1]
+    assert retry["role"] == "user"
+    return retry["content"]
+
+
+EVIDENCE_SENTENCE = (
+    "근거 오류(evidence_ids): 근거 장부에 없는 ID가 있다. "
+    "입력과 도구 결과에 나온 alt_·evt_·agl_ ID만 정확히 복사해 다시 답하라."
+)
+BAD_ID = "alt_01a19f93-1150-7000-8000-0000000000ff"
+
+
+def test_evidence_typo_is_fixed_by_one_retry() -> None:
+    result, model, sink = run("evidence_id_retry_ok")
+    assert result.ok is True, result.detail
+    assert result.cited_evidence_ids == [ALERT_ID]
+    assert len(model.calls) == 2
+    assert retry_text(model) == f"{EVIDENCE_SENTENCE} 위치: evidence_ids[0]"
+    last_model = [r for r in sink.rows if r["kind"] == "model"][-1]
+    assert last_model["details"]["validation"] == "ok"
+    for row in sink.rows:
+        validate_contract("agent_log", row)
+
+
+def test_retry_message_never_contains_the_model_values() -> None:
+    _, model, _ = run("evidence_id_retry_ok")
+    assert BAD_ID not in retry_text(model)
+    assert "같은 IP의 다른 알럿" not in retry_text(model)
+
+
+def test_evidence_retry_that_still_violates_ends_with_evidence_id_error() -> None:
+    result, model, sink = run("evidence_id_error")
+    assert (result.ok, result.failure, result.output) == (False, "evidence_id_error", None)
+    assert len(model.calls) == 2
+    last_model = [r for r in sink.rows if r["kind"] == "model"][-1]
+    assert last_model["details"]["validation"] == "evidence_id_error"
+    for row in sink.rows:
+        validate_contract("agent_log", row)
+
+
+def test_no_turns_left_for_evidence_retry_is_budget_exceeded() -> None:
+    result, model, sink = run_with("evidence_id_error_once", turns=1)
+    assert result.failure == "budget_exceeded"
+    assert len(model.calls) == 1
+    last_model = [r for r in sink.rows if r["kind"] == "model"][-1]
+    assert last_model["details"]["validation"] == "evidence_id_error"
+    for row in sink.rows:
+        validate_contract("agent_log", row)
+
+
+def test_format_then_evidence_retry_uses_both_retries() -> None:
+    result, model, sink = run("format_then_evidence_ok")
+    assert result.ok is True, result.detail
+    assert len(model.calls) == 3
+    assert retry_text(model, 1).startswith("형식 오류: ")
+    assert retry_text(model, 2).startswith(EVIDENCE_SENTENCE)
+    last_model = [r for r in sink.rows if r["kind"] == "model"][-1]
+    assert last_model["details"]["validation"] == "ok"
+    for row in sink.rows:
+        validate_contract("agent_log", row)
+
+
+def test_evidence_violation_after_both_retries_ends() -> None:
+    result, model, _ = run("format_then_evidence_twice")
+    assert result.failure == "evidence_id_error"
+    assert len(model.calls) == 3  # 형식 1회 + 근거 1회를 넘지 않는다
+
+
+def test_format_retry_is_still_available_after_an_evidence_retry() -> None:
+    result, model, _ = run("evidence_then_format_ok")
+    assert result.ok is True, result.detail
+    assert len(model.calls) == 3
+    assert retry_text(model, 1).startswith("근거 오류(evidence_ids)")
+    assert retry_text(model, 2).startswith("형식 오류: ")
+
+
+def test_second_retry_without_remaining_turns_is_budget_exceeded() -> None:
+    result, model, sink = run_with("format_then_evidence_ok", turns=2)
+    assert result.failure == "budget_exceeded"
+    assert len(model.calls) == 2  # used가 누적돼 근거 재요청 때 남은 턴이 0이다
+    last_model = [r for r in sink.rows if r["kind"] == "model"][-1]
+    assert last_model["details"]["validation"] == "evidence_id_error"
+
+
+def test_extraction_failure_is_not_retried() -> None:
+    def broken(output: Any) -> list[str]:
+        raise KeyError("evidence_ids")
+
+    result, model, _ = run("evidence_id_retry_ok", make_task(cited_ids=broken))
+    assert result.failure == "evidence_id_error"
+    assert len(model.calls) == 1
+
+
+def test_non_string_evidence_item_is_a_violation_and_retried() -> None:
+    task = make_task(cited_ids=lambda output: [*output["evidence_ids"], 7])
+    result, model, _ = run("evidence_id_retry_ok", task)
+    assert result.failure == "evidence_id_error"  # 재요청 뒤에도 7이 남는다
+    assert len(model.calls) == 2
+
+
+def test_more_than_ten_bad_paths_are_capped() -> None:
+    result, model, _ = run("evidence_ids_many_bad")
+    assert result.ok is True, result.detail
+    text = retry_text(model)
+    assert text.count("evidence_ids[") == 10
+    assert text.endswith(" 외 2건")
+    assert "alt_01a19f93-1150-7000-8000-000000000100" not in text
+
+
+def test_bad_paths_follow_contract_field_names_and_skip_dynamic_keys() -> None:
+    output = {
+        "evidence_ids": [ALERT_ID, BAD_ID],
+        "timeline": [{"evidence_ids": [ALERT_ID]}, {}, {"evidence_ids": [BAD_ID, 5]}],
+        "entities": {"evidence_ids": [BAD_ID]},
+        "Bad Key": {"evidence_ids": [BAD_ID]},  # 모델이 정한 키는 따라 내려가지 않는다
+        "x": [{"Dyn-1": {"evidence_ids": [BAD_ID]}}],
+        "other": {"notes": [BAD_ID]},  # evidence_ids 키가 아니면 보지 않는다
+    }
+    paths = _bad_item_paths(output, "evidence_ids", lambda item: item == ALERT_ID)
+    assert paths == [
+        "evidence_ids[1]",
+        "timeline[2].evidence_ids[0]",
+        "timeline[2].evidence_ids[1]",
+        "entities.evidence_ids[0]",
+    ]
+
+
+def test_bad_paths_never_contain_values() -> None:
+    paths = _bad_item_paths({"evidence_ids": [BAD_ID]}, "evidence_ids", lambda item: False)
+    assert all(BAD_ID not in p for p in paths)
+
+
+def test_no_path_found_sends_sentence_without_location() -> None:
+    # 태스크는 위반이라 하지만 evidence_ids 키 아래에서는 못 찾는 경우
+    def cited(output: Any) -> list[str]:
+        if output["decision"] == "malicious":
+            return ["alt_01a19f93-1150-7000-8000-0000000000ee"]
+        return output["evidence_ids"]
+
+    task = make_task(cited_ids=cited, allowed_evidence_ids=(ALERT_ID, BAD_ID))
+    result, model, _ = run("evidence_id_retry_ok", task)
+    assert result.ok is True, result.detail
+    assert retry_text(model) == EVIDENCE_SENTENCE
 
 
 @pytest.mark.parametrize(

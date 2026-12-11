@@ -1,0 +1,35 @@
+{
+  "description": "형식 위반 -> 근거 위반 -> 통과. 형식 재요청 1회 + 근거 재요청 1회",
+  "steps": [
+    {
+      "final": {
+        "decision": "benign",
+        "confidence": 7,
+        "reason": "정상",
+        "evidence_ids": [
+          "alt_01a19f93-1150-7000-8000-000000000004"
+        ]
+      }
+    },
+    {
+      "final": {
+        "decision": "malicious",
+        "confidence": 0.8,
+        "reason": "같은 IP의 다른 알럿",
+        "evidence_ids": [
+          "alt_01a19f93-1150-7000-8000-0000000000ff"
+        ]
+      }
+    },
+    {
+      "final": {
+        "decision": "benign",
+        "confidence": 0.7,
+        "reason": "정상",
+        "evidence_ids": [
+          "alt_01a19f93-1150-7000-8000-000000000004"
+        ]
+      }
+    }
+  ]
+}
