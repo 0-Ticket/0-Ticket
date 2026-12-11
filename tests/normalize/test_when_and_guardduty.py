@@ -4,6 +4,7 @@ GuardDuty 샘플의 기대값은 alert_skeleton.json(test_alert_skeleton.py)이 
 """
 
 import copy
+import json
 import shutil
 from pathlib import Path
 from typing import Any
@@ -220,3 +221,47 @@ def test_guardduty_network_direction_is_kept_in_lowercase(direction, expected):
 def test_non_guardduty_alerts_have_no_network_direction():
     details = normalize(alert({"event": {"module": "modsecurity"}})).row["details"]
     assert details == {"source_kind": "modsecurity"}
+
+
+def test_suricata_flow_ips_use_entity_normalization():
+    cases = json.loads((FIXTURES.parent / "alert_skeleton.json").read_text(encoding="utf-8"))
+    case = next(case for case in cases if case["case"] == "suricata_flow_to_server")
+    original = copy.deepcopy(case["original"])
+    original["_source"]["suricata"]["eve"]["flow"]["src_ip"] = " 198.51.100.7 "
+    raw = RawRow(id=new_id("raw"), kind="alert", original=original)
+
+    result = normalize(raw)
+
+    assert result.outcome == "ok"
+    assert result.row["details"] == case["expect"]["details"]
+
+
+@pytest.mark.parametrize("source_kind", ["modsecurity", "guardduty", "unknown"])
+def test_other_sources_ignore_suricata_flow_fields(source_kind):
+    source = {"suricata": {"eve": {"flow": {"src_ip": "198.51.100.7", "dest_ip": "10.0.0.20"}}}}
+    if source_kind == "guardduty":
+        source["guardduty"] = {"type": "x"}
+    elif source_kind != "unknown":
+        source["event"] = {"module": source_kind}
+
+    result = normalize(alert(source))
+
+    assert result.source == source_kind
+    assert result.row["details"] == {"source_kind": source_kind}
+
+
+def test_empty_flow_endpoint_is_omitted_without_changing_outcome():
+    result = normalize(
+        alert(
+            {
+                "event": {"module": "suricata"},
+                "suricata": {"eve": {"flow": {"src_ip": "", "dest_ip": "10.0.0.20"}}},
+            }
+        )
+    )
+
+    assert (result.source, result.outcome, result.row["details"]) == (
+        "suricata",
+        "ok",
+        {"source_kind": "suricata"},
+    )

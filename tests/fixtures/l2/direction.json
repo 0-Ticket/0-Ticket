@@ -155,6 +155,97 @@
       ]
     },
     {
+      "name": "suricata-flow-asset-on-destination",
+      "why": "flow 목적지가 우리 자산이면 패킷 역할과 무관하게 flow 출발지가 trusted다",
+      "details": {"source_kind": "suricata", "flow": {"src": "198.51.100.7", "dst": "10.0.0.20", "src_field": "suricata.eve.flow.src_ip", "dst_field": "suricata.eve.flow.dest_ip"}},
+      "assets": [{"entity": {"type": "ip", "value": "10.0.0.20"}, "name": "web-01", "criticality": 3, "owner": "example-team"}],
+      "entities": [
+        {"type": "ip", "value": "10.0.0.20", "role": "src"},
+        {"type": "ip", "value": "198.51.100.7", "role": "dst"}
+      ],
+      "expect_direction": "inbound",
+      "expect_keys": [["ip", "198.51.100.7", "trusted"]]
+    },
+    {
+      "name": "suricata-flow-asset-on-source",
+      "why": "flow 출발지가 우리 자산이면 flow 목적지만 trusted다",
+      "details": {"source_kind": "suricata", "flow": {"src": "10.0.0.20", "dst": "198.51.100.7", "src_field": "suricata.eve.flow.src_ip", "dst_field": "suricata.eve.flow.dest_ip"}},
+      "assets": [{"entity": {"type": "ip", "value": "10.0.0.20"}, "name": "web-01", "criticality": 3, "owner": "example-team"}],
+      "entities": [
+        {"type": "ip", "value": "198.51.100.7", "role": "src"},
+        {"type": "ip", "value": "10.0.0.20", "role": "dst"}
+      ],
+      "expect_direction": "outbound",
+      "expect_keys": [["ip", "198.51.100.7", "trusted"]]
+    },
+    {
+      "name": "suricata-flow-request-unknown",
+      "why": "요청 패킷에서 자산 없이 방향을 모르면 flow 출발 공격자만 weak다",
+      "details": {"source_kind": "suricata", "flow": {"src": "198.51.100.7", "dst": "10.0.0.20", "src_field": "suricata.eve.flow.src_ip", "dst_field": "suricata.eve.flow.dest_ip"}},
+      "assets": [],
+      "entities": [
+        {"type": "ip", "value": "198.51.100.7", "role": "src"},
+        {"type": "ip", "value": "10.0.0.20", "role": "dst"}
+      ],
+      "expect_direction": "unknown",
+      "expect_keys": [["ip", "198.51.100.7", "weak"]]
+    },
+    {
+      "name": "suricata-flow-response-unknown",
+      "why": "응답 패킷의 src는 우리 서버지만 flow 출발 공격자만 weak다",
+      "details": {"source_kind": "suricata", "flow": {"src": "198.51.100.7", "dst": "10.0.0.20", "src_field": "suricata.eve.flow.src_ip", "dst_field": "suricata.eve.flow.dest_ip"}},
+      "assets": [],
+      "entities": [
+        {"type": "ip", "value": "10.0.0.20", "role": "src"},
+        {"type": "ip", "value": "198.51.100.7", "role": "dst"}
+      ],
+      "expect_direction": "unknown",
+      "expect_keys": [["ip", "198.51.100.7", "weak"]]
+    },
+    {
+      "name": "suricata-flow-one-sided-fallback",
+      "why": "flow 한쪽만 있으면 패킷과 자산으로 추정한다",
+      "details": {"source_kind": "suricata", "flow": {"src": "198.51.100.7"}},
+      "assets": [{"entity": {"type": "ip", "value": "10.0.0.20"}, "name": "web-01", "criticality": 3, "owner": "example-team"}],
+      "entities": [
+        {"type": "ip", "value": "10.0.0.20", "role": "src"},
+        {"type": "ip", "value": "203.0.113.8", "role": "dst"}
+      ],
+      "expect_direction": "outbound",
+      "expect_keys": [["ip", "203.0.113.8", "trusted"]]
+    },
+    {
+      "name": "suricata-flow-malformed-fallback",
+      "why": "flow IP가 유효하지 않으면 패킷과 자산으로 추정한다",
+      "details": {"source_kind": "suricata", "flow": {"src": "198.51.100.7", "dst": "203.0.113.999"}},
+      "assets": [{"entity": {"type": "ip", "value": "10.0.0.20"}, "name": "web-01", "criticality": 3, "owner": "example-team"}],
+      "entities": [
+        {"type": "ip", "value": "10.0.0.20", "role": "src"},
+        {"type": "ip", "value": "203.0.113.8", "role": "dst"}
+      ],
+      "expect_direction": "outbound",
+      "expect_keys": [["ip", "203.0.113.8", "trusted"]]
+    },
+    {
+      "name": "suricata-flow-non-ip-roles",
+      "why": "IP는 flow 값으로 고르고 도메인 dst와 actor는 기존 역할 규칙을 따른다",
+      "details": {"source_kind": "suricata", "flow": {"src": "10.0.0.20", "dst": "198.51.100.7", "src_field": "suricata.eve.flow.src_ip", "dst_field": "suricata.eve.flow.dest_ip"}},
+      "assets": [{"entity": {"type": "ip", "value": "10.0.0.20"}, "name": "web-01", "criticality": 3, "owner": "example-team"}],
+      "entities": [
+        {"type": "ip", "value": "198.51.100.7", "role": "src"},
+        {"type": "ip", "value": "10.0.0.20", "role": "dst"},
+        {"type": "domain", "value": "Bad.Example.Com", "role": "dst"},
+        {"type": "user", "value": "fake-user", "role": "actor"},
+        {"type": "host", "value": "web-01", "role": "target"}
+      ],
+      "expect_direction": "outbound",
+      "expect_keys": [
+        ["ip", "198.51.100.7", "trusted"],
+        ["domain", "bad.example.com", "trusted"],
+        ["user", "fake-user", "weak"]
+      ]
+    },
+    {
       "name": "target-and-roleless-are-never-joined",
       "why": "피해 대상과 역할 없는 엔티티는 연결 근거가 아니다",
       "details": {"source_kind": "modsecurity"},
