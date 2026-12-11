@@ -1008,6 +1008,76 @@
       "classification": "일치",
       "llm_manual": true,
       "llm_expected": "existing"
+    },
+    {
+      "case": "9a-suricata-response-shares-the-request-key",
+      "title": "응답 쪽 Suricata 알럿이 패킷이 뒤집혀도 요청 알럿과 같은 조인 키를 낸다",
+      "input": "B",
+      "assets": [
+        {"type": "ip", "value": "192.0.2.10", "name": "web-01", "criticality": 3, "owner": "플랫폼팀"}
+      ],
+      "peers": [
+        {"name": "peer", "tickets": [{"alerts": [{"template": "suricata", "source": {"event": {"module": "suricata"}, "source": {"ip": "203.0.113.50"}, "destination": {"ip": "192.0.2.10"}, "suricata": {"eve": {"direction": "to_server", "flow": {"src_ip": "203.0.113.50", "dest_ip": "192.0.2.10"}}}}, "expect_entities": [["ip", "203.0.113.50", "src"], ["ip", "192.0.2.10", "dst"]]}]}]}
+      ],
+      "current": [{"template": "suricata", "source": {"event": {"module": "suricata"}, "source": {"ip": "192.0.2.10"}, "destination": {"ip": "203.0.113.50"}, "suricata": {"eve": {"direction": "to_client", "flow": {"src_ip": "203.0.113.50", "dest_ip": "192.0.2.10"}}}}, "expect_entities": [["ip", "192.0.2.10", "src"], ["ip", "203.0.113.50", "dst"]]}],
+      "desired": "같은 공격자의 요청·응답이 한 Incident로 묶인다. flow 목적지가 우리 자산이라 inbound로 읽혀 trusted다",
+      "basis": "D-108: flow 양 끝으로 방향을 읽고 공격자 쪽 IP 키를 고른다. 응답 알럿의 패킷 source.ip(우리 서버)는 키가 되지 않는다",
+      "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "trusted"},
+      "classification": "일치"
+    },
+    {
+      "case": "9b-different-initiators-do-not-share-the-server",
+      "title": "서로 다른 시작 IP의 응답 알럿은 공용 목적지 서버 IP만으로 묶이지 않는다",
+      "input": "B",
+      "assets": [
+        {"type": "ip", "value": "192.0.2.10", "name": "web-01", "criticality": 3, "owner": "플랫폼팀"}
+      ],
+      "peers": [
+        {"name": "peer-a", "tickets": [{"alerts": [{"template": "suricata", "source": {"event": {"module": "suricata"}, "source": {"ip": "192.0.2.10"}, "destination": {"ip": "203.0.113.50"}, "suricata": {"eve": {"direction": "to_client", "flow": {"src_ip": "203.0.113.50", "dest_ip": "192.0.2.10"}}}}, "expect_entities": [["ip", "192.0.2.10", "src"], ["ip", "203.0.113.50", "dst"]]}]}]},
+        {"name": "peer-b", "tickets": [{"alerts": [{"template": "suricata", "source": {"event": {"module": "suricata"}, "source": {"ip": "192.0.2.10"}, "destination": {"ip": "198.51.100.60"}, "suricata": {"eve": {"direction": "to_client", "flow": {"src_ip": "198.51.100.60", "dest_ip": "192.0.2.10"}}}}, "expect_entities": [["ip", "192.0.2.10", "src"], ["ip", "198.51.100.60", "dst"]]}]}]}
+      ],
+      "current": [{"template": "suricata", "source": {"event": {"module": "suricata"}, "source": {"ip": "192.0.2.10"}, "destination": {"ip": "203.0.113.77"}, "suricata": {"eve": {"direction": "to_client", "flow": {"src_ip": "203.0.113.77", "dest_ip": "192.0.2.10"}}}}, "expect_entities": [["ip", "192.0.2.10", "src"], ["ip", "203.0.113.77", "dst"]]}],
+      "desired": "세 알럿이 같은 서버(192.0.2.10)를 가리키지만 시작 IP가 모두 달라 후보가 없다. 새 Incident가 된다",
+      "basis": "D-108: 공격자 쪽 IP는 flow가 정하고 우리 서버 IP는 키가 아니다. 이슈 #473 완료 기준의 핵심 보장이다",
+      "expect": {"coverage": "complete", "reason": "no_path", "candidates": [], "llm_called": false, "result": "new"},
+      "strength": {},
+      "classification": "일치"
+    },
+    {
+      "case": "9c-legacy-alert-without-flow-still-matches",
+      "title": "flow가 없는 옛 Alert와 flow가 있는 새 Alert가 섞여도 같은 공격자로 이어진다",
+      "input": "A",
+      "assets": [
+        {"type": "ip", "value": "192.0.2.10", "name": "web-01", "criticality": 3, "owner": "플랫폼팀"}
+      ],
+      "peers": [
+        {"name": "peer", "tickets": [{"alerts": [{"entities": [["ip", "203.0.113.50", "src"], ["ip", "192.0.2.10", "dst"]]}]}]}
+      ],
+      "current": [{"template": "suricata", "source": {"event": {"module": "suricata"}, "source": {"ip": "192.0.2.10"}, "destination": {"ip": "203.0.113.50"}, "suricata": {"eve": {"direction": "to_client", "flow": {"src_ip": "203.0.113.50", "dest_ip": "192.0.2.10"}}}}, "expect_entities": [["ip", "192.0.2.10", "src"], ["ip", "203.0.113.50", "dst"]]}],
+      "desired": "옛 Alert는 패킷 역할과 자산으로 추정해 src가 trusted, 새 Alert는 flow로 같은 IP를 trusted로 내어 묶인다",
+      "basis": "D-108: flow가 없는 Alert는 D-103의 추정 경로 그대로다. 소급 재정규화 없이 혼재가 동작해야 한다",
+      "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer"], "llm_called": true, "result": "new"},
+      "strength": {"peer": "trusted"},
+      "classification": "일치"
+    },
+    {
+      "case": "9d-multi-alert-ticket-keys-every-alert",
+      "title": "알럿이 여러 개인 Ticket은 알럿마다 자기 시작 IP로 후보를 찾는다",
+      "input": "B",
+      "assets": [
+        {"type": "ip", "value": "192.0.2.10", "name": "web-01", "criticality": 3, "owner": "플랫폼팀"}
+      ],
+      "peers": [
+        {"name": "peer-a", "tickets": [{"alerts": [{"template": "suricata", "source": {"event": {"module": "suricata"}, "source": {"ip": "192.0.2.10"}, "destination": {"ip": "203.0.113.50"}, "suricata": {"eve": {"direction": "to_client", "flow": {"src_ip": "203.0.113.50", "dest_ip": "192.0.2.10"}}}}, "expect_entities": [["ip", "192.0.2.10", "src"], ["ip", "203.0.113.50", "dst"]]}]}]},
+        {"name": "peer-b", "tickets": [{"alerts": [{"template": "suricata", "source": {"event": {"module": "suricata"}, "source": {"ip": "192.0.2.10"}, "destination": {"ip": "198.51.100.60"}, "suricata": {"eve": {"direction": "to_client", "flow": {"src_ip": "198.51.100.60", "dest_ip": "192.0.2.10"}}}}, "expect_entities": [["ip", "192.0.2.10", "src"], ["ip", "198.51.100.60", "dst"]]}]}]}
+      ],
+      "current": [{"template": "suricata", "source": {"event": {"module": "suricata"}, "source": {"ip": "192.0.2.10"}, "destination": {"ip": "203.0.113.50"}, "suricata": {"eve": {"direction": "to_client", "flow": {"src_ip": "203.0.113.50", "dest_ip": "192.0.2.10"}}}}, "expect_entities": [["ip", "192.0.2.10", "src"], ["ip", "203.0.113.50", "dst"]]}, {"template": "suricata", "source": {"event": {"module": "suricata"}, "source": {"ip": "192.0.2.10"}, "destination": {"ip": "198.51.100.60"}, "suricata": {"eve": {"direction": "to_client", "flow": {"src_ip": "198.51.100.60", "dest_ip": "192.0.2.10"}}}}, "expect_entities": [["ip", "192.0.2.10", "src"], ["ip", "198.51.100.60", "dst"]]}],
+      "desired": "두 알럿의 시작 IP가 달라 두 Incident가 모두 후보가 된다. 하나를 임의로 고르지 않는다",
+      "basis": "D-103: read_graph는 Ticket의 Alert마다 seed를 만들어 키 합집합으로 조회한다. D-108은 그 키를 flow로 고르게만 바꾼다",
+      "expect": {"coverage": "complete", "reason": "paths_found", "candidates": ["peer-a", "peer-b"], "llm_called": true, "result": "new"},
+      "strength": {"peer-a": "trusted", "peer-b": "trusted"},
+      "classification": "일치"
     }
   ]
 }

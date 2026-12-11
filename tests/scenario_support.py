@@ -137,7 +137,9 @@ def _ticket(
         {
             "id": ticket_id,
             "title": f"{case} {label}",
-            "origin": "auto",
+            # 알럿이 여러 개인 Ticket은 origin이 scenario여야 한다
+            # (마이그레이션 0111의 tickets_origin_alert_count_check, D-091).
+            "origin": "scenario" if len(alert_ids) > 1 else "auto",
             "status": status,
             "alert_ids": alert_ids,
             "hunt_id": None,

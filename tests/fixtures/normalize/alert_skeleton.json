@@ -893,6 +893,106 @@
     }
   },
   {
+    "case": "suricata_flow_to_server",
+    "original": {
+      "_id": "flow-to-server-1",
+      "_source": {
+        "@timestamp": "2026-11-13T00:00:00.000Z",
+        "event": {"module": "suricata"},
+        "source": {"ip": "198.51.100.7"},
+        "destination": {"ip": "192.0.2.20"},
+        "suricata": {"eve": {"direction": "to_server", "flow": {"src_ip": "198.51.100.7", "dest_ip": "192.0.2.20"}}},
+        "kibana.alert.uuid": "flow-to-server-1",
+        "kibana.alert.original_time": "2026-11-13T00:00:00.000Z",
+        "kibana.alert.severity": "low",
+        "kibana.alert.rule.name": "Synthetic detection",
+        "kibana.alert.rule.rule_id": "rule-1"
+      }
+    },
+    "expect": {
+      "source": "suricata", "outcome": "ok", "error_code": null, "missing_fields": [],
+      "class_uid": 2004, "time": "2026-11-13T00:00:00.000Z", "start_time": "2026-11-13T00:00:00.000Z",
+      "severity": 2, "rule_id": "rule-1", "title": "Synthetic detection", "message": "Synthetic detection", "attacks": [],
+      "entities": [["ip", "198.51.100.7", "src"], ["ip", "192.0.2.20", "dst"]],
+      "details": {"source_kind": "suricata", "flow": {"src": "198.51.100.7", "dst": "192.0.2.20", "src_field": "suricata.eve.flow.src_ip", "dst_field": "suricata.eve.flow.dest_ip"}}
+    }
+  },
+  {
+    "case": "suricata_flow_to_client_flipped",
+    "original": {
+      "_id": "flow-to-client-1",
+      "_source": {
+        "@timestamp": "2026-11-13T00:00:00.000Z",
+        "event": {"module": "suricata"},
+        "source": {"ip": "192.0.2.20"},
+        "destination": {"ip": "198.51.100.7"},
+        "suricata": {"eve": {"direction": "to_client", "flow": {"src_ip": "198.51.100.7", "dest_ip": "192.0.2.20"}}},
+        "kibana.alert.uuid": "flow-to-client-1",
+        "kibana.alert.original_time": "2026-11-13T00:00:00.000Z",
+        "kibana.alert.severity": "low",
+        "kibana.alert.rule.name": "Synthetic detection",
+        "kibana.alert.rule.rule_id": "rule-1"
+      }
+    },
+    "expect": {
+      "source": "suricata", "outcome": "ok", "error_code": null, "missing_fields": [],
+      "class_uid": 2004, "time": "2026-11-13T00:00:00.000Z", "start_time": "2026-11-13T00:00:00.000Z",
+      "severity": 2, "rule_id": "rule-1", "title": "Synthetic detection", "message": "Synthetic detection", "attacks": [],
+      "entities": [["ip", "192.0.2.20", "src"], ["ip", "198.51.100.7", "dst"]],
+      "details": {"source_kind": "suricata", "flow": {"src": "198.51.100.7", "dst": "192.0.2.20", "src_field": "suricata.eve.flow.src_ip", "dst_field": "suricata.eve.flow.dest_ip"}}
+    }
+  },
+  {
+    "case": "suricata_flow_one_sided",
+    "original": {
+      "_id": "flow-one-sided-1",
+      "_source": {
+        "@timestamp": "2026-11-13T00:00:00.000Z",
+        "event": {"module": "suricata"},
+        "source": {"ip": "198.51.100.7"},
+        "destination": {"ip": "192.0.2.20"},
+        "suricata": {"eve": {"flow": {"src_ip": "198.51.100.7"}}},
+        "kibana.alert.uuid": "flow-one-sided-1",
+        "kibana.alert.original_time": "2026-11-13T00:00:00.000Z",
+        "kibana.alert.severity": "low",
+        "kibana.alert.rule.name": "Synthetic detection",
+        "kibana.alert.rule.rule_id": "rule-1"
+      }
+    },
+    "expect": {
+      "source": "suricata", "outcome": "ok", "error_code": null, "missing_fields": [],
+      "class_uid": 2004, "time": "2026-11-13T00:00:00.000Z", "start_time": "2026-11-13T00:00:00.000Z",
+      "severity": 2, "rule_id": "rule-1", "title": "Synthetic detection", "message": "Synthetic detection", "attacks": [],
+      "entities": [["ip", "198.51.100.7", "src"], ["ip", "192.0.2.20", "dst"]],
+      "details": {"source_kind": "suricata"}
+    }
+  },
+  {
+    "case": "suricata_flow_malformed_ip",
+    "original": {
+      "_id": "flow-malformed-1",
+      "_source": {
+        "@timestamp": "2026-11-13T00:00:00.000Z",
+        "event": {"module": "suricata"},
+        "source": {"ip": "198.51.100.7"},
+        "destination": {"ip": "192.0.2.20"},
+        "suricata": {"eve": {"flow": {"src_ip": "198.51.100.7", "dest_ip": "203.0.113.999"}}},
+        "kibana.alert.uuid": "flow-malformed-1",
+        "kibana.alert.original_time": "2026-11-13T00:00:00.000Z",
+        "kibana.alert.severity": "low",
+        "kibana.alert.rule.name": "Synthetic detection",
+        "kibana.alert.rule.rule_id": "rule-1"
+      }
+    },
+    "expect": {
+      "source": "suricata", "outcome": "ok", "error_code": null, "missing_fields": [],
+      "class_uid": 2004, "time": "2026-11-13T00:00:00.000Z", "start_time": "2026-11-13T00:00:00.000Z",
+      "severity": 2, "rule_id": "rule-1", "title": "Synthetic detection", "message": "Synthetic detection", "attacks": [],
+      "entities": [["ip", "198.51.100.7", "src"], ["ip", "192.0.2.20", "dst"]],
+      "details": {"source_kind": "suricata"}
+    }
+  },
+  {
     "case": "modsecurity_noise_rules_preserved",
     "original": {
       "_id": "modsecurity_noise_rules_preserved",

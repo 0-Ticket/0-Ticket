@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from soc.contracts import to_epoch_ms
 from soc.contracts.alert import alert_rule_id, alert_severity, alert_time, alert_title
 from soc.contracts.event import EMPTY_SUMMARY, event_class, event_summary, event_time
+from soc.entities import normalize_entity_value
 from soc.ids import new_id
 from soc.normalize.errors import NormalizeError
 from soc.normalize.event_tables import load_event_tables, summary_text
@@ -27,7 +28,7 @@ from soc.normalize.tables import (
     load_tables,
     matching_source,
 )
-from soc.normalize.transforms import HTTP_ACTIVITY_IDS
+from soc.normalize.transforms import HTTP_ACTIVITY_IDS, is_ip
 from soc.tools.local_intel import normalize_technique_id
 
 if TYPE_CHECKING:
@@ -77,6 +78,11 @@ OBSERVABLE_TYPE_IDS = {
     "process": 9,
 }
 ANALYTIC_RULE = 1
+# Suricata 연결 양 끝의 원본 경로. details.flow에 값과 함께 이 이름을 남긴다(#473, D-108).
+_SURICATA_FLOW_FIELDS = (
+    ("src", "suricata.eve.flow.src_ip"),
+    ("dst", "suricata.eve.flow.dest_ip"),
+)
 # common 표에서 값을 얻지 못하면 해석할 수 없는 알럿으로 보고 폴백하는 target과 사유(D-059).
 # 순서대로 본다
 _FALLBACK_TARGETS = (
@@ -320,7 +326,7 @@ def _nested(values: dict[str, Any]) -> dict[str, Any]:
 
 
 def _direction_details(raw: RawRow, alert_source: str) -> dict[str, Any]:
-    """L2 분류가 방향을 읽는 데 쓰는 값만 details에 남긴다(#453, D-103).
+    """L2 분류가 방향을 읽는 데 쓰는 값만 details에 남긴다(#453, D-103, #473, D-108).
 
     `role`은 공격자 쪽을 뜻하지 않는다. GuardDuty의 OUTBOUND에서는 `src`가 우리 자산이고 상대는
     `dst`다. 분류가 뒤늦게 알 수 없는 값이라 정규화가 남긴다.
@@ -337,7 +343,30 @@ def _direction_details(raw: RawRow, alert_source: str) -> dict[str, Any]:
         )
         if direction in ("INBOUND", "OUTBOUND"):
             details["network_direction"] = direction.lower()
+    if alert_source == "suricata" and (flow := _suricata_flow(raw)) is not None:
+        details["flow"] = flow
     return details
+
+
+def _suricata_flow(raw: RawRow) -> dict[str, str] | None:
+    """Suricata 연결의 양 끝. 둘 다 유효한 IP일 때만 남긴다(#473, D-108).
+
+    연결을 시작한 쪽은 `flow.src_ip`다. 응답 쪽 알럿(`direction`이 `to_client`)에서는 패킷
+    `source.ip`가 우리 서버로 뒤집히므로 패킷 양 끝만으로는 어느 쪽이 시작했는지 알 수 없다.
+    방향 보정에 양 끝이 다 필요하니, 한쪽만 있거나 IP 형식이 아니면 추측하지 않고 키를 넣지 않는다.
+    값이 없어도 알럿은 partial·fallback이 되지 않는다(엔티티는 패킷 양 끝이 그대로 만든다).
+
+    Args:
+        raw: kind가 alert이고 소스가 suricata인 원본.
+    """
+    flow: dict[str, str] = {}
+    for key, path in _SURICATA_FLOW_FIELDS:
+        value = _read(raw.original, path)
+        if not isinstance(value, str) or not is_ip(value.strip()):
+            return None
+        flow[key] = normalize_entity_value("ip", value)
+        flow[f"{key}_field"] = path
+    return flow
 
 
 def _detect_source(hit: dict[str, Any]) -> str:
