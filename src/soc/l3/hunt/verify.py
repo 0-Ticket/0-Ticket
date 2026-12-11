@@ -23,7 +23,7 @@ from soc.l3.hunt import store
 from soc.l3.hunt.prompts import load_prompt
 from soc.l3.hunt.settings import ConfigError, HuntSettings, lookback_window, read_hunt_settings
 from soc.ticketing import clean_title
-from soc.tools.confirmed_cases import shape_input_case
+from soc.tools.confirmed_cases import SEARCH_CONFIRMED_CASES, shape_input_case
 
 logger = logging.getLogger(__name__)
 
@@ -252,18 +252,32 @@ def database_url_from_env() -> str:
     return url
 
 
-def build_worker(config: dict[str, Any]) -> HuntVerifier:
-    """실행기 등록 함수(#215). config는 설정 전체이고 [l3]와 [tools.siem]을 읽는다."""
-    siem = config.get("tools", {}).get("siem", {})
+def build_worker(
+    config: dict[str, Any],
+    *,
+    database_url: str | None = None,
+    run: Run = run_agent,
+    clock: Callable[[], datetime] = _utcnow,
+) -> HuntVerifier:
+    """실행기 등록 함수(#215)이고 수동 명령(soc.l3 hunt)도 이것으로 만든다(#466).
+
+    config는 설정 전체이고 [l3]·[tools]를 읽는다. database_url이 없으면 환경변수에서 읽는다.
+    """
+    tools = config.get("tools", {})
+    siem = tools.get("siem", {})
     evidence_profile = siem.get("evidence_siem_profile", "")
     if not isinstance(evidence_profile, str) or not evidence_profile:
         raise ConfigError("[tools.siem] evidence_siem_profile이 필요하다")
+    # 도구를 L3 목록에서 빼면 기동 도구 검사가 이 표를 보지 않지만, 인용 Case 입력은 읽는다
+    SEARCH_CONFIRMED_CASES.check_config(tools)
     return HuntVerifier(
-        database_url_from_env(),
+        database_url or database_url_from_env(),
         read_hunt_settings(config.get("l3", {})),
+        run=run,
+        clock=clock,
         siem_config=dict(siem),
         evidence_profile=evidence_profile,
-        tools_config=config.get("tools", {}),
+        tools_config=tools,
     )
 
 

@@ -16,8 +16,9 @@ from soc.l3.hunt import store
 from soc.l3.hunt.generate import collect_and_hypothesize, format_hypothesize
 from soc.l3.hunt.hypothesize import Run
 from soc.l3.hunt.settings import ConfigError, read_hunt_settings
-from soc.l3.hunt.verify import HuntVerifier
+from soc.l3.hunt.verify import build_worker as build_verifier
 from soc.l3.intel import collect as intel
+from soc.tools import ToolConfigError
 
 STATUSES = ("confirmed", "rejected", "inconclusive", "pending", "failed")
 
@@ -27,7 +28,7 @@ def _utcnow() -> datetime:
 
 
 def run_hunt(
-    l3: dict[str, Any],
+    config: dict[str, Any],
     database_url: str | None,
     *,
     run: Run = run_agent,
@@ -36,6 +37,8 @@ def run_hunt(
     out: Callable[[str], None] = print,
     err: Callable[[str], None] = print,
 ) -> int:
+    """config는 설정 전체다. 도구 공유 서비스는 부르는 쪽(soc.l3.__main__)이 먼저 준비한다."""
+    l3 = config.get("l3", {})
     try:
         settings = read_hunt_settings(l3)
         intel_settings = intel.read_settings(l3) if settings.collect_before else None
@@ -44,6 +47,15 @@ def run_hunt(
         return 2
     if not database_url:
         err("환경변수 DATABASE_URL이 없다. .env.example을 참고해 설정한다.")
+        return 2
+    # 실행기와 같은 곳에서 만든다. 설정이 틀리면 수집·모델 호출 전에 끝난다(#466)
+    try:
+        verifier = build_verifier(config, database_url=database_url, run=run, clock=clock)
+    except ConfigError as exc:
+        err(f"설정 오류: {exc}")
+        return 2
+    except ToolConfigError as exc:
+        err(f"도구 설정 오류: {exc}")
         return 2
 
     try:
@@ -59,7 +71,6 @@ def run_hunt(
                 out=out,
             )
             out(format_hypothesize(made, settings.attack_version))
-            verifier = HuntVerifier(database_url, settings, run=run, clock=clock)
             hunt_ids = verifier.poll(None)
             for hunt_id in hunt_ids:
                 verifier.handle(hunt_id)

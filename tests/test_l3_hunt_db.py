@@ -6,6 +6,7 @@ run_task + 가짜 모델 + 가짜 도구(레지스트리, #211)는 Agent Log·da
 """
 
 import copy
+import functools
 import json
 import secrets
 from collections.abc import Callable, Iterator
@@ -29,17 +30,20 @@ from tool_helpers import parse
 from soc.agent import AgentResult, AgentTask
 from soc.agent.agent_log import MemoryLogSink, PostgresLogSink
 from soc.agent.config import load_config as load_agent_config
+from soc.agent.config import load_full_config
 from soc.agent.runner import run_task
 from soc.contracts import to_datetime, validate_contract
 from soc.db.migrate import migrate
-from soc.ids import new_id
+from soc.evidence import issue
+from soc.ids import new_id, siem_ref_key
 from soc.l3.config import load_config
 from soc.l3.hunt import store
+from soc.l3.hunt import verify as verify_module
 from soc.l3.hunt.command import run_hunt
 from soc.l3.hunt.hypothesize import hypothesize
 from soc.l3.hunt.prompts import load_prompt
 from soc.l3.hunt.settings import HuntSettings, read_hunt_settings
-from soc.l3.hunt.verify import HuntVerifier
+from soc.l3.hunt.verify import HuntVerifier, build_worker
 from soc.normalize.config import Settings as NormalizeSettings
 from soc.normalize.mapping import with_derived_columns, with_derived_event_columns
 from soc.normalize.run import run as normalize_run
@@ -1099,11 +1103,16 @@ def no_client(*_: Any) -> httpx.Client:
     raise AssertionError("collect_before = false인데 수집을 했다")
 
 
+def hunt_config(**hunt: Any) -> dict[str, Any]:
+    """수동 명령이 받는 전체 설정(#466)."""
+    config = load_full_config()
+    config["l3"]["hunt"] = {**config["l3"]["hunt"], **hunt}
+    return config
+
+
 def command(db: str | None, run: FakeRun, output: Output, **hunt: Any) -> int:
-    l3 = load_config()["l3"]
-    l3 = {**l3, "hunt": {**l3["hunt"], "collect_before": False, **hunt}}
     return run_hunt(
-        l3,
+        hunt_config(**{"collect_before": False, **hunt}),
         db,
         run=run,
         client_factory=no_client,
@@ -1161,9 +1170,8 @@ def test_command_collects_first_and_survives_collect_failure(db: str) -> None:
 
         return httpx.Client(transport=httpx.MockTransport(handler))
 
-    l3 = load_config()["l3"]
     code = run_hunt(
-        {**l3, "hunt": {**l3["hunt"], "collect_before": True}},
+        hunt_config(collect_before=True),
         db,
         run=run,
         client_factory=failing_web,
@@ -1205,6 +1213,65 @@ def test_command_db_error_exits_1_without_address(db: str) -> None:
     assert code == 1
     assert "s3cret-value" not in output.text()
     assert "127.0.0.1" not in output.text()
+
+
+# SIEM 근거 발급과 run 뒤 예외(#466)
+
+SECRET = "공격자가 쓴 문장일 수 있는 메시지"
+
+
+def broken(exc_type: type[Exception]) -> Callable[..., Any]:
+    def raise_it(*_: Any, **__: Any) -> Any:
+        raise exc_type(SECRET)
+
+    return raise_it
+
+
+def built_verifier(db: str, run: Callable[[AgentTask], AgentResult]) -> HuntVerifier:
+    """실행기와 수동 명령이 쓰는 build_worker로 만든 검증기."""
+    return build_worker(load_full_config(), database_url=db, run=run, clock=lambda: NOW)
+
+
+def confirmed() -> AgentResult:
+    return ok(verification("confirmed", 0.9, [ALT_1]))
+
+
+def read(conn: psycopg.Connection, hunt_id: str) -> dict[str, Any]:
+    hunt = store.read_hunt(conn, hunt_id)
+    assert hunt is not None
+    return hunt
+
+
+def test_command_issues_cited_siem_documents_and_finishes(
+    db: str, conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document = scenario("siem_document")
+    index, doc_id = document["_index"], document["_id"]
+    key = siem_ref_key(f"{index}/{doc_id}")
+
+    def fetch(_siem: Any, got_index: str, got_id: str) -> dict[str, Any]:
+        assert (got_index, got_id) == (index, doc_id)
+        return document
+
+    # issue()의 fetch 기본값은 함수를 정의할 때 묶여서, 검증기가 부르는 이름을 감싼다
+    monkeypatch.setattr(verify_module, "issue", functools.partial(issue, fetch=fetch))
+    hunt_id = add_hunt(conn)
+    cited = ok(verification("confirmed", 0.9, [], siem_refs=[key]))
+    cited.cited_siem_refs = {key: (index, doc_id)}
+
+    code = command(db, FakeRun(ok({"hypotheses": []}), cited), Output())
+
+    assert code == 0
+    hunt = read(conn, hunt_id)
+    validate_contract("hunt", hunt)
+    assert hunt["status"] == "confirmed"
+    (event_id,) = hunt["evidence_ids"]
+    assert event_id.startswith("evt_")
+    row = conn.execute(
+        "SELECT r.siem_profile FROM events e JOIN raw_records r ON r.id = e.raw_id WHERE e.id = %s",
+        (event_id,),
+    ).fetchone()
+    assert row == ("elk-evidence",)
 
 
 # 검증 run이 읽은 Case의 기록(#393, D-088)

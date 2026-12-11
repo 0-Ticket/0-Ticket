@@ -1,0 +1,8 @@
+# 도구를 L3 목록에서 뺐는데 표가 틀린 설정. 기동 도구 검사는 이 표를 보지 않지만 검증 입력의 인용
+# Case(shape_input_case)는 읽는다(#466)
+[tools.allowed]
+l3_hypothesize = ["get_cve"]
+l3_verify = ["get_alert"]
+
+[tools.confirmed_cases]
+result_max_chars = 0
