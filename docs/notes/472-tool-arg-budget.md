@@ -39,7 +39,7 @@ supersedes: []
 ## 확인 방법
 
 - `uv run ruff format --check .`, `uv run ruff check .`: 통과
-- `PYTHONUTF8=1 uv run pytest`: 3,944 통과, 56 실패(위 `config/local.toml` 원인의 ingest 테스트만), 1,095 deselected
+- `PYTHONUTF8=1 uv run pytest`: 3,944 통과, 56 실패(위 `config/local.toml` 원인의 ingest 테스트만), 1,095 deselected. 이 브랜치를 `config/local.toml` 없는 깨끗한 작업 트리로 꺼내 그 두 파일을 돌리면 58건 모두 통과
 - 관련 테스트 묶음 563건 통과
 - `uv run pytest -m "db or qdrant"`(로컬 PostgreSQL·Qdrant): 1,073 통과. `tests/test_l2_branch_db.py` 107건 포함
 - 주요 테스트
@@ -47,4 +47,4 @@ supersedes: []
   - `tests/test_tools_siem.py`: `test_siem_check_reports_reason_and_defined_arg`, `test_siem_too_many_filters_reports_reason`
   - `tests/test_agent_tool_budget.py`: `test_budget_includes_tool_definitions`, `test_first_call_size_matches_what_the_run_checks`, `test_first_call_size_with_broken_tool_config_counts_zero_tool_chars`, `test_first_call_size_makes_no_network_or_db_calls` 등 9건
   - `tests/test_pipeline_norm.py`: `test_the_llm_probe_sends_a_fixed_ping_without_any_token_limit`
-- 실제 LLM 시작 점검(개발 DB에 등록된 연결, 단계는 띄우지 않고 `run_checks`만): 변경 전 코드(`origin/main`)는 `llm` FAIL(`BadRequestError`), 변경 후 `llm` OK. 같은 실행에서 `migrations`는 개발 DB에 #458 마이그레이션 1건이 적용되지 않아 FAIL이었다(이 이슈와 무관).
+- 실제 LLM 시작 점검(개발 DB에 등록된 연결, 단계는 띄우지 않고 `run_checks`만): 변경 전 코드(`origin/main`)는 `llm` FAIL(`BadRequestError`), 변경 후 `llm` OK. 같은 실행에서 `migrations`는 개발 DB에 #458 마이그레이션 1건이 적용되지 않아 FAIL이었다(이 이슈와 무관). 개발 DB에 그 마이그레이션을 적용한 뒤 다시 점검하니 8개 항목 모두 OK였다.
