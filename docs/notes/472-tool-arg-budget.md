@@ -35,7 +35,6 @@ supersedes: []
 - **L2 체크포인트 상한(#458)도 78,000으로 커졌다.** `max_input_chars`를 따라간다.
 - **Agent Log tool 줄 `input`에는 원래부터 모델이 보낸 인자가 그대로 남는다.** 이번 변경은 모델 문구·`output`·`details`에 값이 없게 한 것이다.
 - **로컬 검사 환경.** Windows(cp949)에서는 `PYTHONUTF8=1` 없이 pytest 수집이 깨진다. 커밋되지 않는 `config/local.toml`이 있으면 `tests/ingest/unit/test_config.py`·`test_main_warnings.py` 56건이 실패한다(깨끗한 `origin/main` 작업 트리에서는 통과. 이 이슈와 무관).
-- 확인하지 못한 것: 실제 LLM에서 `python -m soc.pipeline`의 `llm` 점검.
 
 ## 확인 방법
 
@@ -48,3 +47,4 @@ supersedes: []
   - `tests/test_tools_siem.py`: `test_siem_check_reports_reason_and_defined_arg`, `test_siem_too_many_filters_reports_reason`
   - `tests/test_agent_tool_budget.py`: `test_budget_includes_tool_definitions`, `test_first_call_size_matches_what_the_run_checks`, `test_first_call_size_with_broken_tool_config_counts_zero_tool_chars`, `test_first_call_size_makes_no_network_or_db_calls` 등 9건
   - `tests/test_pipeline_norm.py`: `test_the_llm_probe_sends_a_fixed_ping_without_any_token_limit`
+- 실제 LLM 시작 점검(개발 DB에 등록된 연결, 단계는 띄우지 않고 `run_checks`만): 변경 전 코드(`origin/main`)는 `llm` FAIL(`BadRequestError`), 변경 후 `llm` OK. 같은 실행에서 `migrations`는 개발 DB에 #458 마이그레이션 1건이 적용되지 않아 FAIL이었다(이 이슈와 무관).
