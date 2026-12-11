@@ -1,11 +1,12 @@
 """L2 Incident 분석의 근거 평탄화와 조회 구간을 확인한다."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from soc.contracts import validate_contract
+from soc.contracts import ContractError, validate_contract
 from soc.l2.analyze import worker as analyze_worker
 from soc.l2.analyze.context import AnalyzeContext, calculate_window
 from soc.l2.analyze.store import build_records
@@ -18,6 +19,7 @@ from soc.l2.analyze.tasks import (
 from soc.l2.analyze.worker import should_retry_report, summarize_lookup
 
 FIXTURE = Path(__file__).parent / "fixtures" / "l2" / "analyze.json"
+RECOVERY_FIXTURE = FIXTURE.with_name("analysis_recovery.json")
 LOOKUP_FIXTURE = Path(__file__).parent / "fixtures" / "l2" / "lookup.json"
 INCIDENT_ID = "inc_01a19f93-1150-7000-8000-000000000003"
 WINDOW = {"from": 1793750000000, "to": 1793765000000}
@@ -29,6 +31,10 @@ def sample() -> dict:
 
 def lookup_sample() -> dict:
     return json.loads(LOOKUP_FIXTURE.read_text(encoding="utf-8"))
+
+
+def recovery_sample() -> dict:
+    return json.loads(RECOVERY_FIXTURE.read_text(encoding="utf-8"))
 
 
 def test_lookup_accepts_zero_hits_and_distinguishes_hidden_hits() -> None:
@@ -277,6 +283,34 @@ def test_build_records_without_recommendations_makes_no_proposals() -> None:
     assert proposals == []
 
 
+@pytest.mark.parametrize("case", list(recovery_sample()["contract_cases"]))
+def test_storage_requires_inconclusive_for_empty_findings_or_evidence(case: str) -> None:
+    data = sample()
+    overrides = recovery_sample()["contract_cases"][case]
+    findings = {**data["findings"], **overrides["findings"], "siem_refs": []}
+    analysis = {**data["analysis"], **overrides["analysis"]}
+    validate_contract("incident_findings", findings)
+    validate_contract("incident_analysis", analysis)
+    kwargs = {
+        "analysis_round": 1,
+        "findings": findings,
+        "attack_names": {"T1059.001": "PowerShell"},
+        "now_ms": 1_793_678_580_000,
+    }
+
+    with pytest.raises(ContractError) as error:
+        build_records(INCIDENT_ID, analysis=analysis, **kwargs)
+
+    assert error.value.name == "incident_artifact"
+    artifact, _, _ = build_records(
+        INCIDENT_ID, analysis={**analysis, "verdict": "inconclusive"}, **kwargs
+    )
+    assert artifact["verdict"] == "inconclusive"
+    assert artifact["timeline"] == findings["timeline"]
+    if case == "empty_evidence":
+        assert artifact["evidence_ids"] == []
+
+
 def test_report_prompt_states_title_summary_impact_and_recommendation_rules() -> None:
     task = make_report_task(
         INCIDENT_ID,
@@ -417,6 +451,26 @@ def test_limited_without_a_cut_keeps_everything() -> None:
 
     assert context.limited(3) is context
     assert context.investigate_data()["omitted_tickets"] == 0
+
+
+def test_budget_limit_does_not_count_readable_tickets_as_unreadable() -> None:
+    context = analyze_context(3)
+    missing = tuple(recovery_sample()["missing_ticket_ids"])
+    context = replace(
+        context,
+        incident={
+            **context.incident,
+            "ticket_ids": [*context.incident["ticket_ids"], *missing],
+        },
+        unreadable_tickets=missing,
+    )
+
+    limited = context.limited(1)
+
+    assert limited.unreadable_tickets == missing
+    assert limited.omitted == 2
+    assert len(limited.tickets) == 1
+    assert len(limited.incident["ticket_ids"]) == 5
 
 
 def test_big_incident_input_is_cut_to_the_budget_instead_of_held(

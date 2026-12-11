@@ -142,6 +142,38 @@ def test_rate_limited_report_after_its_retry_is_not_a_failure(
     assert state(database_url, incident_id) == ("analyzing", 0, 0)
 
 
+def test_rate_limited_report_keeps_the_checkpoint_and_next_round_reports_only(
+    incident: tuple[str, str, dict[str, Any]],
+) -> None:
+    """429 처리(D-106)와 #460 체크포인트가 만나는 곳: 다음 라운드는 조사를 다시 하지 않는다."""
+    database_url, incident_id, sample = incident
+    investigation, report = analysis_outputs(sample)
+    calls: list[str] = []
+    limited = [True]
+
+    def run(task: AgentTask) -> AgentResult:
+        calls.append(task.task)
+        if task.task == "l2_investigate":
+            return ok(investigation)
+        return failed("rate_limited") if limited[0] else ok(report)
+
+    analyzer = analyze_worker(database_url, run)
+    analyzer.handle(incident_id)
+    assert calls == ["l2_investigate", "l2_report", "l2_report"]
+    assert state(database_url, incident_id) == ("analyzing", 0, 0)
+    with psycopg.connect(database_url) as conn:
+        assert conn.execute(
+            "SELECT resume_round FROM l2_analysis_checkpoints WHERE incident_id = %s",
+            (incident_id,),
+        ).fetchone() == (0,)
+
+    limited[0] = False
+    calls.clear()
+    analyzer.handle(incident_id)
+    assert calls == ["l2_report"]  # 저장된 조사 결과를 다시 쓴다
+    assert state(database_url, incident_id)[:2] == ("awaiting_review", 1)
+
+
 def test_another_result_resets_the_rate_limit_count(
     incident: tuple[str, str, dict[str, Any]],
 ) -> None:

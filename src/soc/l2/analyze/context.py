@@ -96,6 +96,10 @@ class AnalyzeContext:
     bundles: tuple[dict[str, Any], ...] = ()
     # 예산 때문에 입력에서 뺀 Ticket 수
     omitted: int = 0
+    # 연결된 Ticket 중 읽지 못한 ID. 보고 저장에는 개수만 기록한다.
+    unreadable_tickets: tuple[str, ...] = ()
+    # 재사용 키에만 쓴다. 사람이 쓴 반려 사유와 별개로 체크포인트 기준을 고정한다.
+    latest_rejection_id: int | None = None
 
     def investigate_data(self) -> dict[str, Any]:
         return {
@@ -172,8 +176,11 @@ def read_context(
     incident = _contract_row("incident", row)
     if incident["status"] != "analyzing":
         return None
+    if not incident["ticket_ids"]:
+        return None
 
     tickets = []
+    unreadable_tickets = []
     alerts: dict[str, dict[str, Any]] = {}
     events: dict[str, dict[str, Any]] = {}
     hunts: dict[str, dict[str, Any]] = {}
@@ -185,6 +192,7 @@ def read_context(
         try:
             rows = read_branch_data(conn, ticket_id, expected_status="linked")
         except (LookupError, ValueError):
+            unreadable_tickets.append(ticket_id)
             continue
         tickets.append(rows.ticket)
         graph = ticket_graph(rows.ticket, peer_tickets)
@@ -215,12 +223,12 @@ def read_context(
                 "evidence_ids": list(dict.fromkeys(bundle_evidence)),
             }
         )
-    if not tickets:
-        return None
-
     evidence_times = [row["time"] for row in (*alerts.values(), *events.values())]
     window = calculate_window(
-        earliest_ms=min(evidence_times, default=min(ticket["created_at"] for ticket in tickets)),
+        earliest_ms=min(
+            evidence_times,
+            default=min((ticket["created_at"] for ticket in tickets), default=now_ms),
+        ),
         now_ms=now_ms,
         lookback_ms=settings.lookback_ms,
     )
@@ -240,6 +248,7 @@ def read_context(
         for evidence_id in previous_ids:
             if evidence_id in existing:
                 evidence.setdefault(evidence_id, None)
+    rejection, latest_rejection_id = _latest_rejection(conn, incident_id)
     return AnalyzeContext(
         incident=incident,
         tickets=tuple(tickets),
@@ -250,12 +259,14 @@ def read_context(
         ticket_graphs=tuple(ticket_graphs),
         window=window,
         previous_artifact=previous_artifact,
-        rejection=_latest_rejection(conn, incident_id),
+        rejection=rejection,
         evidence_ids=tuple(evidence),
         asset_lookup_failed=asset_failed,
         max_range_days=max_range_days,
         peer_tickets=peer_tickets,
         bundles=tuple(bundles),
+        unreadable_tickets=tuple(unreadable_tickets),
+        latest_rejection_id=latest_rejection_id,
     )
 
 
@@ -273,7 +284,9 @@ def _previous_artifact(conn: psycopg.Connection, incident_id: str) -> dict[str, 
     return validate_contract("incident_artifact", data).model_dump(mode="json")
 
 
-def _latest_rejection(conn: psycopg.Connection, incident_id: str) -> dict[str, Any] | None:
+def _latest_rejection(
+    conn: psycopg.Connection, incident_id: str
+) -> tuple[dict[str, Any] | None, int | None]:
     """가장 최근 검토가 반려이고 그 뒤에 성공한 Artifact가 아직 없을 때만 사유(또는 사실)를 낸다.
 
     실패한 재시도는 Artifact가 없어 사유가 유지되고, 성공한 재분석이나 승인 뒤에는 나오지 않는다.
@@ -281,7 +294,7 @@ def _latest_rejection(conn: psycopg.Connection, incident_id: str) -> dict[str, A
     """
     with conn.cursor(row_factory=dict_row) as cursor:
         row = cursor.execute(
-            "SELECT r.reason, r.created_at FROM incident_reviews r "
+            "SELECT r.id, r.reason, r.created_at FROM incident_reviews r "
             "WHERE r.incident_id = %s AND r.decision = 'reject' "
             "AND r.id = (SELECT max(id) FROM incident_reviews WHERE incident_id = %s) "
             "AND NOT EXISTS (SELECT 1 FROM incident_artifacts a "
@@ -289,5 +302,8 @@ def _latest_rejection(conn: psycopg.Connection, incident_id: str) -> dict[str, A
             (incident_id, incident_id),
         ).fetchone()
     if row is None:
-        return None
-    return {"reason": row["reason"], "decided_at": to_epoch_ms(row["created_at"])}
+        return None, None
+    return (
+        {"reason": row["reason"], "decided_at": to_epoch_ms(row["created_at"])},
+        row["id"],
+    )

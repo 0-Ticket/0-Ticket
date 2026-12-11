@@ -27,7 +27,7 @@ supersedes: []
 
 - lock은 handle이 연 연결의 세션에 걸리고 연결을 닫으면 풀린다. 연결 풀을 넣으면 반환 전에 `pg_advisory_unlock`을 불러야 한다(`claim.py` 설명).
 - L1 handle 안에서 예외가 나면 첫 연결이 닫혀 lock이 풀린 뒤 새 연결로 실패를 기록한다(기존 구조). 그 짧은 틈에 다른 프로세스가 같은 건을 잡을 수 있다. 실패 기록은 행 잠금으로 직렬화되어 횟수는 잃지 않는다.
-- L2 보고 단계의 429(즉시 1회 재시도 뒤에도)는 다음 라운드에 조사부터 다시 한다. 조사 run 비용이 다시 든다.
+- L2 보고 단계의 429(즉시 1회 재시도 뒤에도)는 실패로 세지 않고 다음 라운드에 다시 한다. #460의 조사 체크포인트가 저장돼 있으면 다음 라운드는 보고만 다시 한다(체크포인트가 크기 초과로 저장되지 않았으면 조사부터).
 - 429 횟수는 프로세스 메모리에 있어 재기동하면 0이다. `soc.agent`와 `soc.pipeline`을 함께 띄우면 각자 센다.
 - `concurrency`는 모든 단계 표에서 읽고 검사하지만 `concurrent = True`인 워커(L1 판정, L2 분석)에만 효과가 있다.
 - 한 프로세스 안에서는 한 번의 poll이 같은 ID를 두 번 주지 않으므로, 같은 건이 두 번 처리될 위험은 프로세스 사이(`soc.agent`와 `soc.pipeline`을 함께 띄울 때)다. 테스트는 다른 연결이 lock을 쥔 경우와 두 handle이 동시에 들어온 경우로 이를 대신한다.
@@ -39,6 +39,15 @@ supersedes: []
 |---|---|---|---|---|---|
 | 1 | (서버 확인 전) | | | | |
 | 2 또는 3 | (서버 확인 전) | | | | |
+
+## main(#460) 병합
+
+- 2026-12-11 `origin/main` 9cbce82(#460, L2 분석 복구)를 이 브랜치에 merge했다(rebase 아님). 충돌은 `src/soc/l2/analyze/worker.py` 하나다.
+- 합친 방식: #460의 `handle` 본문(FOR UPDATE 트랜잭션 안 문맥 읽기, 체크포인트 재사용·저장, `unreadable_tickets`, 새 `_save_failure` 인자)을 그대로 `_analyze`로 옮기고, #464 변경만 다시 얹었다. 연결 직후 advisory lock(못 잡으면 아무것도 안 함), 조사·보고의 `cancelled`·`rate_limited` 반환 표식, 이를 보고 429 횟수를 0으로 돌리는 바깥 `handle`, `concurrent = True`.
+- 두 잠금의 관계: advisory lock은 세션 단위로 handle 전체를 쥐고, #460의 `FOR UPDATE`는 트랜잭션마다 행을 쥔다. 같은 연결에서 순서가 늘 advisory lock → 행 잠금이라 서로 막지 않는다.
+- 공통 계약(스키마·테이블)은 바꾸지 않았다. `docs/decisions.md`는 main이 건드리지 않아 번호 충돌이 없다(D-105·D-106 그대로).
+- 새 테스트: `test_rate_limited_report_keeps_the_checkpoint_and_next_round_reports_only`(보고 429 뒤 체크포인트가 남고 다음 라운드는 보고만 부른다).
+- #460 테스트 5건(`tests/test_l2_branch_db.py`의 `test_repeat_investigation_cannot_overwrite_a_checkpoint_from_another_worker` 2건, `test_old_report_cannot_consume_another_workers_newer_checkpoint` 3건)은 첫 워커의 run 안에서 같은 Incident에 둘째 워커 handle을 불러 경쟁을 흉내 낸다. lock 뒤로는 둘째 handle이 아무것도 하지 않아 실패했다. assert는 그대로 두고, 안쪽 "다른 워커" 호출만 `handle_without_lock`(그 호출 동안만 `try_claim`이 True)으로 감쌌다. lock을 쥐지 않은 작업(구버전 프로세스, 연결이 끊긴 뒤의 틈)에 대한 #460 체크포인트 방어를 계속 검사하기 위해서다. lock이 있을 때 둘째 handle이 건너뛰는 것은 #464 테스트(`test_same_incident_is_analyzed_once_by_two_concurrent_handles`, `test_incident_locked_by_another_connection_…`)가 그대로 검사한다.
 
 ## 확인 방법
 

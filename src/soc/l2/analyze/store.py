@@ -1,5 +1,6 @@
 """L2 Incident 분석 결과와 실패 라운드를 원자적으로 저장한다."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -7,7 +8,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from soc.contracts import to_datetime, validate_contract
+from soc.contracts import ContractError, Violation, to_datetime, validate_contract
 from soc.entities import normalize_entity_value
 from soc.ids import new_id
 from soc.l2.analyze.tasks import analysis_citations, findings_citations
@@ -21,6 +22,10 @@ class SaveResult:
     dropped_techniques: int = 0
 
 
+class InputKeyValidationError(Exception):
+    """The current input key could not be checked before a successful save."""
+
+
 def build_records(
     incident_id: str,
     *,
@@ -30,6 +35,13 @@ def build_records(
     attack_names: dict[str, str],
     now_ms: int,
 ) -> tuple[dict[str, Any], list[dict[str, Any]], int]:
+    if (not findings["timeline"] or not analysis_citations(analysis)) and analysis["verdict"] != (
+        "inconclusive"
+    ):
+        raise ContractError(
+            "incident_artifact",
+            [Violation("verdict", "inconclusive_when_timeline_or_report_citations_are_empty")],
+        )
     techniques = [
         {**item, "name": attack_names[item["id"]]}
         for item in analysis["techniques"]
@@ -87,6 +99,9 @@ def save_success(
     now_ms: int,
     dropped_refs: int = 0,
     evidence_omitted: int = 0,
+    unreadable_tickets: int = 0,
+    expected_input_key: dict[str, Any] | None = None,
+    input_key_is_current: Callable[[psycopg.Connection], bool] | None = None,
 ) -> SaveResult:
     """상태와 라운드가 읽은 값 그대로일 때 Artifact·Proposal·Incident를 저장한다."""
     with conn.transaction():
@@ -96,6 +111,22 @@ def save_success(
             or incident["status"] != "analyzing"
             or incident["analysis_round"] != expected_round
         ):
+            return SaveResult(False)
+        if expected_input_key is not None:
+            checkpoint = read_checkpoint(conn, incident_id)
+            if checkpoint is not None and not _checkpoint_matches_reservation(
+                checkpoint, expected_round, expected_input_key
+            ):
+                return SaveResult(False)
+        if input_key_is_current is not None:
+            is_current = _check_input_key(conn, input_key_is_current)
+            if is_current is None:
+                raise InputKeyValidationError
+        else:
+            is_current = True
+        if not is_current and incident["ticket_ids"] == expected_ticket_ids:
+            if expected_input_key is not None:
+                delete_checkpoint_key_locked(conn, incident_id, expected_round, expected_input_key)
             return SaveResult(False)
         next_round = expected_round + 1
         artifact, proposals, dropped = build_records(
@@ -112,6 +143,7 @@ def save_success(
             dropped_techniques=dropped,
             dropped_refs=dropped_refs,
             evidence_omitted=evidence_omitted,
+            unreadable_tickets=unreadable_tickets,
         )
         # 제목은 부수 값이라 계약이 아니라 여기서 정리한다. 쓸 수 없으면 이전 제목을 유지한다(D-072)
         title = clean_title(analysis["title"])
@@ -139,6 +171,10 @@ def save_success(
         for proposal in proposals:
             _insert_proposal(conn, proposal)
         _update_incident(conn, updated)
+        if expected_input_key is None:
+            delete_checkpoint_locked(conn, incident_id)
+        else:
+            delete_checkpoint_key_locked(conn, incident_id, expected_round, expected_input_key)
         return SaveResult(True, dropped)
 
 
@@ -148,10 +184,13 @@ def save_failure(
     *,
     expected_round: int,
     failure: str,
-    run_id: str,
+    run_id: str | None,
     asset_lookup_failed: bool,
     max_failures: int,
     now_ms: int,
+    unreadable_tickets: int = 0,
+    expected_input_key: dict[str, Any] | None = None,
+    input_key_is_current: Callable[[psycopg.Connection], bool] | None = None,
 ) -> bool:
     with conn.transaction():
         incident = _locked_incident(conn, incident_id)
@@ -161,10 +200,27 @@ def save_failure(
             or incident["analysis_round"] != expected_round
         ):
             return False
+        if expected_input_key is not None:
+            checkpoint = read_checkpoint(conn, incident_id)
+            if checkpoint is not None and not _checkpoint_matches_reservation(
+                checkpoint, expected_round, expected_input_key
+            ):
+                return False
+        if input_key_is_current is not None:
+            is_current = _check_input_key(conn, input_key_is_current)
+        else:
+            is_current = True
+        if is_current is None:
+            failure = "processing_error"
+        elif not is_current:
+            if expected_input_key is not None:
+                delete_checkpoint_key_locked(conn, incident_id, expected_round, expected_input_key)
+            return False
         next_round = expected_round + 1
         l2 = dict(incident["details"].get("l2_analyze", {}))
         l2["failure_streak"] = l2.get("failure_streak", 0) + 1
         l2["asset_lookup_failed"] = asset_lookup_failed
+        l2["unreadable_tickets"] = unreadable_tickets
         l2["failures"] = [
             *l2.get("failures", []),
             {"attempt": next_round, "failure": failure, "run_id": run_id},
@@ -180,6 +236,25 @@ def save_failure(
             l2["held_at"] = now_ms
         validate_contract("incident", updated)
         _update_incident(conn, updated)
+        if updated["status"] == "held":
+            if expected_input_key is None:
+                delete_checkpoint_locked(conn, incident_id)
+            else:
+                delete_checkpoint_key_locked(conn, incident_id, expected_round, expected_input_key)
+        else:
+            if expected_input_key is None:
+                conn.execute(
+                    "UPDATE l2_analysis_checkpoints SET resume_round = %s "
+                    "WHERE incident_id = %s AND resume_round = %s",
+                    (next_round, incident_id, expected_round),
+                )
+            else:
+                conn.execute(
+                    "UPDATE l2_analysis_checkpoints SET resume_round = %s "
+                    "WHERE incident_id = %s AND resume_round = %s "
+                    "AND checkpoint->'reuse_key' = %s",
+                    (next_round, incident_id, expected_round, Jsonb(expected_input_key)),
+                )
         return True
 
 
@@ -190,6 +265,7 @@ def _diagnostics(
     dropped_techniques: int,
     dropped_refs: int = 0,
     evidence_omitted: int = 0,
+    unreadable_tickets: int = 0,
 ) -> dict[str, Any]:
     l2 = dict(details.get("l2_analyze", {}))
     l2.pop("stopped", None)
@@ -201,9 +277,79 @@ def _diagnostics(
         dropped_refs=dropped_refs,
         # 보고 입력 예산 때문에 발췌를 싣지 못한 발급 근거 수(#382)
         evidence_omitted=evidence_omitted,
+        unreadable_tickets=unreadable_tickets,
         failure_streak=0,
     )
     return {**details, "l2_analyze": l2}
+
+
+def read_checkpoint(conn: psycopg.Connection, incident_id: str) -> dict[str, Any] | None:
+    """Caller holds the incident row lock so the checkpoint and round share one decision."""
+    row = conn.execute(
+        "SELECT resume_round, checkpoint FROM l2_analysis_checkpoints WHERE incident_id = %s",
+        (incident_id,),
+    ).fetchone()
+    return None if row is None else {"resume_round": row[0], "checkpoint": row[1]}
+
+
+def upsert_checkpoint_locked(
+    conn: psycopg.Connection,
+    incident_id: str,
+    *,
+    resume_round: int,
+    checkpoint: dict[str, Any],
+) -> None:
+    """Caller holds the incident row lock and has revalidated its current input key."""
+    conn.execute(
+        "INSERT INTO l2_analysis_checkpoints (incident_id, resume_round, checkpoint) "
+        "VALUES (%s, %s, %s) ON CONFLICT (incident_id) DO UPDATE "
+        "SET resume_round = EXCLUDED.resume_round, checkpoint = EXCLUDED.checkpoint",
+        (incident_id, resume_round, Jsonb(checkpoint)),
+    )
+
+
+def delete_checkpoint_locked(conn: psycopg.Connection, incident_id: str) -> None:
+    """Delete the incident's checkpoint inside the transaction holding its row lock."""
+    conn.execute("DELETE FROM l2_analysis_checkpoints WHERE incident_id = %s", (incident_id,))
+
+
+def delete_checkpoint_key_locked(
+    conn: psycopg.Connection,
+    incident_id: str,
+    resume_round: int,
+    input_key: dict[str, Any],
+) -> None:
+    """Delete only the matching checkpoint, preserving a newer input's row."""
+    conn.execute(
+        "DELETE FROM l2_analysis_checkpoints WHERE incident_id = %s AND resume_round = %s "
+        "AND checkpoint->'reuse_key' = %s",
+        (incident_id, resume_round, Jsonb(input_key)),
+    )
+
+
+def _checkpoint_matches_reservation(
+    checkpoint: dict[str, Any], resume_round: int, input_key: dict[str, Any]
+) -> bool:
+    payload = checkpoint["checkpoint"]
+    return (
+        checkpoint["resume_round"] == resume_round
+        and isinstance(payload, dict)
+        and payload.get("reuse_key") == input_key
+    )
+
+
+def _check_input_key(
+    conn: psycopg.Connection,
+    callback: Callable[[psycopg.Connection], bool],
+) -> bool | None:
+    """Run input revalidation in a savepoint so lookup errors do not poison the save."""
+    try:
+        with conn.transaction():
+            return callback(conn)
+    except Exception:
+        # A failed callback must not be repeated by the failure path. If the database
+        # connection itself is unavailable, the enclosing save will still fail too.
+        return None
 
 
 def _merge_entities(

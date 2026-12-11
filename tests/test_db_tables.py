@@ -21,7 +21,7 @@ from psycopg.types.json import Jsonb
 from soc.contracts import ContractError, to_datetime, to_epoch_ms, validate_contract
 from soc.contracts.alert import alert_model_input, contract_data
 from soc.contracts.event import event_model_input
-from soc.db.migrate import LOCK_KEY, MigrationError, find_migrations, migrate
+from soc.db.migrate import LOCK_KEY, MIGRATIONS_DIR, MigrationError, find_migrations, migrate
 
 pytestmark = pytest.mark.db
 
@@ -161,7 +161,9 @@ def ensure_parents(conn: psycopg.Connection, name: str, data: dict[str, Any]) ->
         insert(conn, "incidents", incident, skip_existing=True)
 
 
-def test_migrate_creates_all_tables_on_empty_db(temp_database: str) -> None:
+def test_migrate_creates_all_tables_on_empty_db(
+    temp_database: str, capsys: pytest.CaptureFixture[str]
+) -> None:
     applied = migrate(temp_database)
 
     assert applied == [
@@ -191,6 +193,7 @@ def test_migrate_creates_all_tables_on_empty_db(temp_database: str) -> None:
         "0200_incident_artifacts.sql",
         "0201_incident_held.sql",
         "0202_incident_recommendations.sql",
+        "0203_l2_analysis_checkpoints.sql",
         "0300_threat_intel.sql",
         "0301_intel_local_lookup.sql",
         "0302_agent_reader_intel.sql",
@@ -206,6 +209,7 @@ def test_migrate_creates_all_tables_on_empty_db(temp_database: str) -> None:
         "0312_agent_reader_case_search.sql",
         "0313_event_ocsf_class_all.sql",
     ]
+    assert capsys.readouterr().err == ""
     with psycopg.connect(temp_database) as conn:
         other_tables = {
             "assets",
@@ -224,6 +228,7 @@ def test_migrate_creates_all_tables_on_empty_db(temp_database: str) -> None:
             "intel_source_state",
             "incident_artifacts",
             "incident_proposals",
+            "l2_analysis_checkpoints",
             "users",
             "user_sessions",
             "user_permissions",
@@ -247,6 +252,38 @@ def test_migrate_creates_all_tables_on_empty_db(temp_database: str) -> None:
             )
         }
         assert {"alerts_time_idx", "events_time_idx"} <= indexes
+
+
+def test_l2_checkpoint_migration_applies_after_0313_and_stays_worker_only(
+    temp_database: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    name = "0203_l2_analysis_checkpoints.sql"
+    for path in MIGRATIONS_DIR.glob("*.sql"):
+        if path.name != name:
+            (tmp_path / path.name).write_bytes(path.read_bytes())
+    applied = migrate(temp_database, tmp_path)
+    assert applied[-1] == "0313_event_ocsf_class_all.sql"
+    capsys.readouterr()
+
+    (tmp_path / name).write_bytes((MIGRATIONS_DIR / name).read_bytes())
+    assert migrate(temp_database, tmp_path) == [name]
+    assert re.search(r"0203번.*0313번", capsys.readouterr().err)
+    assert migrate(temp_database, tmp_path) == []
+
+    data = load("valid", "incident")[0]["data"]
+    with psycopg.connect(temp_database, autocommit=True) as conn:
+        insert(conn, "incidents", data)
+        query = (
+            "INSERT INTO l2_analysis_checkpoints (incident_id, resume_round, checkpoint) "
+            "VALUES (%s, 0, '{}')"
+        )
+        conn.execute(query, (data["id"],))
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            conn.execute(query, (data["id"],))
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SET LOCAL ROLE soc_agent_reader")
+            conn.execute("SELECT checkpoint FROM l2_analysis_checkpoints").fetchall()
+        assert conn.execute("SELECT count(*) FROM l2_analysis_checkpoints").fetchone() == (1,)
 
 
 def test_migrate_twice_does_not_reapply(temp_database: str) -> None:
