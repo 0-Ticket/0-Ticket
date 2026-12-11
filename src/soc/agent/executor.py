@@ -447,16 +447,10 @@ def main(
 
     try:
         config = load_full_config(config_dir)
-        # 틀린 도구 설정으로 모든 run이 "도구 설정 오류"로 끝나 L1 대상이 held로 쌓이지 않게(#411)
-        failure = check_tools(config)
+        failure = prepare_tools(config)
         if failure is not None:
             err(f"도구 설정 오류: {failure}")
             return 2
-        install_service(config)  # 워커가 만들어지기 전에: L1 워커가 색인 함수를 받아 간다(#313)
-        install_case_service(
-            config
-        )  # L3 Case 검색 도구의 공유 객체(#392). 색인 워커와 임베더를 나눈다
-        install_aws_service(config)  # AWS 상태 조회 도구의 임시 자격증명(#397). 시작 점검을 한다
         executor = Executor(config, resolve=resolve)
     except ExecutorConfigError as exc:
         err(f"실행기 설정 오류: {exc}")
@@ -479,15 +473,36 @@ _TOOL_FAILURES = {
 }
 
 
-def check_tools(config: Mapping[str, Any]) -> str | None:
+def prepare_tools(config: dict[str, Any], stages: Sequence[str] | None = None) -> str | None:
+    """워커를 만들기 전의 도구 준비. 실행기와 수동 명령(soc.l3 hunt)이 함께 쓴다(#466).
+
+    check_tools를 먼저 하고, 실패하면 아무것도 설치하지 않고 그 문구를 돌려준다. 설치하다 설정이
+    틀린 것이 드러나면 ToolConfigError다.
+    """
+    # 틀린 도구 설정으로 모든 run이 "도구 설정 오류"로 끝나 L1 대상이 held로 쌓이지 않게(#411)
+    failure = check_tools(config, stages)
+    if failure is not None:
+        return failure
+    install_service(config)  # 워커가 만들어지기 전에: L1 워커가 색인 함수를 받아 간다(#313)
+    install_case_service(config)  # L3 Case 검색 도구의 공유 객체(#392). 색인 워커와 임베더를 나눈다
+    install_aws_service(config)  # AWS 상태 조회 도구의 임시 자격증명(#397). 시작 점검을 한다
+    return None
+
+
+def check_tools(config: Mapping[str, Any], stages: Sequence[str] | None = None) -> str | None:
     """켜진 에이전트 단계(l1·l2·l3·norm)의 도구 설정을 기동할 때 한 번 검사한다(#411).
+
+    stages를 주면 [executor]를 읽지 않고 그 단계를 본다(수동 명령, #466).
 
     run 시작 전 검사(registry.session)와 같은 것을 공유 객체와 관계없이 본다. 틀리면 운영자에게
     보일 짧은 문구(도구 이름 또는 종류), 맞으면 None. 설정 값과 예외 메시지는 넣지 않는다.
     [executor]가 틀리면 ExecutorConfigError.
     """
-    _, settings = read_settings(config)
-    stages = [s.stage for s in settings if s.stage in STAGES and s.interval_seconds and s.workers]
+    if stages is None:
+        _, settings = read_settings(config)
+        stages = [
+            s.stage for s in settings if s.stage in STAGES and s.interval_seconds and s.workers
+        ]
     failure = default_registry().check_allowed(config, stages=stages)
     if failure is None:
         return None
