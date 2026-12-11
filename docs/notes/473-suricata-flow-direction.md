@@ -6,16 +6,35 @@ plan: 473-suricata-flow-direction.md
 supersedes: []
 ---
 
-# Suricata flow 양 끝으로 L2 방향 판정을 보정한다 (개발 중)
+# Suricata flow 양 끝으로 L2 방향 판정을 보정한다
 
 ## 한 일
 
-(개발 중. 계획 `docs/plans/473-suricata-flow-direction.md`의 단계 0 측정부터 한다.)
+**바뀐 것 한 줄**: Suricata 알럿의 연결 양 끝(`suricata.eve.flow.*`)을 정규화가 Alert `details.flow`에
+남기고, L2 분류가 패킷 역할이 아니라 그 값으로 공격자 쪽 IP를 고른다.
+
+왜: `role`은 패킷 기준이라 응답 쪽 알럿(`direction`이 `to_client`)에서 `source.ip`가 우리 서버로
+뒤집힌다. 그러면 서로 다른 공격자의 활동이 **공용 목적지 서버 IP**로 같은 Incident 후보에 오를 수
+있었다. flow 양 끝을 보면 어느 쪽이 연결을 시작했는지가 정해져, 패킷이 뒤집혀도 같은 조인 키가 나온다.
+
+시작한 쪽이 곧 공격자는 **아니다**(C2로 나간 연결은 침해된 우리 호스트가 시작한다). 그래서 flow는
+방향 판정에만 쓰고, 공격자 쪽을 고르는 규칙(자산 조회 → 공인 IP)은 D-103 그대로 두되 패킷 끝이 아니라
+flow 끝에 적용한다. 결정은 D-107이다.
+
+| flow 상태 | 방향 | 공격자 측 IP 키 | 강도 |
+|---|---|---|---|
+| 양 끝 있고 `flow.dst`만 우리 자산 | inbound | `flow.src` | trusted |
+| 양 끝 있고 `flow.src`만 우리 자산 | outbound | `flow.dst` | trusted |
+| 양 끝 있고 자산·공인 IP로 못 가림(양쪽이 모두 자산이어도) | unknown | `flow.src` | weak |
+| `flow` 없음·한쪽만·형식 오류 | D-103 그대로 | D-103 그대로 | D-103 그대로 |
+
+IP가 **아닌** 엔티티(도메인·계정 등)와 flow 양 끝이 아닌 IP 엔티티는 flow가 정한 방향으로 기존 역할
+규칙을 그대로 따른다. `target`과 역할 없는 엔티티는 여전히 잇지 않는다.
 
 ### 단계 0 측정 — 통과 (2026-12-11)
 
 `docker compose up -d`로 개발용 PostgreSQL(5433)을 띄우고 `raw_records`의 수집분 전수를 셌다.
-운영 ELK(`ELK_URL` = 사설망 `10.50.0.4:9443`)는 이 컴퓨터에서 TCP 연결이 시간 초과돼 쓰지 못했다.
+운영 ELK(`ELK_URL`이 가리키는 사설망 주소)는 이 컴퓨터에서 TCP 연결이 시간 초과돼 쓰지 못했다.
 그래서 **표본은 "수집된 알럿"이고 운영 ELK 전체가 아니다**(suricata.yaml 주석의 29,019건과 같은 표본).
 
 | 항목 | 값 | 비율 |
@@ -116,7 +135,28 @@ GROUP BY 1 ORDER BY 2 DESC;
 
 ## 계획과 달라진 점
 
-- (아직 없음)
+- **시작 IP 하나가 아니라 flow 양 끝을 저장한다.** 계획은 "확인된 시작 IP"로 적었지만, 방향 판정에는
+  받은 쪽도 필요하다(`flow.dst`가 우리 자산이면 inbound). `details.flow`는 `src`·`dst`와 각 값의 원본
+  필드 이름(`src_field`·`dst_field`) 네 개다. 양 끝이 모두 유효할 때만 넣는다.
+- **flow 양 끝이 아닌 IP 엔티티는 기존 역할 규칙을 그대로 따른다.** 처음 구현은 flow가 있으면 IP
+  엔티티를 **전부** 버렸는데, Codex 리뷰가 `common.yaml`의 `url.domain`·`destination.domain`이
+  `domain_or_ip` 변환으로 type `ip`를 낼 수 있다고 지적했다(URL 호스트가 IP 리터럴인 경우). 그 키까지
+  버리면 D-103이 잇던 근거가 사라진다. 그래서 **정규화 값이 flow 양 끝과 같은 IP 엔티티만** 건너뛴다.
+  샘플 `suricata-flow-keeps-an-ip-that-is-not-a-flow-end`가 이 경계를 고정한다.
+- **양쪽이 모두 우리 자산이면 `unknown`이다.** 처음 구현은 `flow.dst`가 자산인지 먼저 보고 맞으면
+  inbound로 단정해서, 내부→내부 연결(측면 이동)에서 우리 호스트가 **trusted** 키가 됐다. 오늘의
+  `_guess`는 같은 상황을 애매하다고 보고 `unknown`을 돌려준다(그러면 weak). Codex 리뷰가 잡았다.
+  `_guess`와 같은 "한쪽만 우리 것일 때만 방향이 정해진다" 규칙으로 맞췄다. 샘플
+  `suricata-flow-both-ends-are-our-assets`가 고정한다.
+- **`tests/scenario_support.py`의 Ticket `origin`을 알럿 수로 고른다.** 알럿이 여러 개인 Ticket을
+  담으려면 `origin`이 `scenario`여야 한다(마이그레이션 0111의 `tickets_origin_alert_count_check`,
+  D-091). 하네스가 `auto`로 고정해서 다중 알럿 케이스(9d)가 CHECK 위반으로 실패했다. 알럿이 2개 이상일
+  때만 `scenario`로 넣는다. 기존 케이스는 모두 알럿 1개라 영향이 없다.
+- **`suricata.eve.direction`은 코드에서 쓰지 않는다.** 측정에서 `to_server`·`to_client`가 뒤집힘과
+  정확히 1:1이어서 쓸 수도 있었지만, flow 양 끝만으로 시작한 쪽이 정해지므로 필드를 하나 덜 읽는다.
+  이슈 본문이 적은 `suricata.eve.alert.direction`은 **존재하지 않는다**(0건).
+- **`_GRAPH_QUERY`는 고치지 않았다.** 측정에서 `flow.src_ip`가 패킷 양 끝 밖에 있는 건이 0이라
+  계획 3번의 전제가 확인됐다. 피어 쪽 SQL은 `p.entities`만 보지만 선택된 값이 항상 그 안에 있다.
 
 ## 다음 사람이 알아야 할 것
 
@@ -124,11 +164,30 @@ GROUP BY 1 ORDER BY 2 DESC;
   필드 존재 자체가 측정으로만 확인된다. 그래서 측정이 개발 전 게이트다.
 - **`suricata.eve.direction`은 코드에서 쓰지 않는다**(계획 범위 밖). 측정에서 경로와 값 분포만 본다.
   이슈 본문이 적은 `alert.direction`이 아니라 `eve.direction`일 가능성이 있어 둘 다 센다.
-- **ELK는 사설망이다.** `ELK_URL`이 `10.50.0.4:9443`이라 랩 네트워크 밖에서는 측정·수집이 모두 막힌다.
+- **ELK는 사설망이다.** `ELK_URL`이 사설망 주소라 랩 네트워크 밖에서는 측정·수집이 모두 막힌다.
   그래서 단계 0 측정의 표본은 **수집된 알럿(`raw_records`)**이고 운영 ELK 전체가 아니다. 아직 수집되지
   않은 알럿의 채움률은 확인하지 못했다.
 - `COMPOSE_FILE`이 `compose.yaml;.local/compose-5433.yaml`이라 개발용 PostgreSQL은 5433에 뜬다.
   5432의 PostgreSQL은 이 레포와 무관하다(#453 기록과 같은 상황).
+- **효과 크기가 작다.** 보정이 판정을 바꿀 수 있는 알럿은 뒤집힌 12건뿐이고, 그중 8건은 flow 출발지가
+  공인 IP라 오늘의 추정도 이미 맞게 읽는다. 자산이 등록되지 않은 상태에서 실제로 틀린 키가 나오는 것은
+  양쪽이 모두 사설인 4건이다. 자산을 등록하면 오늘 코드도 그 4건을 맞게 읽는다. 즉 **자산 등록에
+  의존하지 않고 맞게 읽게 만드는 보정**이고, 알럿 수로 본 영향은 0.04% 미만이다.
+- **IPv4-mapped IPv6는 IPv4 표기와 조인되지 않는다.** `normalize_entity_value`가 `::ffff:198.51.100.7`을
+  IPv6 텍스트로 정규화하므로 같은 주소의 IPv4 표기와 키가 다르다. flow 값과 엔티티 값이 서로 다른
+  표기로 들어오면 조인이 안 된다. 기존 엔티티 비교에도 있던 한계이고, 측정 표본에는 없었다.
+- **`_read`는 평평한 점 키를 중첩 경로보다 먼저 본다**(`soc/normalize/paths.py`). `suricata.eve.flow.src_ip`가
+  평평한 키로 있고 그 값이 IP가 아니면, 같은 경로의 중첩 값이 멀쩡해도 `flow`를 넣지 않는다. 기존
+  매핑표와 같은 읽기 규칙이라 그대로 뒀다.
+- **자산 값이 정규화되지 않은 채 들어오면 방향 추정이 빗나간다.** `_flow_direction`과 기존 `_guess`가
+  모두 자산 값을 그대로 비교한다. `lookup_assets`는 정규화한 키를 돌려주므로 정상 경로에서는 문제가
+  없지만, `10.0.0.020`처럼 잘못된 표기나 CIDR로 저장된 자산은 조회에서 맞지 않는다(기존 한계).
+- **`tests/test_auth.py::test_default_auth_settings`는 이 컴퓨터에서 실패한다.** 이 변경과 무관하다.
+  그 테스트는 `default.toml`의 `allowed_origins` 기본값을 기대하는데 `load_settings()`가 커밋되지 않는
+  `config/local.toml`을 덮어쓰기 때문이다. CI에는 그 파일이 없어 통과한다.
+- **`db` 마커 테스트는 환경변수 `DATABASE_URL`이 필요하다.** 없으면 setup에서 오류가 난다.
+- **아직 안 한 것: lab DB 100건 전후 비교**(계획 완료 기준). 레포에 비교 도구가 없어 사람이 돌리는
+  수동 인수 단계다. 분석 워커는 실행하지 않는다.
 
 ## 확인 방법
 
@@ -138,3 +197,21 @@ uv run ruff format --check . && uv run ruff check . && uv run pytest
 ```
 
 - 단계 0 측정: 위 SQL. 2026-12-11에 `docker exec ... psql`로 돌려 위 표의 수치를 얻었다(전수 29,019건).
+- 방향·강도 규칙: `tests/fixtures/l2/direction.json`(21건, 새 9건) + `tests/test_l2_direction.py`.
+  `suricata-flow-request-unknown`·`suricata-flow-response-unknown`이 같은 키를 내는 것,
+  `suricata-flow-both-ends-are-our-assets`가 애매함을 unknown으로 두는 것,
+  `suricata-flow-keeps-an-ip-that-is-not-a-flow-end`가 양 끝이 아닌 IP를 지키는 것을 본다.
+- 정규화: `tests/fixtures/normalize/alert_skeleton.json`의 `suricata_flow_to_server`·
+  `suricata_flow_to_client_flipped`·`suricata_flow_one_sided`·`suricata_flow_malformed_ip`와
+  `tests/normalize/test_when_and_guardduty.py`의 flow 테스트 3건.
+- 후보 조회 end-to-end(SQL + 파이썬): `tests/fixtures/l2/scenarios/cases.json`의
+  `9a-suricata-response-shares-the-request-key`(요청·응답이 같은 키),
+  `9b-different-initiators-do-not-share-the-server`(공용 서버 IP로는 안 묶인다),
+  `9c-legacy-alert-without-flow-still-matches`(flow 없는 옛 Alert와 혼재),
+  `9d-multi-alert-ticket-keys-every-alert`(알럿마다 자기 키). `uv run pytest -m db` 41건 통과.
+
+```bash
+export DATABASE_URL=...                   # db 마커에 필요
+uv run pytest tests/test_l2_direction.py tests/normalize tests/test_l2_scenarios.py -q
+uv run pytest -m "db and not qdrant" tests/test_l2_scenarios_db.py -q
+```
