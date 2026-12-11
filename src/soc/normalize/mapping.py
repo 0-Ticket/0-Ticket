@@ -78,7 +78,7 @@ OBSERVABLE_TYPE_IDS = {
     "process": 9,
 }
 ANALYTIC_RULE = 1
-# Suricata 연결 양 끝의 원본 경로. details.flow에 값과 함께 이 이름을 남긴다(#473, D-107).
+# Suricata 연결 양 끝의 원본 경로. details.flow에 값과 함께 이 이름을 남긴다(#473, D-108).
 _SURICATA_FLOW_FIELDS = (
     ("src", "suricata.eve.flow.src_ip"),
     ("dst", "suricata.eve.flow.dest_ip"),
@@ -326,7 +326,7 @@ def _nested(values: dict[str, Any]) -> dict[str, Any]:
 
 
 def _direction_details(raw: RawRow, alert_source: str) -> dict[str, Any]:
-    """L2 분류가 방향을 읽는 데 쓰는 값만 details에 남긴다(#453, D-103, #473, D-107).
+    """L2 분류가 방향을 읽는 데 쓰는 값만 details에 남긴다(#453, D-103, #473, D-108).
 
     `role`은 공격자 쪽을 뜻하지 않는다. GuardDuty의 OUTBOUND에서는 `src`가 우리 자산이고 상대는
     `dst`다. 분류가 뒤늦게 알 수 없는 값이라 정규화가 남긴다.
@@ -349,7 +349,7 @@ def _direction_details(raw: RawRow, alert_source: str) -> dict[str, Any]:
 
 
 def _suricata_flow(raw: RawRow) -> dict[str, str] | None:
-    """Suricata 연결의 양 끝. 둘 다 유효한 IP일 때만 남긴다(#473, D-107).
+    """Suricata 연결의 양 끝. 둘 다 유효한 IP일 때만 남긴다(#473, D-108).
 
     연결을 시작한 쪽은 `flow.src_ip`다. 응답 쪽 알럿(`direction`이 `to_client`)에서는 패킷
     `source.ip`가 우리 서버로 뒤집히므로 패킷 양 끝만으로는 어느 쪽이 시작했는지 알 수 없다.

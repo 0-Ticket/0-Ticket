@@ -1,4 +1,4 @@
-"""Alert·Hunt 하나의 방향을 읽고 공격자 쪽 엔티티만 연결 근거로 고른다(#453, D-103, #473, D-107).
+"""Alert·Hunt 하나의 방향을 읽고 공격자 쪽 엔티티만 연결 근거로 고른다(#453, D-103, #473, D-108).
 
 `role`은 공격자 쪽을 뜻하지 않는다. 나간 연결(outbound)에서 `src`는 우리 자산이고 상대는 `dst`다.
 그래서 먼저 방향을 읽고, 그 방향에서 바깥쪽인 역할만 연결 근거로 쓴다.
@@ -25,7 +25,7 @@ WEAK = "weak"
 _FIXED_DIRECTION = {"modsecurity": INBOUND, "guardduty": INBOUND}
 # 방향이 분명할 때 바깥쪽인 역할
 _OUTSIDE_ROLE = {INBOUND: "src", OUTBOUND: "dst"}
-# details.flow를 쓰는 소스. 다른 소스에 이 키가 있어도 읽지 않는다(#473, D-107).
+# details.flow를 쓰는 소스. 다른 소스에 이 키가 있어도 읽지 않는다(#473, D-108).
 _FLOW_SOURCE = "suricata"
 
 
@@ -93,7 +93,7 @@ def join_keys(
 
 
 def flow_ends(details: dict[str, Any] | None) -> tuple[str, str] | None:
-    """`details.flow`의 (시작한 쪽, 받은 쪽) 정규화 IP. 쓸 수 없으면 None(#473, D-107).
+    """`details.flow`의 (시작한 쪽, 받은 쪽) 정규화 IP. 쓸 수 없으면 None(#473, D-108).
 
     정규화가 양 끝이 모두 유효할 때만 남기지만, DB에서 읽은 값이고 소스가 바뀔 수 있으므로 여기서
     다시 검사한다(`docs/security.md` "밖에서 온 문자열"). 한쪽만 있거나 IP가 아니면 쓰지 않고,

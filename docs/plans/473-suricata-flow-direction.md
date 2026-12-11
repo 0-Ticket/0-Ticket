@@ -123,7 +123,7 @@ bridge는 D-103부터 있던 성질이고, 이번 범위에서 바꾸지 않는�
 4. 정규화(`_direction_details`).
 5. `direction.py`.
 6. 혼재·회귀 테스트.
-7. 결정(D-107)·계획·기록.
+7. 결정(D-108)·계획·기록.
 
 ## 바꿀 곳
 
@@ -133,7 +133,7 @@ bridge는 D-103부터 있던 성질이고, 이번 범위에서 바꾸지 않는�
 - `tests/fixtures/l2/direction.json`: 위 표 네 줄과 ModSecurity·GuardDuty·Hunt·옛 Alert 사례
 - `tests/fixtures/l2/scenarios/cases.json`: 서로 다른 공격자가 같은 서버를 때리는 응답 알럿 사례, 옛/새 Alert 혼재 사례
 - `tests/test_l2_direction.py`, `tests/normalize/test_when_and_guardduty.py`(또는 같은 자리의 정규화 테스트), `tests/test_l2_scenarios_db.py`
-- `docs/decisions.md`: D-107 추가
+- `docs/decisions.md`: D-108 추가
 - `docs/plans/473-suricata-flow-direction.md`, `docs/notes/473-suricata-flow-direction.md`
 
 ## 다른 코드와 맞물리는 곳
@@ -177,11 +177,11 @@ bridge는 D-103부터 있던 성질이고, 이번 범위에서 바꾸지 않는�
 - [ ] 기존 Incident 소속이 소급 변경되지 않았다
 - [ ] `uv run ruff format --check .`, `uv run ruff check .`, `uv run pytest` 통과
 - [ ] 새 환경변수·설정 키·마이그레이션·API 필드가 없다(그래서 `frontend/` 검사와 스크린샷은 해당 없음)
-- [ ] `docs/decisions.md`에 D-107이 있고, `docs/plans/473-suricata-flow-direction.md`와 `docs/notes/473-suricata-flow-direction.md`가 있다
+- [ ] `docs/decisions.md`에 D-108이 있고, `docs/plans/473-suricata-flow-direction.md`와 `docs/notes/473-suricata-flow-direction.md`가 있다
 
 ## 토론으로 정한 것
 
-이슈 본문과 달라진 점만 적는다. 결정은 D-107이다. 검토에 OpenAI Codex(gpt-6-sol)의 독립 의견을 함께 썼고, 아래 1·3·4·6에서 같은 결론이 나왔다.
+이슈 본문과 달라진 점만 적는다. 결정은 D-108이다. 검토에 OpenAI Codex(gpt-6-sol)의 독립 의견을 함께 썼고, 아래 1·3·4·6에서 같은 결론이 나왔다.
 
 1. **"확인된 시작 IP를 후보 생성에 우선 사용한다"를 쓰지 않는다.** 이슈 본문의 이 문구를 그대로 따르면,
    침해된 우리 호스트가 C2로 나가는 연결에서 flow 시작 IP가 **우리 호스트**이므로 서로 다른 공격이
@@ -223,9 +223,19 @@ bridge는 D-103부터 있던 성질이고, 이번 범위에서 바꾸지 않는�
     Ticket 상한 제거 승인은 아직 미결이고(`docs/notes/453-*.md`) 그 문서는 여전히 "같은 공격으로 보이는
     Ticket들의 묶음"이다. 이번 범위는 방향 판정의 정확도 보정이라 그 문장을 건드리지 않으므로 승인
     안건을 늘리지 않는다. 그래서 **이슈 본문의 "Incident 묶음 기준의 변경"이라는 문구는 이 범위와 맞지
-    않는다**. D-107에 "묶음 기준 문장은 그대로고 방향 판정만 바뀐다"를 명시한다.
+    않는다**. D-108에 "묶음 기준 문장은 그대로고 방향 판정만 바뀐다"를 명시한다.
 12. **분류 결과의 모델 효과 측정(#445 하네스)은 넣지 않았다.** 이번 변경은 후보 생성 규칙이고 프롬프트를
     바꾸지 않는다. 대신 이슈의 완료 기준 5(lab DB 100건 전후 비교)를 **사람이 돌리는 수동 인수 단계**로
     적었다. 레포에 그 비교 도구는 없다.
 
 ## 바뀐 점
+
+- **2026-12-11 · 결정 번호를 D-107 → D-108로 바꿨다.** 계획을 확정할 때 `origin/main`의 마지막
+  결정이 D-106이어서 D-107을 잡았는데, 같은 날 #466(L3 수동 명령)이 먼저 머지되며 D-107을 썼다.
+  양쪽 모두 push 전이라 서로 보이지 않았다. **머지된 쪽이 번호를 지키고 열린 PR이 양보한다**는
+  기준으로 이 계획의 결정을 D-108로 옮겼다(사용자가 정함). 결정의 내용은 바뀌지 않았다.
+  `docs/decisions.md`의 #466 D-107 줄과 `docs/plans/466-*`·`docs/notes/466-*`는 건드리지 않았다.
+- **2026-12-11 · 양 끝이 모두 우리 자산이면 공인 IP 가지로 넘어가지 않는다.** 처음 구현은
+  `_guess`와 같은 순서를 따라 그 경우에도 공인 IP로 한쪽을 골랐다. 그러면 공인 IP를 쓰는 DMZ
+  호스트가 trusted 공격자 키가 되어 D-103이 막은 합침이 되살아난다. 이 계획과 D-108 표가 적은
+  "양쪽이 모두 자산이어도 unknown"이 맞는 동작이라 코드를 그에 맞췄다(Codex 검토에서 발견).
