@@ -219,8 +219,7 @@ def issue(
     dropped = 0
     for ref, (index, doc_id) in refs.items():
         try:
-            # 두 번째 _existing: 붙이려던 사이에 정규화가 끝난 경우다
-            stored = _existing(conn, ref) or _attach(conn, ref, now_ms) or _existing(conn, ref)
+            stored = _stored(conn, ref, now_ms)
         except psycopg.Error:
             dropped += 1
             continue
@@ -247,9 +246,29 @@ def issue(
             continue
         try:
             issued[ref] = _save(conn, *rows)
+            continue
+        except psycopg.errors.UniqueViolation:
+            # 조회와 저장 사이에 다른 작업이 같은 문서를 먼저 저장했다(#470). 그쪽 evt_를 쓴다
+            try:
+                stored = _stored(conn, ref, now_ms)
+            except psycopg.Error:
+                stored = None
+            except ContractError as error:
+                _warn_rejected(error)
+                stored = None
         except psycopg.Error:
+            stored = None
+        if stored is None:
             dropped += 1
+        else:
+            issued[ref] = stored
     return Issued(issued, dropped)
+
+
+def _stored(conn: psycopg.Connection, ref: str, now_ms: int) -> str | None:
+    """이미 있는 Event, 없으면 결과가 없는 수집 원본에 붙인 Event. 둘 다 없으면 None."""
+    # 두 번째 _existing: 붙이려던 사이에 정규화가 끝난 경우다
+    return _existing(conn, ref) or _attach(conn, ref, now_ms) or _existing(conn, ref)
 
 
 def _existing(conn: psycopg.Connection, ref: str) -> str | None:

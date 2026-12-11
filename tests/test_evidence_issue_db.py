@@ -229,6 +229,55 @@ def test_the_same_document_is_issued_once(conn: psycopg.Connection) -> None:
     assert counts(conn) == (1, 1, 1)
 
 
+def test_two_issuers_of_the_same_document_get_the_same_event(
+    temp_database: HiddenUrl, conn: psycopg.Connection
+) -> None:
+    """앞의 조회와 저장 사이에 다른 작업이 같은 문서를 먼저 저장해도 그 evt_를 받는다(#470).
+
+    타이밍에 기대지 않으려고, 가져오기가 돌아가기 전에 두 번째 연결에서 같은 문서를 먼저 발급한다.
+    """
+    doc = document()
+    earlier: list[Any] = []
+
+    def fetch_after_another_issue(siem: Any, index: str, doc_id: str) -> dict[str, Any]:
+        with psycopg.connect(temp_database, autocommit=True) as other:
+            earlier.append(run(other, (doc,), doc_id))
+        return fetcher(doc)(siem, index, doc_id)
+
+    later = issue(
+        conn,
+        refs("aaa1"),
+        siem_config=SIEM,
+        siem_profile=PROFILE,
+        now_ms=NOW,
+        fetch=fetch_after_another_issue,
+    )
+
+    [first] = earlier
+    assert first.dropped == 0 and later.dropped == 0
+    assert later.evidence_ids == first.evidence_ids
+    assert counts(conn) == (1, 1, 1)
+
+
+def test_another_database_error_on_save_drops_only_that_document(
+    temp_database: HiddenUrl, conn: psycopg.Connection
+) -> None:
+    """유니크 충돌이 아닌 DB 오류는 지금처럼 그 근거만 버리고 나머지를 계속한다(D-085)."""
+    blocked = siem_ref_key(f"{INDEX}/aaa1")
+    with psycopg.connect(temp_database, autocommit=True) as admin:
+        admin.execute(
+            psycopg.sql.SQL(
+                "ALTER TABLE raw_records ADD CONSTRAINT test_block CHECK (siem_ref <> {}) NOT VALID"
+            ).format(psycopg.sql.Literal(str(blocked)))
+        )
+
+    result = run(conn, (document("aaa1"), document("bbb2")), "aaa1", "bbb2")
+
+    assert list(result.evidence_ids) == [siem_ref_key(f"{INDEX}/bbb2")]
+    assert result.dropped == 1
+    assert counts(conn) == (1, 1, 1)
+
+
 def collected(
     doc: dict[str, Any], *, kind: str = "event", profile: str = "elk-default"
 ) -> dict[str, Any]:
