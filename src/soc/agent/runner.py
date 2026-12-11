@@ -1,7 +1,8 @@
 """run_agent: 파이프가 부르는 단 하나의 접점(에이전트 구조, D-024).
 
 처리 순서: 작업 검사(AgentTask를 만들 때) → 프롬프트 5층 합성 → Runner.run_sync → JSON 파싱 →
-decided_at 덮어쓰기 → validate_contract → 실패하면 1회 재요청 → 근거 장부 검사.
+decided_at 덮어쓰기 → validate_contract → 근거 장부·siem_ref 검사. 형식 위반과 근거 위반은
+종류별로 1회씩 남은 max_turns 안에서 재요청한다(#465).
 Agent Log는 호출이 끝날 때마다 쓰고, 끝나면 안 쓴 줄을 마저 쓴다(#278). 실행 시작 전에 실패해도
 sent=false 줄을 남긴다. 모델 호출마다 입력 예산(call_model_input_filter)을 검사하고,
 429는 RetryingModel이 다시 부른다.
@@ -14,6 +15,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import time
 import warnings
 from collections.abc import Callable
@@ -401,19 +403,56 @@ def _execute(
         except ModelBehaviorError:
             raise _Stop("format_error", "모델이 허용되지 않은 형식으로 답했다") from None
 
+    # 재요청은 종류별 1회(형식 1회 + 근거 1회)다. 실행마다 쓴 턴을 누적해 max_turns를 넘지 않는다.
     result = run([{"role": "user", "content": wrap_data(task.data)}], max_turns)
     used = len(result.raw_responses)
-    output, violation = _check_output(task, result.final_output)
-    if violation is not None:
-        remaining = max_turns - used
-        if remaining <= 0:
-            raise _Stop("budget_exceeded", "형식 오류 재요청에 남은 턴이 없다", "format_error")
-        retry = result.to_input_list() + [{"role": "user", "content": f"형식 오류: {violation}"}]
-        result = run(retry, remaining)
+    format_retried = evidence_retried = False
+    while True:
         output, violation = _check_output(task, result.final_output)
         if violation is not None:
-            raise _Stop("format_error", f"재요청 뒤에도 계약 위반: {violation}", "format_error")
+            if format_retried:
+                raise _Stop("format_error", f"재요청 뒤에도 계약 위반: {violation}", "format_error")
+            format_retried = True
+            kind, message = "format_error", f"형식 오류: {violation}"
+        else:
+            cited, cited_refs, message = _check_evidence(task, output, tools)
+            if message is None:
+                return output, cited, cited_refs
+            if evidence_retried:
+                raise _Stop(
+                    "evidence_id_error", "재요청 뒤에도 근거 위반이 남았다", "evidence_id_error"
+                )
+            evidence_retried = True
+            kind = "evidence_id_error"
+        remaining = max_turns - used
+        if remaining <= 0:
+            what = "형식 오류" if kind == "format_error" else "근거 오류"
+            raise _Stop("budget_exceeded", f"{what} 재요청에 남은 턴이 없다", kind)
+        result = run(result.to_input_list() + [{"role": "user", "content": message}], remaining)
+        used += len(result.raw_responses)
 
+
+_FIELD_KEY = re.compile(r"^[a-z][a-z0-9_]*$")
+_MAX_PATHS = 10
+_EVIDENCE_RETRY = (
+    "근거 오류(evidence_ids): 근거 장부에 없는 ID가 있다. "
+    "입력과 도구 결과에 나온 alt_·evt_·agl_ ID만 정확히 복사해 다시 답하라."
+)
+_SIEM_RETRY = (
+    "근거 오류(siem_refs): 도구 결과에 없는 siem_ref가 있다. "
+    "도구 결과에 보인 siem_ref 값을 앞뒤 공백 없이 그대로 복사해 다시 답하라."
+)
+
+
+def _check_evidence(
+    task: AgentTask, output: Any, tools: ToolSession
+) -> tuple[list[str], dict[str, tuple[str, str]], str | None]:
+    """(인용한 근거 ID, 인용한 siem_ref -> (_index, _id), 재요청 메시지).
+
+    재요청 메시지는 위반이 없으면 None이다. 장부 검사와 siem_ref 검사를 둘 다 해서 위반을 한
+    메시지에 합친다. 장부(`tools.evidence_ids`, `tools.siem_refs`)는 재요청 중 도구 호출로 늘 수
+    있어서 검사할 때마다 그 시점 값으로 만든다. 추출 함수가 예외를 내면 재요청하지 않고 멈춘다.
+    """
     # 장부: 입력의 근거 ID + 성공한 도구 호출의 agl_ + 모델에게 보인 레코드의 id(#211).
     # 오류·차단된 호출의 agl_과 결과 본문 속 ID 모양 문자열은 들어가지 않는다.
     ledger = set(task.allowed_evidence_ids) | tools.evidence_ids
@@ -423,18 +462,40 @@ def _execute(
         raise _Stop(
             "evidence_id_error", "출력에서 근거 ID를 꺼내지 못했다", "evidence_id_error"
         ) from None
+    parts: list[str] = []
     if any(not isinstance(i, str) or i not in ledger for i in cited):
-        raise _Stop("evidence_id_error", "근거 장부에 없는 ID를 인용했다", "evidence_id_error")
-    return output, cited, _cited_refs(task, output, tools)
+        parts.append(
+            _with_paths(
+                _EVIDENCE_RETRY,
+                _bad_item_paths(
+                    output, "evidence_ids", lambda item: isinstance(item, str) and item in ledger
+                ),
+            )
+        )
+    refs = _cited_refs(task, output, tools)
+    if refs is None:
+        known = tools.siem_refs
+        parts.append(
+            _with_paths(
+                _SIEM_RETRY,
+                _bad_item_paths(
+                    output, "siem_refs", lambda item: isinstance(item, str) and item in known
+                ),
+            )
+        )
+        return cited, {}, "\n".join(parts)
+    return cited, refs, "\n".join(parts) if parts else None
 
 
-def _cited_refs(task: AgentTask, output: Any, tools: ToolSession) -> dict[str, tuple[str, str]]:
-    """인용한 SIEM 문서의 저장 키 -> (_index, _id)(#382).
+def _cited_refs(
+    task: AgentTask, output: Any, tools: ToolSession
+) -> dict[str, tuple[str, str]] | None:
+    """인용한 SIEM 문서의 저장 키 -> (_index, _id)(#382). 장부에 없는 ref가 있으면 None.
 
     siem_ref는 밖에서 온 문자열이고 그 값이 ELK 요청 경로를 만든다(`docs/security.md` "밖에서 온
     문자열"). 그래서 이 run의 성공한 도구 결과에서 모델에게 실제로 보인 ref만 받고, 그 밖의 값을
-    인용하면 근거 ID와 같은 위반으로 run을 멈춘다. 쌍은 저장 키로 되돌릴 수 없어 도구 세션이
-    모아 둔 것을 쓴다(`soc.ids.siem_ref_key`).
+    인용하면 근거 ID와 같은 위반으로 본다. 쌍은 저장 키로 되돌릴 수 없어 도구 세션이 모아 둔
+    것을 쓴다(`soc.ids.siem_ref_key`). 값을 보정하지 않고 정확히 일치해야 한다.
     """
     if task.cited_refs is None:
         return {}
@@ -445,10 +506,48 @@ def _cited_refs(task: AgentTask, output: Any, tools: ToolSession) -> dict[str, t
             "evidence_id_error", "출력에서 siem_ref를 꺼내지 못했다", "evidence_id_error"
         ) from None
     if any(not isinstance(ref, str) or ref not in tools.siem_refs for ref in refs):
-        raise _Stop(
-            "evidence_id_error", "도구 결과에 없는 siem_ref를 인용했다", "evidence_id_error"
-        )
+        return None
     return {ref: tools.siem_refs[ref] for ref in refs}
+
+
+def _with_paths(sentence: str, paths: list[str]) -> str:
+    """고정 문장 뒤에 위반 위치를 붙인다. 형식: ` 위치: a[0], b.c[2] 외 N건`. 경로 없으면 문장만."""
+    if not paths:
+        return sentence
+    shown = ", ".join(paths[:_MAX_PATHS])
+    more = len(paths) - _MAX_PATHS
+    return f"{sentence} 위치: {shown}" + (f" 외 {more}건" if more > 0 else "")
+
+
+def _bad_item_paths(output: Any, key: str, is_ok: Callable[[Any], bool]) -> list[str]:
+    """출력에서 `key` 목록의 항목 중 is_ok가 거부한 것의 경로(예: `timeline[2].evidence_ids[0]`).
+
+    위반 판정은 태스크가 하고 이 함수는 재요청 메시지의 위치에만 쓴다. 값은 경로에 넣지 않는다.
+    계약 필드 이름 모양(`^[a-z][a-z0-9_]*$`)의 키와 정수 인덱스만 따라 내려간다. 그 밖의 키는
+    모델이 정한 동적 키일 수 있어 통째로 건너뛴다. 탐색이 실패하면 빈 목록이다.
+    """
+    found: list[str] = []
+
+    def walk(node: Any, prefix: str) -> None:
+        if isinstance(node, dict):
+            for name, value in node.items():
+                if not isinstance(name, str) or not _FIELD_KEY.match(name):
+                    continue
+                path = f"{prefix}.{name}" if prefix else name
+                if name == key and isinstance(value, list):
+                    found.extend(f"{path}[{i}]" for i, item in enumerate(value) if not is_ok(item))
+                elif isinstance(value, dict | list):
+                    walk(value, path)
+        elif isinstance(node, list):
+            for i, item in enumerate(node):
+                if isinstance(item, dict | list):
+                    walk(item, f"{prefix}[{i}]")
+
+    try:
+        walk(output, "")
+    except Exception:  # 경로는 안내일 뿐이다. 깊이 초과 같은 실패는 경로 없이 보낸다
+        return []
+    return found
 
 
 def _check_output(task: AgentTask, final_output: Any) -> tuple[Any, str | None]:

@@ -1,0 +1,15 @@
+{
+  "description": "근거 장부에 없는 Alert ID를 인용하는 답 하나뿐이다(재요청에 턴이 없는 시나리오용)",
+  "steps": [
+    {
+      "final": {
+        "decision": "malicious",
+        "confidence": 0.8,
+        "reason": "같은 IP의 다른 알럿",
+        "evidence_ids": [
+          "alt_01a19f93-1150-7000-8000-0000000000ff"
+        ]
+      }
+    }
+  ]
+}

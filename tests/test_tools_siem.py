@@ -1051,7 +1051,8 @@ def test_citing_siem_ref_is_rejected(elk: FakeElk, cited: str) -> None:
 def test_citing_alert_id_in_result_body_is_evidence_id_error(elk: FakeElk) -> None:
     elk.add(ok("search_web_access.json"))
     cited = "alt_01a19f93-1150-7000-8000-00000000beef"  # 결과 본문 속 alt_ 모양 문자열
-    result, _, _ = run(elk, [siem_call(query()), {"final": verdict(ALERT_ID, cited)}])
+    bad = {"final": verdict(ALERT_ID, cited)}  # 재요청 뒤에도 같은 ID를 인용한다
+    result, _, _ = run(elk, [siem_call(query()), bad, bad])
     assert result.failure == "evidence_id_error"
 
 

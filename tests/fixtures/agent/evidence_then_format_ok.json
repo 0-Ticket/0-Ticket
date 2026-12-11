@@ -1,0 +1,28 @@
+{
+  "description": "근거 위반 -> 형식 위반 -> 통과. 근거 재요청 뒤에도 형식 재요청을 쓸 수 있다",
+  "steps": [
+    {
+      "final": {
+        "decision": "malicious",
+        "confidence": 0.8,
+        "reason": "같은 IP의 다른 알럿",
+        "evidence_ids": [
+          "alt_01a19f93-1150-7000-8000-0000000000ff"
+        ]
+      }
+    },
+    {
+      "final_text": "판정: 정상입니다"
+    },
+    {
+      "final": {
+        "decision": "benign",
+        "confidence": 0.7,
+        "reason": "정상",
+        "evidence_ids": [
+          "alt_01a19f93-1150-7000-8000-000000000004"
+        ]
+      }
+    }
+  ]
+}

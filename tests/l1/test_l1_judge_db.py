@@ -303,7 +303,8 @@ def test_agent_validation_failures_hold_alert(
         if scenario == "format":
             steps = [{"final_text": "not-json"}, {"final_text": "still-not-json"}]
         else:
-            steps = [{"final": model_verdict(other_id)}]
+            bad = {"final": model_verdict(other_id)}  # 재요청 뒤에도 같은 ID를 인용한다
+            steps = [bad, bad]
         result = run_task(
             task,
             model=FakeModel({"steps": steps}),

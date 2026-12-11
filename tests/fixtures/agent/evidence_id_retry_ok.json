@@ -1,0 +1,25 @@
+{
+  "description": "첫 답은 장부에 없는 ID(오타), 근거 재요청 뒤 두 번째 답은 통과한다",
+  "steps": [
+    {
+      "final": {
+        "decision": "malicious",
+        "confidence": 0.8,
+        "reason": "같은 IP의 다른 알럿",
+        "evidence_ids": [
+          "alt_01a19f93-1150-7000-8000-0000000000ff"
+        ]
+      }
+    },
+    {
+      "final": {
+        "decision": "benign",
+        "confidence": 0.7,
+        "reason": "정상",
+        "evidence_ids": [
+          "alt_01a19f93-1150-7000-8000-000000000004"
+        ]
+      }
+    }
+  ]
+}
