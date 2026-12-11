@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import psycopg
 import pytest
@@ -1759,6 +1760,12 @@ def test_changed_checkpoint_inputs_start_a_new_investigation(
         assert (old_key["review_round"], new_key["review_round"]) == (0, 1)
 
 
+def handle_without_lock(worker: L2AnalyzeWorker, incident_id: str) -> None:
+    """lock을 쥐지 않은 다른 워커처럼 handle한다(#464 advisory lock이 이 경쟁을 막는다)."""
+    with mock.patch.object(analyze_module, "try_claim", return_value=True):
+        worker.handle(incident_id)
+
+
 @pytest.mark.parametrize(
     ("other_report_outcome", "round_number"),
     [("cancelled", 0), ("format_error", 1)],
@@ -1782,7 +1789,7 @@ def test_repeat_investigation_cannot_overwrite_a_checkpoint_from_another_worker(
     def run(task: AgentTask) -> AgentResult:
         early.append(task.task)
         if task.task == "l2_investigate":
-            analyze_worker(url, other_run).handle(incident_id)
+            handle_without_lock(analyze_worker(url, other_run), incident_id)
             stored.append(checkpoint_for(url, incident_id))
             return ok(findings)
         return ok(analysis)
@@ -1826,7 +1833,7 @@ def test_old_report_cannot_consume_another_workers_newer_checkpoint(
             expand_ticket_evidence(url, data)
         else:
             add_analysis_ticket(url, incident_id, data["tickets"][1]["id"], linked=True)
-        analyze_worker(url, newer_run).handle(incident_id)
+        handle_without_lock(analyze_worker(url, newer_run), incident_id)
         checkpoints.append(checkpoint_for(url, incident_id))
         return ok(analysis) if old_report_succeeds else failed("format_error")
 
@@ -3234,6 +3241,7 @@ class BurstRound:
         sample: dict[str, Any],
         config_dir: Path,
         now: list[int],
+        concurrency: int = 1,
     ) -> None:
         config = tomllib.loads((config_dir / "default.toml").read_text(encoding="utf-8"))
         self.database_url = database_url
@@ -3256,7 +3264,7 @@ class BurstRound:
             {
                 "executor": {
                     "shutdown_timeout_seconds": config["executor"]["shutdown_timeout_seconds"],
-                    "l2": config["executor"]["l2"],
+                    "l2": {**config["executor"]["l2"], "concurrency": concurrency},
                 }
             },
             resolve=lambda path: lambda _config: workers[path],

@@ -442,6 +442,7 @@ def test_default_config_executor_values(default_config_dir: Path) -> None:
     assert section["shutdown_timeout_seconds"] == 30
     assert [section[s]["interval_seconds"] for s in ("l1", "l2", "l3")] == [10, 10, 0]
     assert [section[s]["poll_limit"] for s in ("l1", "l2", "l3")] == [10, 10, 10]
+    assert [section[s]["concurrency"] for s in ("l1", "l2")] == [1, 1]  # 기본은 지금처럼(#464)
     assert [section[s]["workers"] for s in ("l1", "l2", "l3")] == [
         ["soc.l1.judge:build_worker"],
         [

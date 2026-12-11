@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Event
 from typing import Any
 
 import psycopg
@@ -215,20 +215,30 @@ def test_failures_survive_restart_and_cancelled_is_not_counted(
 
 
 def test_concurrent_alert_decisions_create_one_ticket(db: str, conn: psycopg.Connection) -> None:
-    """db·conn은 동시 판정 후 단일 Ticket을 확인할 격리 DB다."""
+    """db·conn은 동시 판정 후 단일 Ticket을 확인할 격리 DB다.
+
+    #464부터 같은 건 lock(D-105)이 있어 둘째 handle은 모델을 부르지 않고 끝난다.
+    """
     alert_id = pending_alert(conn)
-    barrier = Barrier(2, timeout=10)
+    calls: list[str] = []
+    second_done = Event()
 
     def run(task: AgentTask) -> AgentResult:
-        """task는 같은 Alert의 두 판정에서 각각 전달된 L1 작업이다."""
-        barrier.wait()
+        """task는 같은 Alert의 두 판정 중 lock을 잡은 쪽의 L1 작업이다."""
+        calls.append(task.subject_id)
+        second_done.wait(10)
         return success(verdict(alert_id))
 
+    def handle() -> None:
+        worker(db, run).handle(alert_id)
+        second_done.set()  # 먼저 끝나는 쪽이 lock을 못 잡은 handle이다
+
     with ThreadPoolExecutor(max_workers=2) as executor:
-        futures = [executor.submit(worker(db, run).handle, alert_id) for _ in range(2)]
+        futures = [executor.submit(handle) for _ in range(2)]
         for future in futures:
             future.result(timeout=20)
 
+    assert calls == [alert_id]
     assert conn.execute(
         "SELECT triage->>'status' FROM alerts WHERE id = %s", (alert_id,)
     ).fetchone() == ("promoted",)
@@ -336,23 +346,31 @@ def test_ticket_insert_failure_rolls_back_alert_promotion(
 
 
 def test_concurrent_failures_do_not_lose_attempts(db: str, conn: psycopg.Connection) -> None:
-    """db·conn에서 두 동시 실패를 각각 기록하고 세 번째에 보류한다."""
+    """db·conn에서 동시에 들어온 두 handle 중 실행한 하나의 실패만 기록하고 세 번째에 보류한다.
+
+    #464부터 같은 건 lock(D-105)이 있어 둘째 handle은 실행도 실패 기록도 하지 않는다.
+    """
     subject_id = pending_alert(conn)
-    barrier = Barrier(2, timeout=10)
+    second_done = Event()
 
     def run(task: AgentTask) -> AgentResult:
-        """task는 같은 Alert에 대한 동시 L1 작업이다."""
-        barrier.wait()
+        """task는 같은 Alert에 대한 동시 L1 작업 중 lock을 잡은 쪽이다."""
+        second_done.wait(10)
         return failure("provider_error")
 
+    def handle() -> None:
+        worker(db, run).handle(subject_id)
+        second_done.set()
+
     with ThreadPoolExecutor(max_workers=2) as executor:
-        futures = [executor.submit(worker(db, run).handle, subject_id) for _ in range(2)]
+        futures = [executor.submit(handle) for _ in range(2)]
         for future in futures:
             future.result(timeout=20)
     assert conn.execute(
         "SELECT failures FROM l1_attempts WHERE subject_id = %s", (subject_id,)
-    ).fetchone() == (2,)
-    worker(db, lambda task: failure("provider_error")).handle(subject_id)
+    ).fetchone() == (1,)
+    for _ in range(2):
+        worker(db, lambda task: failure("provider_error")).handle(subject_id)
     triage = conn.execute("SELECT triage FROM alerts WHERE id = %s", (subject_id,)).fetchone()[0]
     assert triage == {"status": "held", "verdict": None}
 

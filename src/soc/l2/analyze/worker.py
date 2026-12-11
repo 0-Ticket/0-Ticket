@@ -13,6 +13,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from soc.agent import AgentResult, AgentTask, first_call_size, run_agent
+from soc.agent.claim import INCIDENT, RateLimits, try_claim
 from soc.contracts import ContractError, to_datetime, to_epoch_ms
 from soc.evidence import evidence_excerpts, fit_to_budget, issue
 from soc.l2.analyze.context import AnalyzeContext, read_context
@@ -118,6 +119,8 @@ def summarize_lookup(
 class L2AnalyzeWorker:
     stage = "l2"
     name = "l2_analyze"
+    # 실행기가 [executor.l2] concurrency만큼 동시에 부른다(D-105). 같은 건은 lock으로 막는다
+    concurrent = True
 
     def __init__(
         self,
@@ -144,6 +147,7 @@ class L2AnalyzeWorker:
         self._max_checkpoint_chars = _positive(max_checkpoint_chars, "agent.l2.max_input_chars")
         self._run = run
         self._clock = clock
+        self._rate_limits = RateLimits()
 
     def poll(self, limit: int) -> list[str]:
         if type(limit) is not int or limit < 1:
@@ -159,10 +163,30 @@ class L2AnalyzeWorker:
         return [row[0] for row in rows]
 
     def handle(self, incident_id: str) -> None:
+        try:
+            outcome = self._analyze(incident_id)
+        except Exception:
+            self._rate_limits.reset(incident_id)
+            raise
+        if outcome not in ("rate_limited", "cancelled"):  # 취소는 횟수를 바꾸지 않는다(D-106)
+            self._rate_limits.reset(incident_id)
+
+    def _waits_for_rate_limit(self, incident_id: str, result: AgentResult) -> bool:
+        """429면 세지 않고 다음 라운드에 다시 한다(True). 연속 상한이면 실패로 센다(D-106)."""
+        return result.failure == "rate_limited" and not self._rate_limits.hit(
+            self.name, incident_id
+        )
+
+    def _analyze(self, incident_id: str) -> str | None:
+        """한 번 분석한다. 429로 미뤘으면 "rate_limited", 취소면 "cancelled"."""
         now_ms = to_epoch_ms(self._clock())
         checkpoint: dict[str, Any] | None = None
         investigate_task: AgentTask | None = None
         with psycopg.connect(self._database_url, autocommit=True) as conn:
+            # 다른 작업(다른 프로세스 포함)이 분석 중이면 아무것도 하지 않는다(D-105).
+            # 세션 lock이라 아래 FOR UPDATE 트랜잭션·체크포인트 저장과 따로 연결이 닫힐 때까지 쥔다
+            if not try_claim(conn, INCIDENT, incident_id):
+                return None
             with conn.transaction():
                 row = conn.execute(
                     "SELECT status, analysis_round, details FROM incidents "
@@ -235,7 +259,9 @@ class L2AnalyzeWorker:
                     context, investigate_task = _fit_context(context, incident_id, attempt)
                 investigation = self._run(investigate_task)
                 if investigation.failure == "cancelled":
-                    return
+                    return "cancelled"
+                if self._waits_for_rate_limit(incident_id, investigation):
+                    return "rate_limited"
                 if not investigation.ok:
                     self._save_failure(
                         conn,
@@ -379,7 +405,10 @@ class L2AnalyzeWorker:
             if report is None:
                 return
             if report.failure == "cancelled":
-                return
+                return "cancelled"
+            # 즉시 재시도 뒤에도 429면 다음 라운드에 다시 한다. 체크포인트가 있으면 보고만 다시 한다
+            if self._waits_for_rate_limit(incident_id, report):
+                return "rate_limited"
             if not report.ok:
                 self._save_failure(
                     conn,
