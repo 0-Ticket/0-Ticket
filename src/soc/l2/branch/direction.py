@@ -119,15 +119,21 @@ def flow_ends(details: dict[str, Any] | None) -> tuple[str, str] | None:
 def _flow_direction(flow: tuple[str, str], assets: list[dict[str, Any]]) -> str:
     """flow 양 끝에 자산 조회와 공인 IP를 적용해 들어온 것인지 나간 것인지 읽는다(#473).
 
-    `_guess`와 같은 순서·같은 애매함 규칙이다. 한쪽만 우리 자산일 때 방향이 정해지고, **양쪽이 모두
-    우리 자산이거나 모두 아니면** 자산으로는 가리지 못한 것이므로 공인 IP로 넘어간다. 내부에서
-    내부로 간 연결을 inbound로 단정하면 우리 호스트가 trusted 키가 되어 D-103이 막은 합침이 된다.
+    한쪽만 우리 자산이면 방향이 정해진다. **양 끝이 모두 우리 자산이면 unknown이다**: flow는 연결의
+    두 끝을 정확히 가리키므로 둘 다 우리 것이면 바깥쪽이 없다는 뜻이고, 거기서 공인 IP로 한쪽을
+    고르면 **우리 자산이 trusted 공격자 키**가 되어 D-103이 막은 합침이 되살아난다(공인 IP를 쓰는
+    DMZ 호스트가 그렇다). 양 끝 모두 우리 자산이 아닐 때만 공인 IP로 넘어간다.
+
+    `_guess`는 같은 상황에서 공인 IP로 넘어간다. 거기서는 역할별 엔티티 목록이 연결의 두 끝이라는
+    보장이 없어 "둘 다 우리 것"을 단정할 수 없기 때문이다. 그 차이는 의도한 것이다.
     """
     started, received = flow
     ours = {(asset["entity"]["type"], asset["entity"]["value"]) for asset in assets}
     inside_started, inside_received = ("ip", started) in ours, ("ip", received) in ours
     if inside_started != inside_received:
         return OUTBOUND if inside_started else INBOUND
+    if inside_started and inside_received:
+        return UNKNOWN
     remote_started, remote_received = _is_public(started), _is_public(received)
     if remote_started != remote_received:
         return INBOUND if remote_started else OUTBOUND

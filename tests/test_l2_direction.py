@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from soc.l2.branch import direction
 from soc.l2.branch.direction import join_keys, orientation
 
 SAMPLE = json.loads(
@@ -107,3 +108,30 @@ def test_flow_does_not_override_guardduty_or_hunt_direction() -> None:
 def test_empty_input_is_unknown_without_keys() -> None:
     assert orientation([], [], None) == "unknown"
     assert join_keys([], [], None) == {}
+
+
+def test_both_ends_our_assets_stay_unknown_even_when_one_looks_public(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """양 끝이 모두 우리 자산이면 한쪽이 공인 IP여도 방향을 정하지 않는다(#473).
+
+    공인 IP로 한쪽을 고르면 우리 DMZ 호스트가 trusted 공격자 키가 되어 D-103이 막은 합침이
+    되살아난다. 문서용 대역은 `is_global`이 거짓이라 fixture로는 이 가지를 밟지 못해서
+    (`direction._is_public`의 주석) 여기서만 공인 IP를 흉내 낸다.
+    """
+    case = CASES["suricata-flow-both-ends-are-our-assets"]
+    public = case["details"]["flow"]["src"]
+    monkeypatch.setattr(direction, "_is_public", lambda value: value == public)
+
+    assert orientation(case["entities"], case["assets"], case["details"]) == "unknown"
+    assert join_keys(case["entities"], case["assets"], case["details"]) == {("ip", public): "weak"}
+
+
+def test_one_end_our_asset_still_uses_the_public_branch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """자산이 하나도 없고 한쪽만 공인 IP면 그 쪽에서 들어온 것으로 읽는다(D-103 그대로)."""
+    case = CASES["suricata-flow-both-ends-are-our-assets"]
+    public = case["details"]["flow"]["src"]
+    monkeypatch.setattr(direction, "_is_public", lambda value: value == public)
+
+    assert orientation(case["entities"], [], case["details"]) == "inbound"
+    assert join_keys(case["entities"], [], case["details"]) == {("ip", public): "trusted"}
