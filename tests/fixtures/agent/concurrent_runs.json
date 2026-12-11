@@ -1,0 +1,14 @@
+{
+  "description": "동시에 도는 가짜 run 2개(#464). 사용량을 서로 다르게 둬 기록이 섞이면 드러나게 한다",
+  "a": {
+    "steps": [
+      {"tool_call": {"name": "lookup_alert", "arguments": {"alert_id": "alt_01a19f93-1150-7000-8000-000000000004"}}, "usage": {"input_tokens": 101, "output_tokens": 11}},
+      {"final": {"decision": "malicious", "confidence": 0.9, "reason": "a", "evidence_ids": ["alt_01a19f93-1150-7000-8000-000000000004"]}, "usage": {"input_tokens": 102, "output_tokens": 12}}
+    ]
+  },
+  "b": {
+    "steps": [
+      {"final": {"decision": "benign", "confidence": 0.9, "reason": "b", "evidence_ids": ["alt_01a19f93-1150-7000-8000-000000000004"]}, "usage": {"input_tokens": 201, "output_tokens": 21}}
+    ]
+  }
+}

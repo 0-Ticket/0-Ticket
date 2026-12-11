@@ -1,8 +1,13 @@
 """실행기(#215): 등록한 파이프 워커(AgentWorker)를 단계별 스레드로 돌린다.
 
-- 단계(l1·l2·l3·norm)마다 스레드 하나. 단계 안 동시 실행은 1건이고, 한 라운드에
-  등록 순서대로 워커마다
+- 단계(l1·l2·l3·norm)마다 스레드 하나. 한 라운드에 등록 순서대로 워커마다
   poll(poll_limit) → 받은 ID마다 handle을 한다. 라운드가 끝나면 interval_seconds만큼 쉰다.
+- 동시 실행(#464, D-105): 워커 클래스가 `concurrent = True`로 표시한 것(L1 판정, L2 분석)만
+  [executor.<stage>] concurrency(기본 1, poll_limit 이하)만큼 받은 ID를 데몬 작업 스레드 N개가 나눠
+  handle한다. 모두 끝나야 다음 워커와 다음 라운드로 간다. 표시가 없는 워커(L2 분류, Case 색인
+  등)와 concurrency = 1은 단계 스레드에서 1건씩이다. 스레드 풀은 쓰지 않는다(풀 스레드는 프로세스가
+  끝날 때 합류돼 종료를 붙잡는다, D-055). 같은 건을 두 작업이 집지 않게 하는 것은 워커의 DB
+  lock이다.
 - 워커가 없거나 interval_seconds = 0인 단계는 스레드를 띄우지 않는다(poll도 부르지 않는다).
 - poll·handle의 Exception·CancelledError·SystemExit은 잡아서 워커 이름·subject ID·예외 종류만
   로그에 남기고 다음 건으로 간다. 예외 메시지는 밖에서 온 문자열일 수 있어 남기지 않는다
@@ -14,9 +19,10 @@
 - 받은 건이 있는 라운드는 워커마다 지표 한 줄(INFO)을 남긴다: round stage=… worker=… polled=…
   limit=… handled=…(성공) failed=… total_ms=…(handle 합) max_ms=…(건당 최대). polled가 limit이면
   밀리고 있다는 신호다. subject ID·예외 메시지는 넣지 않는다.
-- 스레드는 asyncio 이벤트 루프를 하나 만들어 그 스레드의 기본 루프로 등록한다. run_agent 안의
-  Runner.run_sync는 스레드의 기본 루프를 그대로 쓰므로(openai-agents 0.24.0), 종료할 때 이 루프의
-  작업을 취소하면 진행 중인 run이 failure="cancelled"로 끝난다(에이전트 구조, D-024).
+- 단계·작업 스레드는 asyncio 이벤트 루프를 하나씩 만들어 그 스레드의 기본 루프로 등록한다.
+  run_agent 안의 Runner.run_sync는 스레드의 기본 루프를 그대로 쓰므로(openai-agents 0.24.0),
+  종료할 때 이 루프의 작업을 취소하면 진행 중인 run이 failure="cancelled"로 끝난다(에이전트
+  구조, D-024). 단계는 자기와 작업 스레드의 루프를 모두 기억하고 종료 때 전부 취소한다.
 - 단계 이름은 STAGES(l1·l2·l3·norm)에 활성화 파이프용 normalize·ticketing을 더한 EXECUTOR_STAGES다
   (#316). norm은 룰이 못 다룬 이벤트의 LLM 정규화(#424)이고 기본은 꺼짐이다. 알럿
   정규화(normalize)와 다른 스레드다. [executor.normalize]·
@@ -84,6 +90,7 @@ class StageSettings:
     interval_seconds: float
     poll_limit: int
     workers: tuple[str, ...]
+    concurrency: int = 1
 
 
 def resolve_factory(path: str) -> Factory:
@@ -134,7 +141,10 @@ def _stage_settings(stage: str, values: Any) -> StageSettings:
     workers = values.get("workers")
     if not isinstance(workers, list) or not all(isinstance(w, str) for w in workers):
         raise ExecutorConfigError(f"{where} workers는 문자열 목록이다")
-    return StageSettings(stage, float(interval), limit, tuple(workers))
+    concurrency = values.get("concurrency", 1)
+    if type(concurrency) is not int or not 1 <= concurrency <= limit:
+        raise ExecutorConfigError(f"{where} concurrency는 1 이상 poll_limit 이하의 정수다")
+    return StageSettings(stage, float(interval), limit, tuple(workers), concurrency)
 
 
 def _is_number(value: Any) -> bool:
@@ -162,6 +172,10 @@ def _cancel_all(loop: asyncio.AbstractEventLoop) -> None:
         task.cancel()
 
 
+class _Died(BaseException):
+    """작업 스레드가 격리하지 않는 예외로 끝났다. 단계 스레드가 이것으로 멈춘다(D-056)."""
+
+
 class _StageThread:
     def __init__(
         self,
@@ -176,7 +190,7 @@ class _StageThread:
         self._settings = settings
         self._workers = list(workers)
         self._stop = stop
-        self._loop: asyncio.AbstractEventLoop | None = None
+        self._loops: set[asyncio.AbstractEventLoop] = set()  # 단계·작업 스레드의 살아 있는 루프
         self._lock = threading.Lock()
         self.died: str | None = None  # 스레드를 끝낸 예외 종류
         self.thread = threading.Thread(
@@ -186,26 +200,33 @@ class _StageThread:
     def cancel_running(self) -> None:
         """그 스레드 루프의 작업을 모두 취소하게 한다. 루프가 쉬는 중이면 다음 run에서 취소된다."""
         with self._lock:
-            if self._loop is not None:
-                self._loop.call_soon_threadsafe(_cancel_all, self._loop)
+            for loop in self._loops:
+                loop.call_soon_threadsafe(_cancel_all, loop)
 
-    def _run(self) -> None:
+    def _open_loop(self) -> asyncio.AbstractEventLoop:
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         with self._lock:
-            self._loop = loop
+            self._loops.add(loop)
+        return loop
+
+    def _close_loop(self, loop: asyncio.AbstractEventLoop) -> None:
+        with self._lock:
+            self._loops.discard(loop)  # 닫힌 루프에 취소를 보내지 않게 닫기 전에 뺀다
+        asyncio.set_event_loop(None)
+        loop.close()
+
+    def _run(self) -> None:
+        loop = self._open_loop()
         try:
             while not self._stop.is_set():
                 self._round()
                 self._stop.wait(self._settings.interval_seconds)
         except BaseException as exc:  # 다시 올리지 않는다. 메시지가 든 트레이스백이 stderr에 찍힌다
-            self.died = type(exc).__name__
+            self.died = self.died or type(exc).__name__
             logger.error("%s 단계 스레드가 죽었다(%s)", self.stage, self.died)
         finally:
-            with self._lock:
-                self._loop = None  # 닫힌 루프에 취소를 보내지 않게 닫기 전에 비운다
-            asyncio.set_event_loop(None)
-            loop.close()
+            self._close_loop(loop)
 
     def _llm_ready(self, name: str, ready: set[str]) -> bool:
         """워커가 부르는 작업에 LLM이 모두 연결됐는가. 상태가 바뀔 때만 로그를 남긴다(#446)."""
@@ -250,29 +271,16 @@ class _StageThread:
                 self._handle_all(worker, subject_ids)
 
     def _handle_all(self, worker: AgentWorker, subject_ids: list[str]) -> None:
-        handled = failed = 0
-        total = longest = 0.0
+        stats = _RoundStats()
         try:
-            for subject_id in subject_ids:
-                if self._stop.is_set():
-                    return
-                started = time.perf_counter()
-                try:
-                    worker.handle(subject_id)
-                    handled += 1
-                except _ISOLATED as exc:
-                    failed += 1
-                    logger.warning(
-                        "%s %s handle 실패 subject=%r (%s)",
-                        self.stage,
-                        worker.name,
-                        subject_id,
-                        type(exc).__name__,
-                    )
-                finally:
-                    took = time.perf_counter() - started
-                    total += took
-                    longest = max(longest, took)
+            n = self._settings.concurrency if getattr(worker, "concurrent", False) is True else 1
+            if n == 1:
+                for subject_id in subject_ids:
+                    if self._stop.is_set():
+                        return
+                    self._handle_one(worker, subject_id, stats)
+            else:
+                self._handle_parallel(worker, subject_ids, min(n, len(subject_ids)), stats)
         finally:  # 종료로 일찍 끝나거나 단계가 죽어도 그때까지의 값을 남긴다
             logger.info(
                 "round stage=%s worker=%s polled=%d limit=%d handled=%d failed=%d"
@@ -281,11 +289,80 @@ class _StageThread:
                 worker.name,
                 len(subject_ids),
                 self._settings.poll_limit,
-                handled,
-                failed,
-                total * 1000,
-                longest * 1000,
+                stats.handled,
+                stats.failed,
+                stats.total * 1000,
+                stats.longest * 1000,
             )
+
+    def _handle_one(self, worker: AgentWorker, subject_id: str, stats: "_RoundStats") -> None:
+        started = time.perf_counter()
+        ok: bool | None = None  # None: 격리하지 않는 예외. handled·failed 어느 쪽에도 넣지 않는다
+        try:
+            worker.handle(subject_id)
+            ok = True
+        except _ISOLATED as exc:
+            ok = False
+            logger.warning(
+                "%s %s handle 실패 subject=%r (%s)",
+                self.stage,
+                worker.name,
+                subject_id,
+                type(exc).__name__,
+            )
+        finally:
+            stats.add(ok, time.perf_counter() - started)
+
+    def _handle_parallel(
+        self, worker: AgentWorker, subject_ids: list[str], n: int, stats: "_RoundStats"
+    ) -> None:
+        """받은 ID를 데몬 작업 스레드 n개가 나눠 처리하고 모두 끝날 때까지 기다린다."""
+        pending = iter(subject_ids)
+        take = threading.Lock()
+
+        def work() -> None:
+            loop = self._open_loop()
+            try:
+                while not self._stop.is_set() and self.died is None:
+                    with take:
+                        subject_id = next(pending, None)
+                    if subject_id is None:
+                        return
+                    self._handle_one(worker, subject_id, stats)
+            except BaseException as exc:  # 격리하지 않는 예외는 단계를 죽은 것으로 표시한다(D-056)
+                with self._lock:
+                    self.died = self.died or type(exc).__name__
+            finally:
+                self._close_loop(loop)
+
+        threads = [
+            threading.Thread(target=work, name=f"soc-agent-{self.stage}-{i}", daemon=True)
+            for i in range(n)
+        ]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        if self.died is not None:
+            raise _Died(self.died)
+
+
+class _RoundStats:
+    """한 워커 한 라운드의 지표. 작업 스레드가 함께 더한다."""
+
+    def __init__(self) -> None:
+        self.handled = self.failed = 0
+        self.total = self.longest = 0.0
+        self._lock = threading.Lock()
+
+    def add(self, ok: bool | None, took: float) -> None:
+        with self._lock:
+            if ok is True:
+                self.handled += 1
+            elif ok is False:
+                self.failed += 1
+            self.total += took
+            self.longest = max(self.longest, took)
 
 
 class Executor:

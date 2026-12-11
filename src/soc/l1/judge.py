@@ -12,6 +12,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from soc.agent import AgentResult, AgentTask, run_agent
+from soc.agent.claim import ALERT, TICKET, RateLimits, try_claim
 from soc.agent.types import TaskPrompt
 from soc.contracts import to_datetime, to_epoch_ms, validate_contract
 from soc.evidence import issue
@@ -166,6 +167,8 @@ class L1Worker:
 
     stage = "l1"
     name = "l1_judge"
+    # 실행기가 [executor.l1] concurrency만큼 동시에 부른다(D-105). 같은 건은 lock으로 막는다
+    concurrent = True
 
     def __init__(
         self,
@@ -193,6 +196,7 @@ class L1Worker:
         self._run = run
         self._clock = clock
         self._indexer = indexer
+        self._rate_limits = RateLimits()
 
     def poll(self, limit: int) -> list[str]:
         """양의 정수 limit개 이하의 pending Alert와 new Ticket ID를 반환한다."""
@@ -211,9 +215,12 @@ class L1Worker:
 
     def handle(self, subject_id: str) -> None:
         """Alert 또는 Ticket ID의 대기 상태를 확인하고 한 번 판정한다."""
-        _subject_type(subject_id)
+        kind = ALERT if _subject_type(subject_id) == "alert" else TICKET
         try:
             with psycopg.connect(self._database_url, autocommit=True, row_factory=dict_row) as conn:
+                # 다른 작업(다른 프로세스 포함)이 처리 중이면 아무것도 하지 않는다(D-105)
+                if not try_claim(conn, kind, subject_id):
+                    return
                 subject = _read_subject(conn, subject_id)
                 if subject is None or _waiting(subject, to_epoch_ms(self._clock())):
                     return
@@ -224,6 +231,12 @@ class L1Worker:
                 result = self._run(task)
                 if result.failure == "cancelled":
                     return
+                # 429는 실패로 세지 않고 다음 라운드에 다시 한다. 연속 상한이면 일반 실패 1회(D-106)
+                if result.failure == "rate_limited" and not self._rate_limits.hit(
+                    self.name, subject_id
+                ):
+                    return
+                self._rate_limits.reset(subject_id)
                 if not result.ok:
                     logger.warning("L1 실행 실패 subject=%s (%s)", subject_id, result.failure)
                     self._failure(conn, subject_id)
@@ -238,6 +251,7 @@ class L1Worker:
                 )
                 self._index(conn, subject_id)
         except Exception as exc:
+            self._rate_limits.reset(subject_id)
             logger.warning("L1 처리 예외 subject=%s (%s)", subject_id, type(exc).__name__)
             with psycopg.connect(self._database_url, autocommit=True, row_factory=dict_row) as conn:
                 self._failure(conn, subject_id)

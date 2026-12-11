@@ -2603,6 +2603,7 @@ class BurstRound:
         sample: dict[str, Any],
         config_dir: Path,
         now: list[int],
+        concurrency: int = 1,
     ) -> None:
         config = tomllib.loads((config_dir / "default.toml").read_text(encoding="utf-8"))
         self.database_url = database_url
@@ -2625,7 +2626,7 @@ class BurstRound:
             {
                 "executor": {
                     "shutdown_timeout_seconds": config["executor"]["shutdown_timeout_seconds"],
-                    "l2": config["executor"]["l2"],
+                    "l2": {**config["executor"]["l2"], "concurrency": concurrency},
                 }
             },
             resolve=lambda path: lambda _config: workers[path],
