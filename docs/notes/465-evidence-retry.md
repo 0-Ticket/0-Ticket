@@ -38,6 +38,9 @@ supersedes: []
 | `PYTHONUTF8=1 uv run pytest` (HEAD의 깨끗한 작업 트리) | 3,949 통과, 0 실패, 1,079 제외 |
 | `PYTHONUTF8=1 uv run pytest tests/test_agent_core.py tests/test_agent_siem_refs.py tests/test_tools_registry.py tests/test_tools_ssh.py tests/test_tools_siem.py` | 430 통과 |
 | `PYTHONUTF8=1 uv run pytest -m db tests/test_l3_hunt_db.py tests/l1/test_l1_judge_db.py tests/test_l2_analyze.py` | 78 통과, 24 제외 |
+| `PYTHONUTF8=1 uv run pytest -m "db and not qdrant"` | 1,023 통과, 0 실패, 4,005 제외, 692.70초 |
+
+`-m db` 전체로 돌리면 Qdrant 마커가 함께 붙은 8건(`tests/test_case_index_qdrant.py`, `tests/test_tools_case_search_qdrant.py` 등)이 이 PC의 Qdrant 설정 때문에 실패·오류가 난다(#458 기록과 같다). 그 밖의 DB 테스트는 위 명령으로 모두 통과했다.
 
 주요 테스트:
 
