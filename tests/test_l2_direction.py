@@ -42,9 +42,9 @@ def test_public_remote_ip_decides_direction_without_assets() -> None:
 def test_flow_public_remote_ip_decides_direction_without_assets() -> None:
     entities = [
         {"type": "ip", "value": "2606:4700::1", "role": "src"},
-        {"type": "ip", "value": "10.0.0.20", "role": "dst"},
+        {"type": "ip", "value": "192.0.2.20", "role": "dst"},
     ]
-    details = {"source_kind": "suricata", "flow": {"src": "10.0.0.20", "dst": "2606:4700::1"}}
+    details = {"source_kind": "suricata", "flow": {"src": "192.0.2.20", "dst": "2606:4700::1"}}
 
     assert orientation(entities, [], details) == "outbound"
     assert join_keys(entities, [], details) == {("ip", "2606:4700::1"): "trusted"}
@@ -64,7 +64,7 @@ def test_suricata_request_and_response_share_the_flow_attacker_key() -> None:
 def test_suricata_response_never_keys_our_shared_server_ip() -> None:
     response = CASES["suricata-flow-response-unknown"]
 
-    assert ("ip", "10.0.0.20") not in join_keys(response["entities"], [], response["details"])
+    assert ("ip", "192.0.2.20") not in join_keys(response["entities"], [], response["details"])
 
 
 def test_suricata_responses_from_different_attackers_share_no_join_key() -> None:
@@ -94,7 +94,7 @@ def test_flow_does_not_override_guardduty_or_hunt_direction() -> None:
     guardduty = CASES["guardduty-inbound"]
     details = {
         **guardduty["details"],
-        "flow": {"src": "10.0.0.21", "dst": "203.0.113.9"},
+        "flow": {"src": "192.0.2.21", "dst": "203.0.113.9"},
     }
     assert orientation(guardduty["entities"], [], details) == "inbound"
     assert join_keys(guardduty["entities"], [], details) == {("ip", "203.0.113.9"): "trusted"}

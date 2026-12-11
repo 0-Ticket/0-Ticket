@@ -238,7 +238,7 @@ def test_suricata_flow_ips_use_entity_normalization():
 
 @pytest.mark.parametrize("source_kind", ["modsecurity", "guardduty", "unknown"])
 def test_other_sources_ignore_suricata_flow_fields(source_kind):
-    source = {"suricata": {"eve": {"flow": {"src_ip": "198.51.100.7", "dest_ip": "10.0.0.20"}}}}
+    source = {"suricata": {"eve": {"flow": {"src_ip": "198.51.100.7", "dest_ip": "192.0.2.20"}}}}
     if source_kind == "guardduty":
         source["guardduty"] = {"type": "x"}
     elif source_kind != "unknown":
@@ -255,7 +255,7 @@ def test_empty_flow_endpoint_is_omitted_without_changing_outcome():
         alert(
             {
                 "event": {"module": "suricata"},
-                "suricata": {"eve": {"flow": {"src_ip": "", "dest_ip": "10.0.0.20"}}},
+                "suricata": {"eve": {"flow": {"src_ip": "", "dest_ip": "192.0.2.20"}}},
             }
         )
     )

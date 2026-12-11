@@ -72,8 +72,9 @@ def join_keys(
         attacker = received if direction == OUTBOUND else started
         keys[("ip", attacker)] = WEAK if direction == UNKNOWN else TRUSTED
     for entity in entities:
-        if flow is not None and entity["type"] == "ip":
-            # IP 키는 flow가 정했다. 패킷 역할로 다시 넣으면 뒤집힌 알럿에서 우리 쪽이 키가 된다.
+        if flow is not None and entity["type"] == "ip" and _normalized(entity) in flow:
+            # 연결 양 끝의 IP 키는 flow가 정했다. 패킷 역할로 다시 넣으면 뒤집힌 알럿에서 우리
+            # 쪽이 키가 된다. 양 끝이 아닌 IP(예: URL 호스트가 IP 리터럴)는 기존 규칙을 따른다.
             continue
         role = entity.get("role")
         if role is None:
@@ -116,13 +117,17 @@ def flow_ends(details: dict[str, Any] | None) -> tuple[str, str] | None:
 
 
 def _flow_direction(flow: tuple[str, str], assets: list[dict[str, Any]]) -> str:
-    """flow 양 끝에 자산 조회와 공인 IP를 적용해 들어온 것인지 나간 것인지 읽는다(#473)."""
+    """flow 양 끝에 자산 조회와 공인 IP를 적용해 들어온 것인지 나간 것인지 읽는다(#473).
+
+    `_guess`와 같은 순서·같은 애매함 규칙이다. 한쪽만 우리 자산일 때 방향이 정해지고, **양쪽이 모두
+    우리 자산이거나 모두 아니면** 자산으로는 가리지 못한 것이므로 공인 IP로 넘어간다. 내부에서
+    내부로 간 연결을 inbound로 단정하면 우리 호스트가 trusted 키가 되어 D-103이 막은 합침이 된다.
+    """
     started, received = flow
     ours = {(asset["entity"]["type"], asset["entity"]["value"]) for asset in assets}
-    if ("ip", received) in ours:
-        return INBOUND
-    if ("ip", started) in ours:
-        return OUTBOUND
+    inside_started, inside_received = ("ip", started) in ours, ("ip", received) in ours
+    if inside_started != inside_received:
+        return OUTBOUND if inside_started else INBOUND
     remote_started, remote_received = _is_public(started), _is_public(received)
     if remote_started != remote_received:
         return INBOUND if remote_started else OUTBOUND
