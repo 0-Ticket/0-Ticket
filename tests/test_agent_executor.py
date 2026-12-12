@@ -19,6 +19,7 @@ from agents.models.interface import Model
 from test_agent_core import CONFIG, REGISTRY, make_task
 
 from soc.agent import AgentWorker
+from soc.agent import executor as executor_module
 from soc.agent.agent_log import MemoryLogSink
 from soc.agent.config import load_full_config
 from soc.agent.executor import Executor, ExecutorConfigError, main, resolve_factory
@@ -703,3 +704,35 @@ def test_main_with_infinite_result_limit_exits_two(
     )
     assert built == []
     assert "도구 설정 오류: 도구 결과" in capsys.readouterr().err
+
+
+# 실행기와 수동 명령이 함께 쓰는 도구 준비(#466)
+
+
+def record_installs(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    calls: list[str] = []
+    for name in ("install_service", "install_case_service", "install_aws_service"):
+        monkeypatch.setattr(executor_module, name, lambda _config, name=name: calls.append(name))
+    return calls
+
+
+def test_prepare_tools_installs_in_startup_order_for_the_given_stages(
+    default_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = load_full_config(default_config_dir)
+    del config["executor"]  # 단계를 주면 [executor]를 읽지 않는다
+    calls = record_installs(monkeypatch)
+
+    assert executor_module.prepare_tools(config, stages=("l3",)) is None
+    assert calls == ["install_service", "install_case_service", "install_aws_service"]
+
+
+def test_prepare_tools_installs_nothing_when_the_check_fails(
+    default_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = load_full_config(default_config_dir)
+    config["tools"]["allowed"]["l3_verify"] = ["no_such_tool"]
+    calls = record_installs(monkeypatch)
+
+    assert executor_module.prepare_tools(config, stages=("l3",)) is not None
+    assert calls == []

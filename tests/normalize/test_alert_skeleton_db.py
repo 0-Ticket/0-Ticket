@@ -318,9 +318,9 @@ def test_report_counts_outcomes_and_missing_fields_per_source(conn: psycopg.Conn
 
     lines = report_lines(conn)
 
-    assert "suricata total=8 ok=6 partial=2 fallback=0" in lines
-    assert "suricata missing finding_info.analytic.uid=1/8" in lines
-    assert "suricata missing start_time=2/8" in lines
+    assert "suricata total=12 ok=10 partial=2 fallback=0" in lines
+    assert "suricata missing finding_info.analytic.uid=1/12" in lines
+    assert "suricata missing start_time=2/12" in lines
     assert "unknown total=6 ok=0 partial=1 fallback=5" in lines
     assert not any("web" in line or "event" in line for line in lines)
 

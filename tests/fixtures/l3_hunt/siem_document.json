@@ -1,0 +1,10 @@
+{
+  "_index": ".ds-filebeat-9.5.0-2026.12.01-000001",
+  "_id": "hand-466-siem-doc",
+  "_source": {
+    "@timestamp": "2026-12-01T00:00:01Z",
+    "event": {"module": "nginx", "dataset": "nginx.access"},
+    "source": {"ip": "192.0.2.66"},
+    "url": {"original": "/upload"}
+  }
+}

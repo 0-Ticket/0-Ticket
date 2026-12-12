@@ -552,7 +552,7 @@ def test_investigate_alert_summary_drops_ocsf_and_keeps_only_the_chosen_keys() -
         "message",
     }
     info = full["ocsf"]["finding_info"]
-    # 탐지 설명·시그니처·메시지는 남긴다(#475 품질 비교 뒤 보강, D-107)
+    # 탐지 설명·시그니처·메시지는 남긴다(#475 품질 비교 뒤 보강, D-109)
     assert summary["finding_info"] == {
         "types": ["web-attack", "sqli"],
         "analytic": {"name": "SQLi Rule"},

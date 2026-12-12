@@ -6,6 +6,7 @@ run_task + 가짜 모델 + 가짜 도구(레지스트리, #211)는 Agent Log·da
 """
 
 import copy
+import functools
 import json
 import secrets
 from collections.abc import Callable, Iterator
@@ -29,17 +30,20 @@ from tool_helpers import parse
 from soc.agent import AgentResult, AgentTask
 from soc.agent.agent_log import MemoryLogSink, PostgresLogSink
 from soc.agent.config import load_config as load_agent_config
+from soc.agent.config import load_full_config
 from soc.agent.runner import run_task
 from soc.contracts import to_datetime, validate_contract
 from soc.db.migrate import migrate
-from soc.ids import new_id
+from soc.evidence import issue
+from soc.ids import new_id, siem_ref_key
 from soc.l3.config import load_config
 from soc.l3.hunt import store
+from soc.l3.hunt import verify as verify_module
 from soc.l3.hunt.command import run_hunt
 from soc.l3.hunt.hypothesize import hypothesize
 from soc.l3.hunt.prompts import load_prompt
 from soc.l3.hunt.settings import HuntSettings, read_hunt_settings
-from soc.l3.hunt.verify import HuntVerifier
+from soc.l3.hunt.verify import HuntVerifier, build_worker
 from soc.normalize.config import Settings as NormalizeSettings
 from soc.normalize.mapping import with_derived_columns, with_derived_event_columns
 from soc.normalize.run import run as normalize_run
@@ -1099,11 +1103,16 @@ def no_client(*_: Any) -> httpx.Client:
     raise AssertionError("collect_before = false인데 수집을 했다")
 
 
+def hunt_config(**hunt: Any) -> dict[str, Any]:
+    """수동 명령이 받는 전체 설정(#466)."""
+    config = load_full_config()
+    config["l3"]["hunt"] = {**config["l3"]["hunt"], **hunt}
+    return config
+
+
 def command(db: str | None, run: FakeRun, output: Output, **hunt: Any) -> int:
-    l3 = load_config()["l3"]
-    l3 = {**l3, "hunt": {**l3["hunt"], "collect_before": False, **hunt}}
     return run_hunt(
-        l3,
+        hunt_config(**{"collect_before": False, **hunt}),
         db,
         run=run,
         client_factory=no_client,
@@ -1161,9 +1170,8 @@ def test_command_collects_first_and_survives_collect_failure(db: str) -> None:
 
         return httpx.Client(transport=httpx.MockTransport(handler))
 
-    l3 = load_config()["l3"]
     code = run_hunt(
-        {**l3, "hunt": {**l3["hunt"], "collect_before": True}},
+        hunt_config(collect_before=True),
         db,
         run=run,
         client_factory=failing_web,
@@ -1205,6 +1213,195 @@ def test_command_db_error_exits_1_without_address(db: str) -> None:
     assert code == 1
     assert "s3cret-value" not in output.text()
     assert "127.0.0.1" not in output.text()
+
+
+# SIEM 근거 발급과 run 뒤 예외(#466)
+
+SECRET = "공격자가 쓴 문장일 수 있는 메시지"
+
+
+def broken(exc_type: type[Exception]) -> Callable[..., Any]:
+    def raise_it(*_: Any, **__: Any) -> Any:
+        raise exc_type(SECRET)
+
+    return raise_it
+
+
+def built_verifier(db: str, run: Callable[[AgentTask], AgentResult]) -> HuntVerifier:
+    """실행기와 수동 명령이 쓰는 build_worker로 만든 검증기."""
+    return build_worker(load_full_config(), database_url=db, run=run, clock=lambda: NOW)
+
+
+def confirmed() -> AgentResult:
+    return ok(verification("confirmed", 0.9, [ALT_1]))
+
+
+def read(conn: psycopg.Connection, hunt_id: str) -> dict[str, Any]:
+    hunt = store.read_hunt(conn, hunt_id)
+    assert hunt is not None
+    return hunt
+
+
+def test_command_issues_cited_siem_documents_and_finishes(
+    db: str, conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document = scenario("siem_document")
+    index, doc_id = document["_index"], document["_id"]
+    key = siem_ref_key(f"{index}/{doc_id}")
+
+    def fetch(_siem: Any, got_index: str, got_id: str) -> dict[str, Any]:
+        assert (got_index, got_id) == (index, doc_id)
+        return document
+
+    # issue()의 fetch 기본값은 함수를 정의할 때 묶여서, 검증기가 부르는 이름을 감싼다
+    monkeypatch.setattr(verify_module, "issue", functools.partial(issue, fetch=fetch))
+    hunt_id = add_hunt(conn)
+    cited = ok(verification("confirmed", 0.9, [], siem_refs=[key]))
+    cited.cited_siem_refs = {key: (index, doc_id)}
+
+    code = command(db, FakeRun(ok({"hypotheses": []}), cited), Output())
+
+    assert code == 0
+    hunt = read(conn, hunt_id)
+    validate_contract("hunt", hunt)
+    assert hunt["status"] == "confirmed"
+    (event_id,) = hunt["evidence_ids"]
+    assert event_id.startswith("evt_")
+    row = conn.execute(
+        "SELECT r.siem_profile FROM events e JOIN raw_records r ON r.id = e.raw_id WHERE e.id = %s",
+        (event_id,),
+    ).fetchone()
+    assert row == ("elk-evidence",)
+
+
+@pytest.mark.parametrize("exc_type", [RuntimeError, psycopg.OperationalError])
+def test_a_post_run_error_counts_as_an_attempt_without_the_message(
+    db: str,
+    conn: psycopg.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    exc_type: type[Exception],
+) -> None:
+    monkeypatch.setattr(store, "record_entities", broken(exc_type))
+    hunt_id = add_hunt(conn)
+    run = FakeRun(confirmed(), confirmed())
+    worker = built_verifier(db, run)
+
+    for _ in range(2):
+        with pytest.raises(exc_type):
+            worker.handle(hunt_id)
+    worker.handle(hunt_id)  # failed는 다시 실행하지 않는다
+
+    hunt = read(conn, hunt_id)
+    validate_contract("hunt", hunt)
+    assert (hunt["status"], hunt["attempts"]) == ("failed", 2)
+    failures = hunt["details"]["verify_failures"]
+    assert [(f["attempt"], f["failure"], f["error"]) for f in failures] == [
+        (1, "post_run_error", exc_type.__name__),
+        (2, "post_run_error", exc_type.__name__),
+    ]
+    assert all(set(f) == {"attempt", "failure", "error", "run_id"} for f in failures)
+    assert all(f["run_id"].startswith("run_") for f in failures)
+    assert SECRET not in json.dumps(hunt["details"], ensure_ascii=False)
+    assert (hunt["confidence"], hunt["reason"], hunt["evidence_ids"]) == (None, None, [])
+    assert len(run.tasks) == 2
+    assert tickets_of(conn, hunt_id) == []
+
+
+def test_a_failed_ticket_insert_rolls_back_the_result_and_counts(
+    db: str, conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(store, "insert_ticket", broken(RuntimeError))
+    hunt_id = add_hunt(conn)
+
+    with pytest.raises(RuntimeError):
+        built_verifier(db, FakeRun(confirmed())).handle(hunt_id)
+
+    hunt = read(conn, hunt_id)
+    assert (hunt["status"], hunt["attempts"], hunt["confidence"]) == ("pending", 1, None)
+    assert hunt["details"]["verify_failures"][0]["failure"] == "post_run_error"
+    assert tickets_of(conn, hunt_id) == []
+
+
+def test_when_the_failure_record_fails_too_nothing_is_counted(
+    db: str, conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(store, "record_entities", broken(RuntimeError))
+    monkeypatch.setattr(store, "update_hunt", broken(psycopg.OperationalError))
+    hunt_id = add_hunt(conn)
+    before = read(conn, hunt_id)
+
+    with pytest.raises(RuntimeError):  # 원래 예외
+        built_verifier(db, FakeRun(confirmed())).handle(hunt_id)
+
+    assert read(conn, hunt_id) == before
+
+
+def test_a_post_run_error_does_not_overwrite_another_runs_result(
+    db: str, conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(store, "record_entities", broken(RuntimeError))
+    hunt_id = add_hunt(conn)
+
+    def other_process_finishes_first(task: AgentTask) -> AgentResult:
+        conn.execute(
+            "UPDATE hunts SET status = 'rejected', attempts = 1, confidence = 0.8, reason = 'x',"
+            " evidence_ids = %s, verified_at = now() WHERE id = %s",
+            ([EVT_1], hunt_id),
+        )
+        return confirmed()
+
+    with pytest.raises(RuntimeError):
+        built_verifier(db, FakeRun(other_process_finishes_first)).handle(hunt_id)
+
+    hunt = read(conn, hunt_id)
+    assert (hunt["status"], hunt["attempts"]) == ("rejected", 1)
+    assert "verify_failures" not in hunt["details"]
+
+
+@pytest.mark.parametrize("exc_type", [RuntimeError, psycopg.OperationalError])
+def test_command_goes_on_to_the_next_hunt_after_an_error(
+    db: str,
+    conn: psycopg.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    exc_type: type[Exception],
+) -> None:
+    real = store.record_entities
+    calls: list[int] = []
+
+    def fail_once(*args: Any) -> Any:
+        calls.append(1)
+        if len(calls) == 1:
+            raise exc_type(SECRET)
+        return real(*args)
+
+    monkeypatch.setattr(store, "record_entities", fail_once)
+    first = add_hunt(conn, created_at=NOW_MS - 5000)
+    second = add_hunt(conn, created_at=NOW_MS - 1000)
+    run = FakeRun(ok({"hypotheses": []}), confirmed(), ok(verification("rejected", 0.8, [EVT_1])))
+    output = Output()
+
+    code = command(db, run, output)
+
+    assert code == 1
+    assert [t.subject_id for t in run.tasks[1:]] == [first, second]
+    assert f"검증 오류: 1건({exc_type.__name__} 1)" in output.err
+    assert (
+        "검증: Hunt 2건 / confirmed 0, rejected 1, inconclusive 0, pending 1, failed 0"
+        in output.out
+    )
+    text = output.text()
+    for hidden in (SECRET, "웹셸", "postgresql://", first):
+        assert hidden not in text
+
+
+def test_command_ordinary_verify_failure_keeps_exit_0(db: str, conn: psycopg.Connection) -> None:
+    add_hunt(conn)
+    output = Output()
+
+    code = command(db, FakeRun(ok({"hypotheses": []}), failed("provider_error")), output)
+
+    assert code == 0
+    assert "검증 오류" not in output.text()
 
 
 # 검증 run이 읽은 Case의 기록(#393, D-088)

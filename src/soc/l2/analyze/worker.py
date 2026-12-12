@@ -36,7 +36,7 @@ _RETRYABLE_REPORT_FAILURES = {"provider_error", "rate_limited", "log_error"}
 _COMMON_QUERY_KEYS = frozenset({"target", "start_ms", "end_ms", "sort", "limit"})
 _QUERY_KEYS = _COMMON_QUERY_KEYS | set(chain.from_iterable(TARGET_FILTERS.values()))
 _EVIDENCE_KEYS = _COMMON_QUERY_KEYS | set(TARGET_FILTERS["evidence"])
-# 조사 멀티턴에서 도구 결과가 쌓일 여유(#475, D-107). 보고(8,000자)보다 크게 잡는다
+# 조사 멀티턴에서 도구 결과가 쌓일 여유(#475, D-109). 보고(8,000자)보다 크게 잡는다
 INVESTIGATE_RESERVE_CHARS = 24_000
 
 
@@ -158,7 +158,7 @@ class L2AnalyzeWorker:
         with psycopg.connect(self._database_url, autocommit=True) as conn:
             rows = conn.execute(
                 "SELECT id FROM incidents WHERE status = 'analyzing' OR (status = 'held' AND ("
-                # 복구 불가 표식(D-107)이 있으면 Ticket 구성이 바뀔 때만, 없으면 쿨다운 뒤(D-028)
+                # 복구 불가 표식(D-109)이 있으면 Ticket 구성이 바뀔 때만, 없으면 쿨다운 뒤(D-028)
                 "CASE WHEN details->'l2_analyze'->'auto_retry' = 'false'::jsonb "
                 "THEN to_jsonb(ticket_ids) <> details->'l2_analyze'->'held_ticket_ids' "
                 "ELSE (details->'l2_analyze'->>'held_at')::bigint <= %s END)) "
@@ -204,7 +204,7 @@ class L2AnalyzeWorker:
                     details = row[2]
                     l2 = dict(details.get("l2_analyze", {}))
                     if l2.get("auto_retry") is False:
-                        # 복구 불가 실패(D-107): Ticket 구성이 그대로면 쿨다운이 지나도 쉬고,
+                        # 복구 불가 실패(D-109): Ticket 구성이 그대로면 쿨다운이 지나도 쉬고,
                         # 바뀌었으면(순서까지 비교) 쿨다운 없이 바로 다시 한다
                         if list(row[3]) == l2.get("held_ticket_ids"):
                             return

@@ -18,6 +18,7 @@ supersedes: []
 
 ## 계획과 달라진 점
 
+- **결정 번호는 D-109다(계획에는 D-107).** `main`에 #466(D-107)과 #473(D-108)이 먼저 머지돼, `origin/main`을 병합하며 바꿨다. 코드 주석도 D-109로 고쳤다.
 - **Alert 요약 필드를 늘렸다(계획 "바뀐 점" 2026-12-12).** 처음 확정한 필드(`types`·`analytic` 이름)만으로는 실제 LLM에서 판정이 흔들려, 품질 비교 뒤 `desc`·`related_analytics`·`message`를 더했다. 아래 "품질 비교"를 본다. 손 샘플 `tests/fixtures/l2/investigate_input.json`에 `related_analytics`를 더했고, 요약 테스트의 "전문의 절반 미만" 확인은 "전문보다 작음"으로 바꿨다.
 - `AnalyzeContext.limited(ticket_count, alert_count=None)`로 넓혔다(별도 메서드 대신). `alert_count`가 없으면 기존과 같다. 조사 태스크 만들기는 `_investigate()` 헬퍼로 묶었다.
 - 이전 Artifact가 인용한 `alt_`가 생략된 Alert와 같으면 허용 근거에 남는다. 모델 입력 `previous_artifact`에 그 ID가 보이기 때문이다.

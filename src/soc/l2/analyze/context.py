@@ -72,7 +72,7 @@ def ticket_graph(
 
 
 def investigate_alert(item: dict[str, Any]) -> dict[str, Any]:
-    """`alert_model_input()` 결과를 조사 전용 요약으로 줄인다(#475, D-107).
+    """`alert_model_input()` 결과를 조사 전용 요약으로 줄인다(#475, D-109).
 
     `ocsf` 전문은 빼고 `finding_info`의 `types`·`analytic.name`·`desc`·`related_analytics`(탐지
     시그니처)와 `ocsf.message`만 남긴다. 값이 없는 키는 싣지 않는다. 세부 OCSF는 모델이
@@ -101,7 +101,7 @@ def investigate_alert(item: dict[str, Any]) -> dict[str, Any]:
 
 
 def investigate_event(item: dict[str, Any]) -> dict[str, Any]:
-    """`event_model_input()` 결과에서 `ocsf` 전문만 뺀다(#475, D-107).
+    """`event_model_input()` 결과에서 `ocsf` 전문만 뺀다(#475, D-109).
 
     세부는 모델이 `get_event`로 읽는다.
     """

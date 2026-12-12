@@ -23,7 +23,7 @@ class SaveResult:
 
 
 # held 상태에서 되살아날 때 함께 지우는 표식. auto_retry=false는 복구 불가 실패로 held가 되어
-# Ticket 구성(held_ticket_ids)이 바뀔 때까지 자동 재시도하지 않는다는 뜻이다(D-107)
+# Ticket 구성(held_ticket_ids)이 바뀔 때까지 자동 재시도하지 않는다는 뜻이다(D-109)
 _RETRY_MARKS = ("held_at", "auto_retry", "held_ticket_ids")
 
 
