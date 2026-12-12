@@ -10,7 +10,7 @@ supersedes: []
 
 ## 한 일
 
-- L2 조사(`l2_investigate`) 입력의 Alert·Event는 `ocsf` 전문을 뺀 조사 전용 요약이다(`investigate_alert`·`investigate_event`). 분류 입력(`alert_model_input`)은 그대로다.
+- L2 조사(`l2_investigate`) 입력의 Alert·Event는 `ocsf` 전문을 뺀 조사 전용 요약이다(`investigate_alert`·`investigate_event`). Alert 요약에는 `finding_info`의 `types`·`analytic` 이름·`desc`·`related_analytics`와 `ocsf.message`가 남는다. 분류 입력(`alert_model_input`)은 그대로다.
 - 조사 입력은 멀티턴 도구 결과 여유로 24,000자(`INVESTIGATE_RESERVE_CHARS`)를 남기고 채운다. 보고는 기존 8,000자다(`fit_to_budget(..., reserve_chars=)`).
 - 첫 Ticket도 통째로 들어가지 않으면 그 Ticket의 Alert를 시간순으로 예산까지만 싣고 `omitted_alerts`를 알린다. `window`는 생략 전 기준이고, 생략한 Alert ID는 허용 근거에서 빠진다. 이전 Artifact 근거 ID는 생략이 있어도 남는다(기존 결함 수정).
 - 첫 호출 입력 초과(`budget_exceeded`이고 `turns == 0`)나 `unreadable_tickets`로 `held`가 되면 `auto_retry = false`와 `held_ticket_ids`를 남긴다. 이 Incident는 쿨다운이 지나도 다시 뽑히지 않고, `ticket_ids`가 달라지면 쿨다운 없이 바로 다시 뽑힌다.
@@ -18,6 +18,7 @@ supersedes: []
 
 ## 계획과 달라진 점
 
+- **Alert 요약 필드를 늘렸다(계획 "바뀐 점" 2026-12-12).** 처음 확정한 필드(`types`·`analytic` 이름)만으로는 실제 LLM에서 판정이 흔들려, 품질 비교 뒤 `desc`·`related_analytics`·`message`를 더했다. 아래 "품질 비교"를 본다. 손 샘플 `tests/fixtures/l2/investigate_input.json`에 `related_analytics`를 더했고, 요약 테스트의 "전문의 절반 미만" 확인은 "전문보다 작음"으로 바꿨다.
 - `AnalyzeContext.limited(ticket_count, alert_count=None)`로 넓혔다(별도 메서드 대신). `alert_count`가 없으면 기존과 같다. 조사 태스크 만들기는 `_investigate()` 헬퍼로 묶었다.
 - 이전 Artifact가 인용한 `alt_`가 생략된 Alert와 같으면 허용 근거에 남는다. 모델 입력 `previous_artifact`에 그 ID가 보이기 때문이다.
 - 재개 CLI는 재개했든 아니든 종료 코드 0이고, 예외만 1이다(`soc.l2.branch.index resume` 선례).
@@ -40,6 +41,7 @@ supersedes: []
 - **기준의 첫 호출 초과 9건은 이미 #453이 없앤 것이다.** 모두 2026-12-05 run이고, #453(12-08)의 Ticket 단위 예산 맞춤 전이다. 지금 데이터를 변경 전 방식으로 맞춰도 첫 호출은 78,000을 넘지 않는다. 이 이슈의 효과는 첫 호출 크기 감소(최대 67,606 → 53,620)와 중간 턴 여유다.
 - **실제 데이터에서는 Alert 생략이 한 번도 일어나지 않았다.** 대상 Incident는 모두 Ticket당 Alert 1건이었다. Alert가 몰린 시나리오 묶음은 단위 테스트(100건)로만 확인했다.
 - **`max_turns` 초과는 그대로 남는다.** 실제 확인에서 12 run 중 2건이 12턴을 다 썼다. 예산이 아니라 조사가 끝나지 않는 문제라 이 이슈 범위 밖이다.
+- **아래 "실제 LLM 확인 결과"의 Alert 글자 수 71% 감소는 처음 요약 기준이다.** 보강 요약은 Alert당 탐지 설명·시그니처·메시지만큼 늘었다. 기준 DB에서 조사 첫 호출 평균은 전문 39,150자, 처음 요약 37,372자, 보강 요약 37,940자였다.
 - **확인하지 못한 것.** 실데이터에서 복구 불가 실패로 3회 연속 `held`가 된 건이 없었다. 그래서 표식이 붙은 보류가 다시 뽑히지 않는 것은 DB 테스트로만 확인했다.
 
 ## 확인 방법
@@ -81,6 +83,27 @@ supersedes: []
 - **결과:** `awaiting_review` 7, `analyzing` 5(조사 `budget_exceeded` 4, 보고 `evidence_id_error` 1). 조사 `evidence_id_error`·`missing_siem_query`는 0이다.
 - **보고 `evidence_id_error` 1건:** 모델이 DB 어디에도 없는 `evt_` ID를 지어낸 것이다. 근거 검사가 막았고 Ticket 생략과는 무관하다.
 - **판정:** 입력 예산 때문인 중간 턴 초과는 줄었다. 다만 변경 후 표본이 12 run(Incident당 1회)이라 줄어든 크기는 단정하지 않는다.
+
+### 품질 비교 (2026-12-12)
+
+- **방법:**
+  - 개발 DB를 복제하고, 대상 Incident 12개의 이전 Artifact·제안·체크포인트를 지워 `analyzing`으로 되돌렸다. 입력 방식×반복마다 복제본을 따로 썼다.
+  - 같은 12개를 세 입력으로 2회씩, 모두 72회 조사·보고했다. 세 입력은 전문(`ocsf` 그대로), 처음 요약, 보강 요약이다.
+  - 여유 24,000자와 Alert 생략 규칙은 세 입력이 같다. 측정 스크립트는 입력 함수만 바꿨다(레포 코드 무변경). 스크립트와 원자료는 `.result/475/eval/`에 있다.
+
+| 지표 | 전문 | 처음 요약 | 보강 요약 |
+|---|---|---|---|
+| 성공(검토 대기) | 18/24 | 20/24 | 21/24 |
+| 조사 run 입력 토큰 평균 | 102,784 | 110,654 | 88,724 |
+| 조사 run당 `get_raw` | 2.42 | 2.79 | 1.92 |
+| 같은 입력 2회 판정 일치 | 7/8 | 4/8 | 7/9 |
+| 전문과 판정 일치 | - | 18/30 | 25/31 |
+| 타임라인 항목 평균(모두 근거 있음) | 4.56 | 4.80 | 6.10 |
+
+- **처음 요약:** 첫 호출은 작아도 모델이 빠진 설명을 `get_raw`로 다시 읽어, 조사 토큰이 전문보다 많았다.
+- **전문:** Ticket 10개 Incident 하나에서 Ticket 5개를 빼야 했고, 보고 `evidence_id_error`가 2회 모두 났다.
+- **보강 요약:** 보고 입력 토큰은 근거 인용이 늘어 약 20% 많다(36,876 대 30,563).
+- **한계:** 표본이 Incident 12개 × 2회로 작다. 어느 판정이 맞는지는 숫자로 알 수 없어, 입력을 가린 비교 파일(`.result/475/eval/blind/`)로 사람이 본다.
 
 ### 사람 확인 계획 (실제 LLM, 완료 기준 마지막 항목)
 

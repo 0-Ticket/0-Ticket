@@ -18,6 +18,15 @@
         "type": "Rule"
       },
       "desc": "문서용 샘플 설명. 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 긴 설명 ",
+      "related_analytics": [
+        {
+          "type_id": 1,
+          "uid": "9000001",
+          "uid_numeric": 9000001,
+          "name": "Synthetic SQLi signature",
+          "version": "1"
+        }
+      ],
       "related_events": [
         {
           "uid": "evt-sample-0",

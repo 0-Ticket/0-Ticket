@@ -74,21 +74,29 @@ def ticket_graph(
 def investigate_alert(item: dict[str, Any]) -> dict[str, Any]:
     """`alert_model_input()` 결과를 조사 전용 요약으로 줄인다(#475, D-107).
 
-    `ocsf` 전문은 빼고 `finding_info`의 `types`와 `analytic.name`만 남긴다. 값이 없는 키는 싣지
-    않는다. 세부 OCSF는 모델이 `get_alert`로 읽는다. 분류 입력(`alert_model_input`)은 그대로다.
+    `ocsf` 전문은 빼고 `finding_info`의 `types`·`analytic.name`·`desc`·`related_analytics`(탐지
+    시그니처)와 `ocsf.message`만 남긴다. 값이 없는 키는 싣지 않는다. 세부 OCSF는 모델이
+    `get_alert`로 읽는다. 분류 입력(`alert_model_input`)은 그대로다.
     """
     summary = {key: value for key, value in item.items() if key not in ("ocsf", "details")}
     if item.get("details"):
         summary["details"] = item["details"]
-    info = (item.get("ocsf") or {}).get("finding_info") or {}
+    ocsf = item.get("ocsf") or {}
+    info = ocsf.get("finding_info") or {}
     kept: dict[str, Any] = {}
     if info.get("types"):
         kept["types"] = info["types"]
     name = (info.get("analytic") or {}).get("name")
     if name:
         kept["analytic"] = {"name": name}
+    # 빼면 모델이 get_raw로 다시 읽어 판정이 흔들렸다(#475 품질 비교)
+    for key in ("desc", "related_analytics"):
+        if info.get(key):
+            kept[key] = info[key]
     if kept:
         summary["finding_info"] = kept
+    if ocsf.get("message"):
+        summary["message"] = ocsf["message"]
     return summary
 
 

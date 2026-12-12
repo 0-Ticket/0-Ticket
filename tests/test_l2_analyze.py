@@ -549,27 +549,34 @@ def test_investigate_alert_summary_drops_ocsf_and_keeps_only_the_chosen_keys() -
         "triage",
         "details",
         "finding_info",
+        "message",
     }
+    info = full["ocsf"]["finding_info"]
+    # 탐지 설명·시그니처·메시지는 남긴다(#475 품질 비교 뒤 보강, D-107)
     assert summary["finding_info"] == {
         "types": ["web-attack", "sqli"],
         "analytic": {"name": "SQLi Rule"},
+        "desc": info["desc"],
+        "related_analytics": info["related_analytics"],
     }
+    assert summary["message"] == "SQL Injection Attempt"
     assert summary["details"] == {"note": "details 나머지 샘플"}
     assert summary["time"] == full["time"]
     # 분류 입력(alert_model_input)은 그대로 ocsf 전문을 가진다
-    assert full["ocsf"]["finding_info"]["desc"]
-    assert len(json.dumps(summary)) < len(json.dumps(full)) / 2
+    assert "related_events" in info and "evidences" in full["ocsf"]
+    assert len(json.dumps(summary)) < len(json.dumps(full))
 
 
 def test_investigate_alert_summary_leaves_out_empty_keys() -> None:
     alert = investigate_sample()["alert"]
-    del alert["finding_info"]["types"]
-    del alert["finding_info"]["analytic"]
+    for key in ("types", "analytic", "desc", "related_analytics"):
+        del alert["finding_info"][key]
+    del alert["message"]
     del alert["details"]["note"]
 
     summary = investigate_alert(alert_model_input(alert))
 
-    assert "finding_info" not in summary and "details" not in summary
+    assert not {"finding_info", "details", "message"} & set(summary)
 
 
 def test_investigate_event_summary_only_drops_ocsf() -> None:
