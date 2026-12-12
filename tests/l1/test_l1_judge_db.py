@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from threading import Event
 from typing import Any
 
@@ -15,9 +16,9 @@ from test_agent_core import CONFIG, REGISTRY, no_sleep
 from test_l1_judge import CASES
 from test_ticketing_db import NOW_MS, insert_ticket, seed_cases
 
-from soc.agent import AgentResult, AgentTask
+from soc.agent import AgentResult, AgentTask, first_call_size
 from soc.agent.agent_log import PostgresLogSink
-from soc.agent.config import load_full_config
+from soc.agent.config import load_config, load_full_config
 from soc.agent.runner import run_task
 from soc.contracts import to_datetime
 from soc.db.migrate import migrate
@@ -104,6 +105,88 @@ def failure(kind: str) -> AgentResult:
 def worker(db: str, run: Any) -> L1Worker:
     """db는 격리 DB 주소, run은 주입할 가짜 에이전트 함수다."""
     return L1Worker(db, 0.8, run=run, clock=lambda: NOW)
+
+
+@pytest.mark.parametrize("case", ["save", "race", "omitted_evidence"])
+def test_scenario_ticket_budget_and_snapshot(
+    db: str,
+    conn: psycopg.Connection,
+    case: str,
+    default_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A valid scenario uses the real first-call budget and the whole ticket snapshot."""
+    config = load_config(default_config_dir)
+    monkeypatch.setattr("soc.l1.judge.load_config", lambda: config)
+    template = auto_alert(conn)
+    alert_ids = []
+    for index in range(10):
+        alert_id, raw_id = new_id("alt"), new_id("raw")
+        alert_ids.append(alert_id)
+        conn.execute(
+            "INSERT INTO raw_records (id, kind, siem_profile, siem_ref, fetched_at, original_text) "
+            "VALUES (%s, 'alert', 'fixture', %s, %s, '{}')",
+            (raw_id, f"budget/{index}", to_datetime(NOW_MS)),
+        )
+        conn.execute(
+            "INSERT INTO alerts (id, raw_id, time, severity, title, rule_id, entities, assets, "
+            "triage, ocsf, details) SELECT %s, %s, %s, severity, title, rule_id, entities, assets, "
+            "NULL, %s, details FROM alerts WHERE id = %s",
+            (
+                alert_id,
+                raw_id,
+                to_datetime(NOW_MS + index * 1000),
+                Jsonb({"finding_info": {"desc": "synthetic description " * 140}}),
+                template,
+            ),
+        )
+    initial_ids = alert_ids[:9] if case == "race" else alert_ids
+    ticket_id = new_id("tkt")
+    insert_ticket(conn, ticket_id=ticket_id, origin="scenario", alert_ids=initial_ids)
+    tasks: list[AgentTask] = []
+    outcomes: list[AgentResult] = []
+
+    def run(task: AgentTask) -> AgentResult:
+        tasks.append(task)
+        if case == "race":
+            conn.execute("UPDATE tickets SET alert_ids = %s WHERE id = %s", (alert_ids, ticket_id))
+        if case == "omitted_evidence":
+            bad = {"final": model_verdict(initial_ids[-1])}
+            result = run_task(
+                task,
+                model=FakeModel({"steps": [bad, bad]}),
+                model_name="fixture-model",
+                log_sink=PostgresLogSink(db),
+                config=config,
+                sleep=no_sleep,
+            )
+            outcomes.append(result)
+            return result
+        return success(verdict(initial_ids[0]))
+
+    worker(db, run).handle(ticket_id)
+    assert len(tasks) == 1
+    task = tasks[0]
+    shown = [alert["id"] for alert in task.data["alerts"]]
+    assert 0 < len(shown) < len(initial_ids)
+    assert shown == initial_ids[: len(shown)]
+    assert task.data["omitted_alerts"] == len(initial_ids) - len(shown)
+    assert task.allowed_evidence_ids == tuple(shown)
+    assert task.data["window_start_ms"] == NOW_MS - 6 * 86_400_000
+    assert task.data["window_end_ms"] == NOW_MS + (len(initial_ids) - 1) * 1000 + 86_400_000
+    size, limit = first_call_size(task, config)
+    assert size <= limit - 20_000
+    status, saved_ids, saved_verdict = conn.execute(
+        "SELECT status, alert_ids, verdict FROM tickets WHERE id = %s", (ticket_id,)
+    ).fetchone()
+    if case == "save":
+        assert (status, saved_ids, saved_verdict) == ("escalated", initial_ids, verdict(shown[0]))
+    else:
+        assert status == "new" and saved_verdict is None
+        if case == "race":
+            assert saved_ids == alert_ids
+        else:
+            assert outcomes[0].failure == "evidence_id_error"
 
 
 @pytest.mark.parametrize(
