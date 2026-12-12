@@ -31,6 +31,7 @@ from soc.ids import new_id
 from soc.l2.analyze import context as analyze_context
 from soc.l2.analyze import store as analyze_store
 from soc.l2.analyze import worker as analyze_module
+from soc.l2.analyze.__main__ import main as analyze_main
 from soc.l2.analyze.tasks import make_investigate_task
 from soc.l2.analyze.worker import L2AnalyzeWorker
 from soc.l2.branch import build_branch
@@ -2007,6 +2008,192 @@ def test_three_failures_hold_until_cooldown_even_if_ticket_updates_incident(
     assert (status, round_number, artifacts) == ("awaiting_review", 4, 1)
     assert details["l2_analyze"]["failure_streak"] == 0
     assert len(details["l2_analyze"]["failures"]) == 3
+
+
+MARKS = ("auto_retry", "held_ticket_ids", "held_at")
+
+
+def hold_with_investigation_failure(
+    url: str, sample: dict[str, Any], result: AgentResult, now: list[int]
+) -> tuple[L2AnalyzeWorker, str, list[str]]:
+    """조사가 `result`로 3번 실패해 held가 된 Incident와 호출 기록을 돌려준다."""
+    incident_id = prepare_analyzing_incident(url, sample)
+    calls: list[str] = []
+
+    def run(task: AgentTask) -> AgentResult:
+        calls.append(task.task)
+        return result
+
+    analyzer = analyze_worker(url, run, now)
+    for _ in range(ANALYZE_SETTINGS.max_failures):
+        analyzer.handle(incident_id)
+    assert incident_row(url, incident_id)["status"] == "held"
+    return analyzer, incident_id, calls
+
+
+def test_unreadable_tickets_hold_is_not_retried_until_a_ticket_is_attached(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    url, sample = l2_database
+    incident_id = prepare_analyzing_incident(url, sample)
+    missing_ids = recovery_sample()["missing_ticket_ids"]
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            "UPDATE incidents SET ticket_ids = %s WHERE id = %s", (missing_ids, incident_id)
+        )
+    findings, analysis = analysis_outputs(sample)
+    now = [1793764800000]
+    calls: list[str] = []
+
+    def run(task: AgentTask) -> AgentResult:
+        calls.append(task.task)
+        return ok(findings if task.task == "l2_investigate" else analysis)
+
+    analyzer = analyze_worker(url, run, now)
+    for _ in range(ANALYZE_SETTINGS.max_failures):
+        analyzer.handle(incident_id)
+
+    l2 = incident_row(url, incident_id)["details"]["l2_analyze"]
+    assert incident_row(url, incident_id)["status"] == "held"
+    assert l2["auto_retry"] is False
+    assert l2["held_ticket_ids"] == missing_ids
+    assert l2["held_at"] == now[0]
+
+    now[0] += 3_600_000 * 2  # 쿨다운이 한참 지나도 Ticket 구성이 같으면 다시 하지 않는다
+    assert incident_id not in analyzer.poll(10)
+    analyzer.handle(incident_id)
+    assert calls == []
+    assert incident_row(url, incident_id)["status"] == "held"
+
+    # 읽을 수 있는 Ticket이 붙으면 쿨다운 전이라도 바로 다시 분석한다
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            "UPDATE incidents SET ticket_ids = %s WHERE id = %s",
+            ([*missing_ids, sample["tickets"][0]["id"]], incident_id),
+        )
+        conn.execute(
+            "UPDATE incidents SET details = jsonb_set(details, '{l2_analyze,held_at}', %s::jsonb) "
+            "WHERE id = %s",
+            (str(now[0]), incident_id),
+        )
+    assert incident_id in analyzer.poll(10)
+    analyzer.handle(incident_id)
+
+    row = incident_row(url, incident_id)
+    assert row["status"] == "awaiting_review"
+    assert row["details"]["l2_analyze"]["failure_streak"] == 0
+    assert not any(key in row["details"]["l2_analyze"] for key in MARKS)
+    assert calls == ["l2_investigate", "l2_report"]
+
+
+def test_first_call_budget_exceeded_hold_is_not_retried_after_cooldown(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    url, sample = l2_database
+    now = [1793764800000]
+    result = replace(failed("budget_exceeded"), usage={"turns": 0})
+    analyzer, incident_id, calls = hold_with_investigation_failure(url, sample, result, now)
+
+    l2 = incident_row(url, incident_id)["details"]["l2_analyze"]
+    ticket_ids = incident_row(url, incident_id)["ticket_ids"]
+    assert l2["auto_retry"] is False
+    assert l2["held_ticket_ids"] == ticket_ids
+    now[0] += 3_600_000 * 2
+    assert incident_id not in analyzer.poll(10)
+    analyzer.handle(incident_id)
+    assert calls == ["l2_investigate"] * 3
+    assert incident_row(url, incident_id)["status"] == "held"
+
+
+def test_auto_return_on_ticket_change_clears_marks_even_if_the_next_try_fails(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    """Ticket 구성이 바뀌어 복귀할 때 표식을 지운다. 다음 시도가 일시 실패여도 남지 않는다."""
+    url, sample = l2_database
+    now = [1793764800000]
+    result = replace(failed("budget_exceeded"), usage={"turns": 0})
+    analyzer, incident_id, calls = hold_with_investigation_failure(url, sample, result, now)
+    held_ticket_ids = incident_row(url, incident_id)["ticket_ids"]
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            "UPDATE incidents SET ticket_ids = %s WHERE id = %s",
+            ([*held_ticket_ids, recovery_sample()["missing_ticket_ids"][0]], incident_id),
+        )
+
+    now[0] += 1  # 쿨다운 전
+    assert incident_id in analyzer.poll(10)
+
+    def fail_once(task: AgentTask) -> AgentResult:
+        calls.append(task.task)
+        return failed("format_error")
+
+    analyzer._run = fail_once  # 같은 워커로 이어서, 이번엔 일시 실패
+    analyzer.handle(incident_id)
+
+    row = incident_row(url, incident_id)
+    l2 = row["details"]["l2_analyze"]
+    assert calls == ["l2_investigate"] * 4
+    assert (row["status"], l2["failure_streak"]) == ("analyzing", 1)
+    assert not any(key in l2 for key in MARKS)
+
+
+def test_mid_conversation_budget_exceeded_hold_is_retried_after_cooldown(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    url, sample = l2_database
+    now = [1793764800000]
+    result = replace(failed("budget_exceeded"), usage={"turns": 3})
+    analyzer, incident_id, _ = hold_with_investigation_failure(url, sample, result, now)
+
+    l2 = incident_row(url, incident_id)["details"]["l2_analyze"]
+    assert not any(key in l2 for key in ("auto_retry", "held_ticket_ids"))
+    assert l2["held_at"] == now[0]
+    now[0] += 3_600_000 - 1
+    assert incident_id not in analyzer.poll(10)
+    now[0] += 1
+    assert incident_id in analyzer.poll(10)
+
+
+def test_resume_held_returns_the_incident_to_analyzing_and_clears_marks(
+    l2_database: tuple[str, dict[str, Any]],
+) -> None:
+    url, sample = l2_database
+    now = [1793764800000]
+    result = replace(failed("budget_exceeded"), usage={"turns": 0})
+    analyzer, incident_id, calls = hold_with_investigation_failure(url, sample, result, now)
+    other_id = sample["incidents"][1]["id"]
+    assert "auto_retry" in incident_row(url, incident_id)["details"]["l2_analyze"]
+
+    assert analyze_store.resume_held(url, other_id, now[0]) is False
+    assert analyze_store.resume_held(url, incident_id, now[0] + 1) is True
+
+    row = incident_row(url, incident_id)
+    l2 = row["details"]["l2_analyze"]
+    assert row["status"] == "analyzing"
+    assert l2["failure_streak"] == 0
+    assert not any(key in l2 for key in MARKS)
+    assert row["updated_at"] == to_datetime(now[0] + 1)
+    assert incident_id in analyzer.poll(10)
+    assert analyze_store.resume_held(url, incident_id, now[0] + 2) is False  # 이미 analyzing
+    assert calls == ["l2_investigate"] * 3
+
+
+def test_analyze_resume_cli_prints_resumed_or_not_held(
+    l2_database: tuple[str, dict[str, Any]],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url, sample = l2_database
+    result = replace(failed("budget_exceeded"), usage={"turns": 0})
+    _, incident_id, _ = hold_with_investigation_failure(url, sample, result, [1793764800000])
+    monkeypatch.setenv("DATABASE_URL", url)
+    capsys.readouterr()
+
+    assert analyze_main(["resume", incident_id]) == 0
+    assert capsys.readouterr().out == "resumed\n"
+    assert incident_row(url, incident_id)["status"] == "analyzing"
+    assert analyze_main(["resume", incident_id]) == 0
+    assert capsys.readouterr().out == "not_held\n"
 
 
 def test_analyze_worker_has_no_round_limit(l2_database: tuple[str, dict[str, Any]]) -> None:

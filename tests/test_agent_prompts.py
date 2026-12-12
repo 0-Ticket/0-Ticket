@@ -382,6 +382,16 @@ def test_l2_investigate_prompt_retries_a_failed_query_instead_of_concluding() ->
     assert "조회하지 못한 범위를 확인한 것처럼 쓰지 않는다" in text
 
 
+def test_investigate_prompt_explains_summarized_and_omitted_input() -> None:
+    text = l2_task_prompt("l2_investigate").text
+    assert "data.alerts와 data.events는 조사용 요약이다" in text
+    assert "get_alert" in text and "get_event" in text
+    assert "omitted_tickets" in text and "omitted_alerts" in text
+    assert "query_records" in text  # 빠진 Alert·Ticket 기록은 조회로 확인한 것만 근거로 쓴다
+    assert "get_raw" in text
+    assert "이미 읽은 기록을 다시 읽지 않는다" in text  # 도구 결과는 입력 예산을 쓴다
+
+
 def test_l2_report_prompt_reads_the_lookup_summary() -> None:
     text = compose_instructions(
         make_task(stage="l2", prompt=l2_task_prompt("l2_report")), max_turns=12

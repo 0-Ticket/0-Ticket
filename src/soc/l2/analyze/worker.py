@@ -36,6 +36,8 @@ _RETRYABLE_REPORT_FAILURES = {"provider_error", "rate_limited", "log_error"}
 _COMMON_QUERY_KEYS = frozenset({"target", "start_ms", "end_ms", "sort", "limit"})
 _QUERY_KEYS = _COMMON_QUERY_KEYS | set(chain.from_iterable(TARGET_FILTERS.values()))
 _EVIDENCE_KEYS = _COMMON_QUERY_KEYS | set(TARGET_FILTERS["evidence"])
+# 조사 멀티턴에서 도구 결과가 쌓일 여유(#475, D-109). 보고(8,000자)보다 크게 잡는다
+INVESTIGATE_RESERVE_CHARS = 24_000
 
 
 def should_retry_report(failure: str | None) -> bool:
@@ -155,8 +157,11 @@ class L2AnalyzeWorker:
         cutoff = to_epoch_ms(self._clock()) - self._settings.failure_retry_cooldown_ms
         with psycopg.connect(self._database_url, autocommit=True) as conn:
             rows = conn.execute(
-                "SELECT id FROM incidents WHERE status = 'analyzing' OR "
-                "(status = 'held' AND (details->'l2_analyze'->>'held_at')::bigint <= %s) "
+                "SELECT id FROM incidents WHERE status = 'analyzing' OR (status = 'held' AND ("
+                # 복구 불가 표식(D-109)이 있으면 Ticket 구성이 바뀔 때만, 없으면 쿨다운 뒤(D-028)
+                "CASE WHEN details->'l2_analyze'->'auto_retry' = 'false'::jsonb "
+                "THEN to_jsonb(ticket_ids) <> details->'l2_analyze'->'held_ticket_ids' "
+                "ELSE (details->'l2_analyze'->>'held_at')::bigint <= %s END)) "
                 "ORDER BY updated_at, id LIMIT %s",
                 (cutoff, limit),
             ).fetchall()
@@ -189,7 +194,7 @@ class L2AnalyzeWorker:
                 return None
             with conn.transaction():
                 row = conn.execute(
-                    "SELECT status, analysis_round, details FROM incidents "
+                    "SELECT status, analysis_round, details, ticket_ids FROM incidents "
                     "WHERE id = %s FOR UPDATE",
                     (incident_id,),
                 ).fetchone()
@@ -198,13 +203,20 @@ class L2AnalyzeWorker:
                 if row[0] == "held":
                     details = row[2]
                     l2 = dict(details.get("l2_analyze", {}))
-                    held_at = l2.get("held_at")
-                    if type(held_at) is not int or (
-                        now_ms - held_at < self._settings.failure_retry_cooldown_ms
-                    ):
-                        return
+                    if l2.get("auto_retry") is False:
+                        # 복구 불가 실패(D-109): Ticket 구성이 그대로면 쿨다운이 지나도 쉬고,
+                        # 바뀌었으면(순서까지 비교) 쿨다운 없이 바로 다시 한다
+                        if list(row[3]) == l2.get("held_ticket_ids"):
+                            return
+                    else:
+                        held_at = l2.get("held_at")
+                        if type(held_at) is not int or (
+                            now_ms - held_at < self._settings.failure_retry_cooldown_ms
+                        ):
+                            return
                     l2["failure_streak"] = 0
-                    l2.pop("held_at", None)
+                    for key in ("held_at", "auto_retry", "held_ticket_ids"):
+                        l2.pop(key, None)
                     conn.execute(
                         "UPDATE incidents SET status = 'analyzing', details = %s, updated_at = %s "
                         "WHERE id = %s",
@@ -250,6 +262,7 @@ class L2AnalyzeWorker:
                     asset_lookup_failed=context.asset_lookup_failed,
                     unreadable_tickets=len(context.unreadable_tickets),
                     input_key=reuse_key,
+                    unrecoverable=True,
                 )
                 return
 
@@ -272,6 +285,11 @@ class L2AnalyzeWorker:
                         asset_lookup_failed=context.asset_lookup_failed,
                         unreadable_tickets=len(context.unreadable_tickets),
                         input_key=reuse_key,
+                        # 첫 호출이 보내지기 전에 입력 예산에 막힌 실패는 시간이 지나도 낫지 않는다
+                        unrecoverable=(
+                            investigation.failure == "budget_exceeded"
+                            and investigation.usage.get("turns") == 0
+                        ),
                     )
                     return
 
@@ -489,6 +507,7 @@ class L2AnalyzeWorker:
         unreadable_tickets: int,
         input_key: dict[str, Any],
         validate_input: bool = True,
+        unrecoverable: bool = False,
     ) -> None:
         save_failure(
             conn,
@@ -500,6 +519,7 @@ class L2AnalyzeWorker:
             max_failures=self._settings.max_failures,
             now_ms=to_epoch_ms(self._clock()),
             unreadable_tickets=unreadable_tickets,
+            unrecoverable=unrecoverable,
             expected_input_key=input_key,
             input_key_is_current=(
                 lambda current_conn: self._input_key_matches(
@@ -596,31 +616,54 @@ class L2AnalyzeWorker:
 def _fit_context(
     context: AnalyzeContext, incident_id: str, attempt: int
 ) -> tuple[AnalyzeContext, AgentTask]:
-    """입력 예산에 들어가는 Ticket까지만 실은 문맥과 조사 태스크(#453, D-103).
+    """입력 예산(여유 INVESTIGATE_RESERVE_CHARS 제외)에 들어가는 만큼만 실은 문맥과 조사 태스크.
 
     Incident당 Ticket 상한이 없어 입력이 `[agent.l2] max_input_chars`를 넘을 수 있다. 넘으면
     `budget_exceeded`는 재시도 사유가 아니라 보류로 가고 입력이 줄지 않아 그 Incident는 다시
-    분석되지 않는다. 그래서 앞쪽 Ticket까지만 싣고 뺀 수를 모델 입력(`omitted_tickets`)에 남긴다.
-    Ticket 하나도 들어가지 않으면 하나만 싣는다(그래도 넘으면 기존대로 run이 알린다).
+    분석되지 않는다(#453, D-103). 그래서 앞쪽 Ticket까지만 싣고 뺀 수를 `omitted_tickets`에
+    남긴다. Ticket 하나도 통째로 들어가지 않으면 첫 Ticket의 Alert를 시간순으로 예산까지만
+    싣고 뺀 수를 `omitted_alerts`에 남긴다(#475). Alert가 하나도 안 들어가도 그 Ticket은
+    보내고, 그래도 넘으면 기존대로 run이 알린다.
     """
 
     def build(shown: list[dict[str, Any]]) -> tuple[AnalyzeContext, AgentTask]:
-        limited = context.limited(len(shown))
-        return limited, make_investigate_task(
-            incident_id,
-            attempt=attempt,
-            data=limited.investigate_data(),
-            allowed_evidence_ids=limited.evidence_ids,
-        )
+        return _investigate(context.limited(len(shown)), incident_id, attempt)
+
+    def measure(pair: tuple[AnalyzeContext, AgentTask]) -> tuple[int, int]:
+        return first_call_size(pair[1])
 
     fitted, task = fit_to_budget(
         list(context.bundles),
         build,
-        lambda pair: first_call_size(pair[1]),
+        measure,
         max_items=None,
         max_chars=None,
+        reserve_chars=INVESTIGATE_RESERVE_CHARS,
     )
-    return (fitted, task) if fitted.tickets else build(list(context.bundles)[:1])
+    if fitted.tickets:
+        return fitted, task
+    # 첫 Ticket도 통째로는 안 들어간다. 그 Ticket의 Alert를 시간순으로 예산까지만 싣는다
+    first = context.limited(1)
+    ordered = sorted(first.alerts, key=lambda item: (item["time"], item["id"]))
+    return fit_to_budget(
+        ordered,
+        lambda shown: _investigate(context.limited(1, len(shown)), incident_id, attempt),
+        measure,
+        max_items=None,
+        max_chars=None,
+        reserve_chars=INVESTIGATE_RESERVE_CHARS,
+    )
+
+
+def _investigate(
+    limited: AnalyzeContext, incident_id: str, attempt: int
+) -> tuple[AnalyzeContext, AgentTask]:
+    return limited, make_investigate_task(
+        incident_id,
+        attempt=attempt,
+        data=limited.investigate_data(),
+        allowed_evidence_ids=limited.evidence_ids,
+    )
 
 
 def _checkpoint_reuse_key(context: AnalyzeContext) -> dict[str, Any]:

@@ -428,7 +428,10 @@ def test_no_remaining_budget_sends_no_excerpt_and_does_not_stop_the_run(
     original = worker_module.first_call_size
 
     def no_room(task: AgentTask, config: Any = None) -> tuple[int, int]:
-        chars, _ = original(task, case.config)
+        chars, limit = original(task, case.config)
+        if task.task != "l2_report":
+            # 조사 입력까지 막으면 Alert 생략(#475)으로 조사가 달라진다. 보고 발췌만 막는다
+            return chars, limit
         return chars, chars  # 한도 = 현재 길이. 남은 예산이 없다
 
     monkeypatch.setattr(worker_module, "first_call_size", no_room)

@@ -71,6 +71,43 @@ def ticket_graph(
     }
 
 
+def investigate_alert(item: dict[str, Any]) -> dict[str, Any]:
+    """`alert_model_input()` 결과를 조사 전용 요약으로 줄인다(#475, D-109).
+
+    `ocsf` 전문은 빼고 `finding_info`의 `types`·`analytic.name`·`desc`·`related_analytics`(탐지
+    시그니처)와 `ocsf.message`만 남긴다. 값이 없는 키는 싣지 않는다. 세부 OCSF는 모델이
+    `get_alert`로 읽는다. 분류 입력(`alert_model_input`)은 그대로다.
+    """
+    summary = {key: value for key, value in item.items() if key not in ("ocsf", "details")}
+    if item.get("details"):
+        summary["details"] = item["details"]
+    ocsf = item.get("ocsf") or {}
+    info = ocsf.get("finding_info") or {}
+    kept: dict[str, Any] = {}
+    if info.get("types"):
+        kept["types"] = info["types"]
+    name = (info.get("analytic") or {}).get("name")
+    if name:
+        kept["analytic"] = {"name": name}
+    # 빼면 모델이 get_raw로 다시 읽어 판정이 흔들렸다(#475 품질 비교)
+    for key in ("desc", "related_analytics"):
+        if info.get(key):
+            kept[key] = info[key]
+    if kept:
+        summary["finding_info"] = kept
+    if ocsf.get("message"):
+        summary["message"] = ocsf["message"]
+    return summary
+
+
+def investigate_event(item: dict[str, Any]) -> dict[str, Any]:
+    """`event_model_input()` 결과에서 `ocsf` 전문만 뺀다(#475, D-109).
+
+    세부는 모델이 `get_event`로 읽는다.
+    """
+    return {key: value for key, value in item.items() if key != "ocsf"}
+
+
 def _without_details(row: dict[str, Any]) -> dict[str, Any]:
     # details는 "계약에 없는 값. 다른 단계는 읽지 않는다"(실행 기록·분류 진행 상태)라 보내지 않는다
     return {key: value for key, value in row.items() if key != "details"}
@@ -98,6 +135,10 @@ class AnalyzeContext:
     omitted: int = 0
     # 연결된 Ticket 중 읽지 못한 ID. 보고 저장에는 개수만 기록한다.
     unreadable_tickets: tuple[str, ...] = ()
+    # 생략된 Alert 수. 첫 Ticket의 Alert를 시간순으로 예산까지만 실을 때만 0보다 크다(#475)
+    omitted_alerts: int = 0
+    # 이전 Artifact가 인용한 근거 중 DB에 있는 ID. `limited()` 결과에도 남긴다(#475)
+    previous_evidence_ids: tuple[str, ...] = ()
     # 재사용 키에만 쓴다. 사람이 쓴 반려 사유와 별개로 체크포인트 기준을 고정한다.
     latest_rejection_id: int | None = None
 
@@ -116,15 +157,21 @@ class AnalyzeContext:
             "rejection": self.rejection,
             "asset_lookup_failed": self.asset_lookup_failed,
             "omitted_tickets": self.omitted,
+            "omitted_alerts": self.omitted_alerts,
         }
 
-    def limited(self, ticket_count: int) -> "AnalyzeContext":
+    def limited(self, ticket_count: int, alert_count: int | None = None) -> "AnalyzeContext":
         """앞쪽 Ticket만 남긴 문맥. Incident의 ticket_ids는 그대로 두고 뺀 수를 omitted로 남긴다.
 
         Incident 하나에 연결되는 Ticket 수에는 상한이 없다(D-103). 입력이 예산을 넘으면 분석이
         영구히 보류되므로, 들어가는 Ticket까지만 싣고 뺀 수를 모델과 기록에 알린다.
+
+        alert_count를 주면 그 Ticket들의 Alert를 시간순(같으면 id)으로 앞의 alert_count건만 싣고
+        뺀 수를 omitted_alerts에 남긴다. 첫 Ticket 하나도 통째로 들어가지 않을 때 쓴다(#475).
+        생략한 Alert의 ID는 근거 ID에서 뺀다. Event는 생략하지 않는다. window는 다시 계산하지
+        않는다.
         """
-        if not self.bundles or ticket_count >= len(self.bundles):
+        if not self.bundles or (alert_count is None and ticket_count >= len(self.bundles)):
             return self
         kept = self.bundles[:ticket_count]
         alerts: dict[str, dict[str, Any]] = {}
@@ -138,6 +185,15 @@ class AnalyzeContext:
                 hunts.setdefault(bundle["hunt"]["id"], bundle["hunt"])
             for evidence_id in bundle["evidence_ids"]:
                 evidence.setdefault(evidence_id, None)
+        omitted_alerts = 0
+        if alert_count is not None:
+            ordered = sorted(alerts.values(), key=lambda item: (item["time"], item["id"]))
+            dropped = {item["id"] for item in ordered[alert_count:]}
+            omitted_alerts = len(dropped)
+            alerts = {item["id"]: item for item in ordered[:alert_count]}
+            evidence = {key: None for key in evidence if key not in dropped}
+        for evidence_id in self.previous_evidence_ids:
+            evidence.setdefault(evidence_id, None)
         return replace(
             self,
             tickets=tuple(bundle["ticket"] for bundle in kept),
@@ -147,6 +203,7 @@ class AnalyzeContext:
             ticket_graphs=tuple(bundle["graph"] for bundle in kept),
             evidence_ids=tuple(evidence),
             omitted=len(self.bundles) - len(kept),
+            omitted_alerts=omitted_alerts,
         )
 
 
@@ -199,13 +256,14 @@ def read_context(
         ticket_graphs.append(graph)
         bundle_alerts, bundle_events, bundle_evidence = [], [], []
         for alert in rows.alerts:
-            item = alert_model_input(alert)  # 모델 입력과 시간 창은 이전 모양(start_time 기준)이다
+            # time은 start_time 기준이고 ocsf 전문은 뺀 조사 전용 요약이다(#475)
+            item = investigate_alert(alert_model_input(alert))
             alerts.setdefault(item["id"], item)
             evidence.setdefault(item["id"], None)
             bundle_alerts.append(item)
             bundle_evidence.append(item["id"])
         for event in rows.events:
-            item = event_model_input(event)  # 모델 입력과 시간 창은 이전 모양이다
+            item = investigate_event(event_model_input(event))  # ocsf 전문은 뺀다(#475)
             events.setdefault(item["id"], item)
             bundle_events.append(item)
         if rows.hunt is not None:
@@ -238,6 +296,7 @@ def read_context(
     except AssetLookupError:
         assets, asset_failed = [], True
     previous_artifact = _previous_artifact(conn, incident_id)
+    previous_evidence: dict[str, None] = {}
     if previous_artifact is not None:
         previous_ids = previous_artifact["evidence_ids"]
         existing = set()
@@ -248,6 +307,7 @@ def read_context(
         for evidence_id in previous_ids:
             if evidence_id in existing:
                 evidence.setdefault(evidence_id, None)
+                previous_evidence.setdefault(evidence_id, None)
     rejection, latest_rejection_id = _latest_rejection(conn, incident_id)
     return AnalyzeContext(
         incident=incident,
@@ -265,6 +325,7 @@ def read_context(
         max_range_days=max_range_days,
         peer_tickets=peer_tickets,
         bundles=tuple(bundles),
+        previous_evidence_ids=tuple(previous_evidence),
         unreadable_tickets=tuple(unreadable_tickets),
         latest_rejection_id=latest_rejection_id,
     )

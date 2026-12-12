@@ -156,6 +156,28 @@ def test_it_takes_the_most_that_fit_and_never_cuts_one_in_the_middle() -> None:
     assert measure(build(items[: len(shown) + 1]))[0] - base > limit - base - RESERVE_CHARS
 
 
+def test_reserve_chars_leaves_that_much_and_the_default_is_unchanged() -> None:
+    sample = load_sample()
+    build = builder(sample, 20)
+    items = [excerpt(n) for n in range(20)]
+    base, _ = first_call_size(build([]), CONFIG)
+    config = copy.deepcopy(CONFIG)
+    config["agent"]["l2"]["max_input_chars"] = base + RESERVE_CHARS + 6_000
+
+    def measure(task: AgentTask) -> tuple[int, int]:
+        return first_call_size(task, config)
+
+    default = fit_to_budget(items, build, measure)
+    wide = fit_to_budget(items, build, measure, reserve_chars=RESERVE_CHARS + 4_000)
+
+    assert RESERVE_CHARS == 8_000
+    assert measure(default)[0] <= measure(default)[1] - RESERVE_CHARS
+    assert measure(wide)[0] <= measure(wide)[1] - RESERVE_CHARS - 4_000
+    assert len(wide.data["evidence"]) < len(default.data["evidence"])
+    # 키워드를 안 주면 기본 여유와 같다
+    assert fit_to_budget(items, build, measure, reserve_chars=RESERVE_CHARS).data == default.data
+
+
 def test_no_room_sends_no_excerpt_and_only_the_count() -> None:
     sample = load_sample()
     build = builder(sample, 5)
