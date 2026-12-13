@@ -50,7 +50,7 @@
     {
       "type": "ip",
       "value": "::FFFF:192.0.2.1",
-      "expected": "::ffff:c000:201"
+      "expected": "::ffff:192.0.2.1"
     },
     {
       "type": "host",
@@ -86,6 +86,36 @@
       "type": "ip",
       "value": " INVALID ",
       "expected": "invalid"
+    },
+    {
+      "type": "ip",
+      "value": "0:0:0:0:0:FFFF:C633:6407",
+      "expected": "::ffff:198.51.100.7"
+    },
+    {
+      "type": "ip",
+      "value": "2001:DB8::0001",
+      "expected": "2001:db8::1"
+    },
+    {
+      "type": "ip",
+      "value": "fe80::1%ETH0",
+      "expected": "fe80::1%ETH0"
+    },
+    {
+      "type": "ip",
+      "value": "::192.0.2.1",
+      "expected": "::c000:201"
     }
-  ]
+  ],
+  "mapped_flow": {
+    "started": {
+      "value": "::FFFF:192.0.2.1",
+      "expected": "::ffff:192.0.2.1"
+    },
+    "received": {
+      "value": "0:0:0:0:0:FFFF:C633:6407",
+      "expected": "::ffff:198.51.100.7"
+    }
+  }
 }

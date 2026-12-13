@@ -131,3 +131,50 @@ test("coalesced arrows retain any unconfirmed observation regardless of Alert or
     ).toBe(true);
   }
 });
+
+test("Python-normalized mapped IPv6 matches trusted attacker keys and both flow endpoints", () => {
+  const { started, received } = sample.mapped_flow;
+  const entities = [
+    { type: "ip" as const, value: started.value, role: "dst" as const },
+    { type: "ip" as const, value: received.value, role: "src" as const },
+  ];
+  const d = graphDetail({
+    alerts: [
+      {
+        ...structuredClone(sample.alerts[0]),
+        entities,
+        flow: { started: started.expected, received: received.expected },
+        direction_confirmed: true,
+        direction: "inbound",
+      },
+    ],
+    attacker_entities: [
+      { type: "ip", value: started.expected, strength: "trusted" },
+    ],
+  });
+  d.tickets = [{ ...d.tickets[0], entities, alert_ids: [d.alerts[0].id] }];
+  d.incident.entities = entities;
+  expect(attackerStrength(d, entities[0])).toBe("trusted");
+  expect(entityRows(d).find((e) => e.value === started.value)?.side).toBe(
+    "trusted",
+  );
+  for (const view of ["ticket", "entity"] as const) {
+    const graph = buildGraph(d, view, opts);
+    expect(graph.edges.filter((e) => e.arrow)).toEqual([
+      expect.objectContaining({
+        from: key(started.value),
+        to: key(received.value),
+        directionConfirmed: true,
+      }),
+    ]);
+    expect(graph.nodes.find((n) => n.key === key(started.value))?.side).toBe(
+      "trusted",
+    );
+  }
+  expect(arrowLinks(d, key(started.value)).to.map((n) => n.value)).toEqual([
+    received.value,
+  ]);
+  expect(arrowLinks(d, key(received.value)).from.map((n) => n.value)).toEqual([
+    started.value,
+  ]);
+});

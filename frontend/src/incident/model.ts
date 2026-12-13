@@ -24,7 +24,13 @@ export function normalizeEntityValue(type: string, original: string): string {
         return value.toLowerCase();
       try {
         const host = new URL(`http://[${address}]/`).hostname.slice(1, -1);
-        return host + (scope.length ? `%${scope.join("%")}` : "");
+        // Python 3.13 keeps IPv4-mapped IPv6 in dotted-decimal form.
+        const mapped = /^::ffff:([0-9a-f]+):([0-9a-f]+)$/.exec(host);
+        const words = mapped?.slice(1).map((word) => parseInt(word, 16));
+        const normalized = words
+          ? `::ffff:${words.flatMap((word) => [word >> 8, word & 255]).join(".")}`
+          : host;
+        return normalized + (scope.length ? `%${scope.join("%")}` : "");
       } catch {
         /* Invalid IPs follow the server's lowercase fallback. */
       }
