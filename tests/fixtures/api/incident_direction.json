@@ -101,6 +101,22 @@
       {"type": "ip", "value": "203.0.113.10", "strength": "trusted"}
     ]
   },
+  "seed_incidents": {
+    "_why": "ui_seed.json에 덧붙인 개발 시드(#478). Incident 6은 요청·응답(패킷 뒤집힘) Alert 08·09로 203.0.113.50이 공격자 측, Incident 7은 Alert 10에서 203.0.113.50이 우리 자산(피해 쪽)이다. 키는 Incident 번호, alerts의 키는 Alert 번호 뒷자리다",
+    "6": {
+      "alerts": {
+        "08": {"flow": {"started": "203.0.113.50", "received": "192.0.2.10"}, "direction": "inbound", "direction_confirmed": true},
+        "09": {"flow": {"started": "203.0.113.50", "received": "192.0.2.10"}, "direction": "inbound", "direction_confirmed": true}
+      },
+      "attacker_entities": [{"type": "ip", "value": "203.0.113.50", "strength": "trusted"}]
+    },
+    "7": {
+      "alerts": {
+        "10": {"flow": {"started": "198.51.100.7", "received": "203.0.113.50"}, "direction": "inbound", "direction_confirmed": true}
+      },
+      "attacker_entities": [{"type": "ip", "value": "198.51.100.7", "strength": "trusted"}]
+    }
+  },
   "raw_sources": {
     "_why": "modsecurity·guardduty 정규화가 패킷 src→dst를 연결 시작→받은 쪽으로 두는지 확인한다(화살표 방향 가정)",
     "modsecurity": {

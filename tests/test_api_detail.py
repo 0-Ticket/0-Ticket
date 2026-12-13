@@ -139,7 +139,13 @@ def test_incident_detail_has_the_title_of_each_ticket_in_ticket_ids_order(detail
 def test_dashboard_top_incidents_leave_out_confirmed_and_dismissed(detail_db):
     """Top 10 기준(D-077): 분석 중·승인 대기·사람 처리·보류만 대상이고 확정·기각은 뺀다."""
     top = admin_client().get("/api/dashboard").json()["top_incidents"]
-    statuses = {INC["1"]: "analyzing", INC["2"]: "awaiting_review", INC["4"]: "human_handling"}
+    statuses = {
+        INC["1"]: "analyzing",
+        INC["2"]: "awaiting_review",
+        INC["4"]: "human_handling",
+        INC["6"]: "analyzing",
+        INC["7"]: "analyzing",
+    }
     assert {i["id"]: i["status"] for i in top} == statuses
     assert INC["3"] not in {i["id"] for i in top}  # confirmed
     assert INC["5"] not in {i["id"] for i in top}  # dismissed
@@ -399,3 +405,23 @@ def test_incident_without_alerts_has_no_attacker_entities(detail_db):
     with psycopg.connect(detail_db, autocommit=True) as conn:
         conn.execute("UPDATE incidents SET ticket_ids=%s WHERE id=%s", ([TKT["08"]], INC["1"]))
     assert admin_client().get("/api/incidents/" + INC["1"]).json()["attacker_entities"] == []
+
+
+SEEDED = {k: v for k, v in DIRECTION["seed_incidents"].items() if not k.startswith("_")}
+
+
+@pytest.mark.parametrize("incident", list(SEEDED))
+def test_seeded_incidents_show_flow_direction_and_attacker_side(detail_db, incident):
+    """개발 시드(ui_seed.json)만으로 화면이 방향과 공격자 측을 받는다(#478)."""
+    got = direction_detail(incident)
+    expected = SEEDED[incident]
+    fields = ("flow", "direction", "direction_confirmed")
+    assert {a["id"][-2:]: {k: a[k] for k in fields} for a in got["alerts"]} == expected["alerts"]
+    assert got["attacker_entities"] == expected["attacker_entities"]
+
+
+def test_seeded_response_alert_has_a_flipped_packet():
+    alerts = {a["id"][-2:]: a for a in SEED["alerts"]}
+    request = {e["role"]: e["value"] for e in alerts["08"]["entities"]}
+    response = {e["role"]: e["value"] for e in alerts["09"]["entities"]}
+    assert (response["src"], response["dst"]) == (request["dst"], request["src"])

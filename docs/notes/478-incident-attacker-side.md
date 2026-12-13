@@ -24,13 +24,19 @@ supersedes: []
 
 ## 계획과 달라진 점
 
-- `dev_seed.py`와 `ui_seed.json`은 고치지 않았다. 계획은 갱신을 적었지만 `dev_seed`는 `details`를 그대로 넣어
-  코드 변경이 필요 없고, `ui_seed.json`의 기존 Alert를 바꾸면 이미 시드를 넣은 개발 DB에서 `SeedConflict`로
-  시드 전체가 거절된다. 새 행을 덧붙이는 방법은 충돌하지 않지만 `test_api_ui`의 건수 기대값이 바뀔 수 있어
-  이 단계에서 하지 않았다(조정자 판단 대기). 그래서 개발 DB 시드의 Alert는 모두 `source_kind`가 없어 화면에서
-  `flow: null`, `direction_confirmed: false`로 보인다(2단계 스크린샷에 영향). 방향 샘플은 새 파일 `tests/fixtures/api/incident_direction.json`을 테스트에서 `UPDATE`로
-  덮어쓰는 방식(기존 `incident_panel`·`incident_page`와 같다)으로 두었다. 화면용 개발 샘플은 2단계의
-  `dev-sample.ts`·`graph-sample.ts`가 맡는다.
+- 개발 시드: 기존 `ui_seed.json` 행은 고치지 않고 **새 행만 덧붙였다**(팀장 결정). 기존 행을 바꾸면 이미 시드를 넣은
+  개발 DB에서 `SeedConflict`로 시드 전체가 거절되기 때문이다. `dev_seed.py`는 `ui_seed.json`을 그대로 넣으므로
+  코드 변경이 없다. 덧붙인 행(문서용 IP, 우리 쪽 IP는 `assets`에 있음):
+  - Alert 08(요청)·09(응답, 패킷 뒤집힘): suricata `flow` 203.0.113.50 → 192.0.2.10, 자산 192.0.2.10.
+    Ticket 09(`origin: scenario`, Alert 두 개라 DB 제약상 scenario) → Incident 6. 203.0.113.50이 공격자 측이다.
+  - Alert 10: suricata `flow` 198.51.100.7 → 203.0.113.50, 자산 203.0.113.50. Ticket 10 → Incident 7.
+    같은 203.0.113.50이 여기서는 피해 쪽이고 공격자 측은 198.51.100.7이다.
+  - 각 Alert의 `raw_records`·`normalize_status` 행도 덧붙였다. Incident 6·7은 `analyzing`이다.
+  - 건수를 기대하는 테스트를 새 행에 맞췄다: `test_api_seed`(tickets 10), `test_api_ui` 대시보드(tickets 10,
+    정규화 성공 10/11, 심각도 4가 3건), 같은 파일의 Ticket 목록 질의 수 테스트(덧붙인 Ticket 판별을 `TKT["10"]`
+    이후로), `test_api_detail`의 Top Incident(6·7 추가).
+- 테스트용 방향 샘플은 따로 `tests/fixtures/api/incident_direction.json`을 테스트에서 `UPDATE`로 덮어쓴다(기존
+  `incident_panel`·`incident_page`와 같다). 시드 Incident 6·7의 기대 응답도 이 파일의 `seed_incidents`에 있다.
 - 기존 테스트 `test_incident_detail_lists_each_alert_once_with_time_and_entities`의 Alert 전체 일치 검사를
   "키 집합이 정확히 6개 + 기존 세 필드 값 일치"로 바꿨다. 승인된 필드 추가 때문이고 기존 값 검사는 그대로다.
 
@@ -76,3 +82,11 @@ supersedes: []
   `test_incident_attacker_entities_equal_the_join_keys_of_its_alerts`,
   `test_one_ip_is_attacker_side_only_in_one_of_two_incidents`, `test_alert_direction_reads_flow_direction_and_confirmation`,
   `test_fixed_direction_sources_put_the_starting_side_on_src`, `test_incident_detail_does_not_return_alert_details`
+
+시드 덧붙임 뒤(같은 방식, `local.toml`·`.env` 없는 복사본):
+
+- `uv run pytest` 4107 passed, `uv run pytest -m "db or qdrant"` 1104 passed, ruff·`pnpm contracts:check` 통과
+- `test_seeded_incidents_show_flow_direction_and_attacker_side`(시드만으로 Incident 6·7의 `flow`·`direction`·
+  `attacker_entities` 확인), `test_seeded_response_alert_has_a_flipped_packet`
+- `frontend/` `pnpm test` 279 passed(첫 실행에서 `ticket-detail.test.tsx` 1건 실패, 단독 2회·전체 재실행 통과.
+  시드 변경 전에도 같은 모양으로 한 번 실패했다. 원인은 확인하지 않았다)
