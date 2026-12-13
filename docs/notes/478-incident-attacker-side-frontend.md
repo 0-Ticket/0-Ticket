@@ -46,3 +46,14 @@ supersedes: []
 - 새 표 테스트의 초기 실패는 측/최초 관측 버튼을 함께 찾는 테스트 선택자 문제였고 정확한 접근성 이름으로 수정했다. 첫 빌드의 새 테스트 타입 오류(ByRoleOptions에 없는 exact)도 수정하고 전체 검사에 포함했다.
 - 관리자·분석가 계정 각각 개발 DB Incident 2건의 Ticket/Entity 그래프·공격자 필터를 확인했다. 같은 IP는 Incident 한쪽에서만 공격자 측이고 각각의 IP–IP 화살표는 1개다. 두 계정에서 브라우저 pageerror는 0건이다.
 - 비로그인 접근은 실제 로그인 리다이렉트로 확인했다. 빈 그래프·표는 기존 개발 샘플, 서버 오류와 incident.read 권한 거부는 브라우저의 합성 응답으로 확인했다(실제 계정 권한 변경 없음). PNG: `empty-graph.png`, `empty-table.png`, `error.png`, `no-permission.png`, `unauthenticated.png`.
+
+## 2026-12-13 후속: flow 기준 노드 부제
+
+- 소유자가 부제 수정 보류를 취소하고 계획 56행의 D-110 대체 규칙에 따라 진행하도록 지시했다. 위 기록의 시안 차이 중 "기존 packet role" 부제 설명은 이 후속 변경으로 대체된다.
+- flow가 있는 Alert의 IP는 패킷 출발지·목적지 대신 **연결 시작 쪽 / 받은 쪽**을 표시한다. 여러 flow에서 양쪽이면 **연결 시작 쪽·받은 쪽**을 두 문구 그대로 표시한다. 소유자가 제시한 문구만 사용했다.
+- 접힌 Ticket의 엔티티가 같은 Alert의 packet role를 다시 더하지 않도록 소속 Alert의 flow를 사용한다. Ticket·Alert 값의 정규화가 같은 IP에도 적용된다. flow 없는 Alert 관측의 기존 역할과 IP 외 엔티티의 역할은 유지하며, flow와 flow 없는 관측이 함께 있으면 확인된 연결 역할과 기존 관측 역할을 모두 보존한다.
+- 공격자 측 B 라벨·색·테두리와 화살표·범례·표는 바꾸지 않았다. 연결 시작 쪽을 공격자와 동일시하지 않는다. 선택 패널과 직접 연결 목록도 같은 부제 계산을 쓴다.
+- 첫 정규화 오류는 별도 커밋 `180164b`로 먼저 처리했다. 세부 기록은 `478-incident-attacker-side-ipv6.md`다.
+- 부제 회귀 테스트는 수정 전 4 failed, 수정 후 관련 30건 통과. 최종 `pnpm contracts:check` 42개 일치, `pnpm lint` 통과(기존 경고 1건), `pnpm test --maxWorkers=2` **292 passed / 20파일**, `pnpm build` 통과(기존 chunk 크기 안내)다. 이번 전체 실행에서는 간헐 실패가 없었다. maxWorkers=2가 항상 안정적이라는 뜻은 아니며, 기존 병렬 불안정은 검토자가 기준·최종 반복 실행으로 변경 무관 판정했다는 전달을 받았다.
+- 관리자 개발 DB Incident 6/7의 Ticket·Entity 보기를 캡처하고 같은 IP가 각각 연결 시작 쪽 / 받은 쪽으로 표시되는 것을 확인했다. 바뀌기 전 PNG는 `/tmp/478-screenshots/before-subtitle-{6,7}-graph.png`, 바뀐 뒤는 `after-subtitle-{6,7}-graph.png`, `after-subtitle-{6,7}-entity-graph.png`다.
+- 양쪽 flow를 가지는 합성 화면은 `/tmp/478-screenshots/after-subtitle-both-flow.png`, 선택 패널은 `after-subtitle-both-flow-inspector.png`다. 두 문구가 모두 보이며 기존 공격자 측 표시는 유지한다. 이 두 화면은 브라우저에서만 합성한 검토용 응답이고 실제 DB 결과로 세지 않는다. 시안 이미지 대조 미실시 및 이전 JSON 대조 범위는 그대로다.

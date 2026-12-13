@@ -59,6 +59,8 @@ const TYPE_NAME = new Map([
 ]);
 // The fixed order roles are listed in.
 export const ROLE_NAME: [string, string][] = [
+  ["flow_started", "연결 시작 쪽"],
+  ["flow_received", "받은 쪽"],
   ["src", "출발지"],
   ["dst", "목적지"],
   ["actor", "행위자"],
@@ -87,12 +89,57 @@ export function entityRoles(roles: Roles, key: string) {
 }
 function rolesOf(detail: IncidentDetail): Roles {
   const roles: Roles = new Map();
-  for (const item of [...detail.tickets, ...detail.alerts])
-    for (const e of item.entities as Entity[]) {
-      const key = entityKey(e);
-      if (!roles.has(key)) roles.set(key, new Set());
-      if (e.role) roles.get(key)!.add(e.role);
+  const add = (entity: Entity, names: (string | null | undefined)[]) => {
+    const key = entityKey(entity);
+    if (!roles.has(key)) roles.set(key, new Set());
+    for (const name of names) if (name) roles.get(key)!.add(name);
+  };
+  const flowRoles = (
+    entity: Entity,
+    flow: NonNullable<IncidentDetail["alerts"][number]["flow"]>,
+  ) => {
+    const value = normalizeEntityValue("ip", entity.value);
+    return [
+      ...(value === flow.started ? ["flow_started"] : []),
+      ...(value === flow.received ? ["flow_received"] : []),
+    ];
+  };
+  const sameIP = (a: Entity, b: Entity) =>
+    a.type === "ip" &&
+    b.type === "ip" &&
+    normalizeEntityValue("ip", a.value) === normalizeEntityValue("ip", b.value);
+  const alertsById = new Map(detail.alerts.map((alert) => [alert.id, alert]));
+  for (const ticket of detail.tickets) {
+    const alerts = ticket.alert_ids.flatMap((id) => alertsById.get(id) ?? []);
+    for (const entity of ticket.entities) {
+      const represented =
+        entity.type === "ip"
+          ? alerts.filter((alert) =>
+              alert.entities.some((e) => sameIP(e, entity)),
+            )
+          : [];
+      // A folded Ticket must not reintroduce packet roles from its flow-bearing Alerts.
+      if (represented.some((alert) => alert.flow)) {
+        for (const alert of represented)
+          add(
+            entity,
+            alert.flow
+              ? flowRoles(entity, alert.flow)
+              : alert.entities
+                  .filter((e) => sameIP(e, entity))
+                  .map((e) => e.role),
+          );
+      } else add(entity, [entity.role]);
     }
+  }
+  for (const alert of detail.alerts)
+    for (const entity of alert.entities)
+      add(
+        entity,
+        entity.type === "ip" && alert.flow
+          ? flowRoles(entity, alert.flow)
+          : [entity.role],
+      );
   return roles;
 }
 const entityNode = (e: Entity, roles: Roles = new Map()): GNode => {
