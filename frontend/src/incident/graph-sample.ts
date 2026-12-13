@@ -11,7 +11,12 @@ export function graphDetail(
   > = sample,
 ): IncidentDetail {
   const tickets = structuredClone(source.tickets);
-  const alerts = structuredClone(source.alerts);
+  const alerts = structuredClone(source.alerts).map((a) => ({
+    flow: null,
+    direction: "unknown",
+    direction_confirmed: false,
+    ...a,
+  }));
   const entities = new Map(
     [...tickets, ...alerts]
       .flatMap((item) => item.entities)
@@ -29,6 +34,7 @@ export function graphDetail(
     },
     tickets,
     alerts,
+    attacker_entities: [],
     artifacts: [],
     proposals: [],
     ticket_graphs: [],

@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import seed from "../../tests/fixtures/api/ui_seed.json";
 import sample from "../../tests/fixtures/frontend/incident_graph.json";
+import direction from "../../tests/fixtures/frontend/incident_attacker_side.json";
 import type { IncidentDetail } from "./api/generated/IncidentDetail";
 import { IncidentGraph } from "./incident-graph";
 import { ClassificationBasis } from "./incident/basis";
@@ -92,7 +93,7 @@ test("the entity view says it is cut to 60 and explains the arrows", () => {
   ).toBeInTheDocument();
   expect(
     screen.getByText(
-      "화살표는 Alert에 기록된 출발→목적지 방향이며 공격 순서가 아님",
+      "화살표는 연결 시작→받은 쪽입니다. 시작한 쪽이 곧 공격자는 아니며, 나간 연결에서는 공격자 측이 화살표 머리일 수 있습니다. IP 외 연결은 Alert의 역할 방향입니다.",
     ),
   ).toBeInTheDocument();
   expect(screen.queryByText(/위험 경로|공격 경로/)).toBeNull();
@@ -701,4 +702,36 @@ test("with few lines a choice still sets its own lines apart: they are strong an
     expect(a).toHaveAttribute("marker-end");
   }
   for (const line of near) expect(line).not.toHaveClass("faded");
+});
+
+test("attacker labels and unconfirmed arrows preserve the server meaning in both views", () => {
+  const detail = graphDetail({
+    alerts: direction.alerts as IncidentDetail["alerts"],
+    attacker_entities:
+      direction.attacker_entities as IncidentDetail["attacker_entities"],
+  });
+  detail.alerts[0].flow = null;
+  detail.alerts[0].direction_confirmed = false;
+  detail.tickets = [
+    {
+      ...detail.tickets[0],
+      entities: detail.alerts[0].entities,
+      alert_ids: [detail.alerts[0].id],
+    },
+  ];
+  const { container } = render(<Harness detail={detail} />);
+  for (const view of ["Ticket 보기", "Entity 보기"]) {
+    fireEvent.click(screen.getByRole("button", { name: view }));
+    const trusted = node("ip: 203.0.113.50");
+    expect(trusted).toHaveAttribute("data-side", "trusted");
+    expect(within(trusted).getByText("공격자 측")).toBeInTheDocument();
+    const weak = container.querySelector('[data-side="weak"]')!;
+    expect(weak).toHaveTextContent("공격자 측·근거 약함");
+    expect(
+      container.querySelectorAll(
+        'path[data-arrow="true"][data-direction-confirmed="false"]',
+      ),
+    ).toHaveLength(2);
+    expect(screen.getByText(/방향 확인 안 됨:/)).toBeInTheDocument();
+  }
 });
