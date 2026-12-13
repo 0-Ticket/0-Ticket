@@ -18,6 +18,7 @@ from test_api_ui import INC, SEED, TKT, insert_row
 from soc.api import db as api_db
 from soc.contracts import to_epoch_ms
 from soc.db.migrate import migrate
+from soc.l2.branch.direction import TRUSTED, join_keys
 
 pytestmark = pytest.mark.db
 
@@ -291,12 +292,20 @@ def test_incident_detail_tickets_carry_what_the_ticket_table_shows(page_db):
         assert item["evidence_count"] == PAGE["expected_evidence_count"][number]
 
 
+ALERT_KEYS = {"id", "time", "entities", "flow", "direction", "direction_confirmed"}
+
+
 def test_incident_detail_lists_each_alert_once_with_time_and_entities(page_db):
     got = panel_detail()
     assert [a["id"] for a in got["alerts"]] == [ALT[n] for n in PAGE["expected_alert_order"]]
     for alert in got["alerts"]:
         item = PAGE["alerts"][alert["id"][-2:]]
-        assert alert == {"id": alert["id"], "time": item["time"], "entities": item["entities"]}
+        assert set(alert) == ALERT_KEYS  # details 원문은 싣지 않는다(#478)
+        assert {k: alert[k] for k in ("id", "time", "entities")} == {
+            "id": alert["id"],
+            "time": item["time"],
+            "entities": item["entities"],
+        }
     shared = [t for t in got["tickets"] if ALT["05"] in t["alert_ids"]]
     assert len(shared) == 2  # 같은 Alert가 두 Ticket에 걸려도 alerts[]에는 한 번만 나온다
 
@@ -308,3 +317,85 @@ def test_incident_detail_without_alerts_has_an_empty_alert_list(detail_db):
     assert got["alerts"] == []
     (ticket,) = got["tickets"]
     assert (ticket["alert_ids"], ticket["severity"], ticket["evidence_count"]) == ([], 0, 0)
+
+
+DIRECTION = json.loads(
+    (Path(__file__).parent / "fixtures" / "api" / "incident_direction.json").read_text(
+        encoding="utf-8"
+    )
+)
+ALT_ALL = {n: f"alt_01a19f93-1266-7000-8000-0000000000{n}" for n in DIRECTION["alerts"]}
+
+
+@pytest.fixture
+def direction_db(detail_db):
+    """Incident 1·2에 방향 샘플 Alert를 붙인다(#478)."""
+    with psycopg.connect(detail_db, autocommit=True) as conn:
+        for number, item in DIRECTION["alerts"].items():
+            conn.execute(
+                "UPDATE alerts SET entities=%s, assets=%s, details=%s WHERE id=%s",
+                (
+                    Jsonb(item["entities"]),
+                    Jsonb(item["assets"]),
+                    Jsonb(item["details"]),
+                    ALT_ALL[number],
+                ),
+            )
+        for incident, tickets in DIRECTION["incidents"].items():
+            conn.execute(
+                "UPDATE incidents SET ticket_ids=%s WHERE id=%s",
+                ([TKT[n] for n in tickets], INC[incident]),
+            )
+    return detail_db
+
+
+def direction_detail(incident):
+    return admin_client().get("/api/incidents/" + INC[incident]).json()
+
+
+@pytest.mark.parametrize("incident", list(DIRECTION["incidents"]))
+def test_incident_alerts_carry_flow_direction_and_confirmation(direction_db, incident):
+    got = direction_detail(incident)["alerts"]
+    assert sorted(a["id"] for a in got) == sorted(
+        ALT_ALL[n] for n in DIRECTION["incidents"][incident]
+    )
+    for alert in got:
+        assert set(alert) == ALERT_KEYS
+        expected = DIRECTION["expected_alerts"][alert["id"][-2:]]
+        assert {k: alert[k] for k in expected} == expected
+
+
+@pytest.mark.parametrize("incident", list(DIRECTION["incidents"]))
+def test_incident_attacker_entities_equal_the_join_keys_of_its_alerts(direction_db, incident):
+    """응답의 attacker_entities가 DB의 Alert별 direction.join_keys를 모은 것과 같다(#478)."""
+    with psycopg.connect(direction_db, row_factory=dict_row) as conn:
+        rows = conn.execute(
+            "SELECT entities, assets, details FROM alerts WHERE id = ANY(%s)",
+            ([ALT_ALL[n] for n in DIRECTION["incidents"][incident]],),
+        ).fetchall()
+    merged: dict[tuple[str, str], str] = {}
+    for row in rows:
+        for key, strength in join_keys(row["entities"], row["assets"], row["details"]).items():
+            if merged.get(key) != TRUSTED:
+                merged[key] = strength
+    got = direction_detail(incident)["attacker_entities"]
+    assert {(i["type"], i["value"]): i["strength"] for i in got} == merged
+    assert got == DIRECTION["expected_attacker_entities"][incident]
+
+
+def test_one_ip_is_attacker_side_only_in_one_of_two_incidents(direction_db):
+    first = direction_detail("1")["attacker_entities"]
+    second = direction_detail("2")["attacker_entities"]
+    assert {"type": "ip", "value": "203.0.113.50", "strength": "trusted"} in first
+    assert all(item["value"] != "203.0.113.50" for item in second)
+
+
+def test_incident_detail_does_not_return_alert_details(direction_db):
+    body = admin_client().get("/api/incidents/" + INC["1"]).text
+    assert "src_field" not in body and "network_direction" not in body
+
+
+def test_incident_without_alerts_has_no_attacker_entities(detail_db):
+    with psycopg.connect(detail_db, autocommit=True) as conn:
+        conn.execute("UPDATE incidents SET ticket_ids=%s WHERE id=%s", ([TKT["08"]], INC["1"]))
+    assert admin_client().get("/api/incidents/" + INC["1"]).json()["attacker_entities"] == []

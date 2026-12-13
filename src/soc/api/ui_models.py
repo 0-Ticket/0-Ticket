@@ -158,12 +158,33 @@ class IncidentTicket(_Model):
     entities: list[Entity]
 
 
+class AlertFlow(_Model):
+    """연결을 시작한 쪽과 받은 쪽(정규화한 IP). 시작한 쪽이 곧 공격자는 아니다(#478, D-108)."""
+
+    started: str
+    received: str
+
+
 class IncidentAlert(_Model):
-    """Incident의 Alert 요약. 엔티티 표의 연결 수·최초 관측 계산에 쓴다(#379, D-080)."""
+    """Incident의 Alert 요약. 엔티티 표의 연결 수·최초 관측 계산에 쓴다(#379, D-080).
+
+    `flow`·`direction`·`direction_confirmed`는 L2 분류와 같은 규칙으로 서버가 계산한다(#478, D-110).
+    """
 
     id: str
     time: int
     entities: list[Entity]
+    flow: AlertFlow | None
+    direction: Literal["inbound", "outbound", "unknown"]
+    direction_confirmed: bool
+
+
+class AttackerEntity(_Model):
+    """Incident의 공격자 측 엔티티(#478, D-110). `value`는 정규화한 값이다."""
+
+    type: str
+    value: str
+    strength: Literal["trusted", "weak"]
 
 
 class EntityCriticality(_Model):
@@ -189,6 +210,7 @@ class IncidentDetail(_Model):
     incident: Incident
     tickets: list[IncidentTicket]
     alerts: list[IncidentAlert]
+    attacker_entities: list[AttackerEntity]
     artifacts: list[IncidentArtifact]
     proposals: list[IncidentProposal]
     ticket_graphs: list[IncidentTicketGraph] = Field(default_factory=list)

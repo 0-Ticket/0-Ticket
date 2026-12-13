@@ -79,7 +79,15 @@ export type Tickets = IncidentTicket[];
 export type Id2 = string;
 export type Time = number;
 export type Entities2 = Entity[];
+export type Started = string;
+export type Received = string;
+export type Direction = "inbound" | "outbound" | "unknown";
+export type DirectionConfirmed = boolean;
 export type Alerts = IncidentAlert[];
+export type Type1 = string;
+export type Value1 = string;
+export type Strength = "trusted" | "weak";
+export type AttackerEntities = AttackerEntity[];
 export type Id3 = string;
 export type IncidentId = string;
 export type AnalysisRound1 = number;
@@ -152,11 +160,11 @@ export type Coverage = "complete" | "incomplete" | "legacy" | "unknown";
 export type Reason = string | null;
 export type IncidentId1 = string;
 export type TicketId2 = string;
-export type Strength = ("trusted" | "weak") | null;
+export type Strength1 = ("trusted" | "weak") | null;
 export type Id6 = string;
 export type Kind1 = "ticket" | "alert" | "hunt" | "entity" | "incident";
-export type Type1 = string | null;
-export type Value1 = string | null;
+export type Type2 = string | null;
+export type Value2 = string | null;
 export type Nodes = GraphNode[];
 export type From = string;
 export type To = string;
@@ -168,8 +176,8 @@ export type CandidateCount = number;
 export type VectorScore = number | null;
 export type RepresentativeTicketId = string | null;
 export type TicketGraphs = IncidentTicketGraph[];
-export type Type2 = string;
-export type Value2 = string;
+export type Type3 = string;
+export type Value3 = string;
 export type Criticality = number;
 export type EntityCriticality = EntityCriticality1[];
 export type Decision1 = "approve" | "reject";
@@ -185,6 +193,7 @@ export interface IncidentDetail {
   incident: Incident;
   tickets: Tickets;
   alerts: Alerts;
+  attacker_entities: AttackerEntities;
   artifacts: Artifacts;
   proposals: Proposals;
   ticket_graphs?: TicketGraphs;
@@ -236,11 +245,31 @@ export interface IncidentTicket {
 }
 /**
  * Incident의 Alert 요약. 엔티티 표의 연결 수·최초 관측 계산에 쓴다(#379, D-080).
+ *
+ * `flow`·`direction`·`direction_confirmed`는 L2 분류와 같은 규칙으로 서버가 계산한다(#478, D-110).
  */
 export interface IncidentAlert {
   id: Id2;
   time: Time;
   entities: Entities2;
+  flow: AlertFlow | null;
+  direction: Direction;
+  direction_confirmed: DirectionConfirmed;
+}
+/**
+ * 연결을 시작한 쪽과 받은 쪽(정규화한 IP). 시작한 쪽이 곧 공격자는 아니다(#478, D-108).
+ */
+export interface AlertFlow {
+  started: Started;
+  received: Received;
+}
+/**
+ * Incident의 공격자 측 엔티티(#478, D-110). `value`는 정규화한 값이다.
+ */
+export interface AttackerEntity {
+  type: Type1;
+  value: Value1;
+  strength: Strength;
 }
 export interface IncidentArtifact {
   id: Id3;
@@ -291,15 +320,15 @@ export interface IncidentTicketGraph {
 export interface GraphPath {
   incident_id: IncidentId1;
   ticket_id: TicketId2;
-  strength?: Strength;
+  strength?: Strength1;
   nodes: Nodes;
   edges: Edges;
 }
 export interface GraphNode {
   id: Id6;
   kind: Kind1;
-  type?: Type1;
-  value?: Value1;
+  type?: Type2;
+  value?: Value2;
 }
 export interface GraphEdge {
   from: From;
@@ -310,8 +339,8 @@ export interface GraphEdge {
  * Incident의 Alert가 가진 자산 중요도를 엔티티 키별 최댓값으로 모은 것(#376, D-078).
  */
 export interface EntityCriticality1 {
-  type: Type2;
-  value: Value2;
+  type: Type3;
+  value: Value3;
   criticality: Criticality;
 }
 /**
