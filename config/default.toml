@@ -29,7 +29,7 @@ log_statement_timeout_ms = 5000
 # max_tool_result_chars: 모델에게 보내는 도구 결과 JSON 본문의 글자 수 상한. 넘으면 뒤 레코드부터 뺀다(#211).
 [agent.l1]
 confidence_threshold = 0.8
-max_turns = 6
+max_turns = 7
 max_input_chars = 40000
 reasoning_effort = "low"
 max_tool_result_chars = 6000

@@ -451,3 +451,12 @@ def test_l2_classify_instructions_leave_out_task_only_lines() -> None:
     assert "lookup_indicator" not in text
     assert "search_similar_cases" in text
     assert "분류 작업에서는" in text
+
+
+def test_l1_prompt_guides_summary_and_omitted_alert_queries() -> None:
+    text = compose_instructions(make_task(), max_turns=7)
+    assert "요약만으로 근거가 충분하면 바로 판정" in text
+    assert "빠진 OCSF 정보가 필요할 때만 get_alert" in text
+    assert "get_raw와 query_siem은 정오탐 판정에 필요한 최소 횟수" in text
+    assert "생략된 Alert는 query_records 결과에서 실제로 확인한 ID만 인용" in text
+    assert "근거가 어느 쪽으로도 부족하면 판단을 보류" in text

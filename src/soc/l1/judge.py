@@ -11,11 +11,12 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from soc.agent import AgentResult, AgentTask, run_agent
+from soc.agent import AgentResult, AgentTask, first_call_size, run_agent
 from soc.agent.claim import ALERT, TICKET, RateLimits, try_claim
+from soc.agent.config import load_config
 from soc.agent.types import TaskPrompt
 from soc.contracts import to_datetime, to_epoch_ms, validate_contract
-from soc.evidence import issue
+from soc.evidence import fit_to_budget, issue
 from soc.l1.ticketing import _insert_ticket, _make_ticket
 from soc.similar.index import make_indexer
 from soc.ticketing import FALLBACK_TITLE, clean_title
@@ -26,9 +27,16 @@ logger = logging.getLogger("soc.l1.judge")
 Run = Callable[[AgentTask], AgentResult]
 Indexer = Callable[[psycopg.Connection, str], None]
 _DAY_MS = 86_400_000
+_L1_TICKET_RESERVE_CHARS = 20_000
 _PROMPT = (
     "입력된 Alert 또는 Ticket의 Alert를 조사해 verdict를 작성한다. "
     "입력의 window_start_ms와 window_end_ms는 조회에 쓸 시간 범위다. "
+    "Alert 요약에는 탐지 유형, 시그니처, 설명, 메시지가 있을 수 있다. 이 정보로 판정할 수 있으면 "
+    "바로 판정한다. 필요한 OCSF 상세가 없을 때만 get_alert를 호출한다. "
+    "생략된 Alert를 확인할 때는 query_records를 쓰고, 추가 증거가 필요할 때만 get_raw나 "
+    "query_siem을 최소 횟수로 호출한다. "
+    "Ticket의 omitted_alerts는 입력 예산 때문에 생략한 Alert 수다. 생략한 Alert의 내용은 "
+    "추측하지 않고, 조회 결과로 확인한 내용만 사용한다. "
     "근거는 실제 입력과 성공한 도구 결과에 있는 ID만 인용한다. "
     "Ticket의 Alert가 2개 이상이면 사건 흐름을 요약한 title을 쓴다."
 )
@@ -91,7 +99,7 @@ def _waiting(subject: dict[str, Any], now_ms: int) -> bool:
 
 def _alert_data(row: dict[str, Any]) -> dict[str, Any]:
     """DB Alert 행에서 모델에 필요한 값과 epoch 밀리초 시각을 추린다."""
-    return {
+    data = {
         "id": row["id"],
         "time": to_epoch_ms(row["time"]),
         "severity": row["severity"],
@@ -100,15 +108,40 @@ def _alert_data(row: dict[str, Any]) -> dict[str, Any]:
         "entities": row["entities"],
         "assets": row["assets"],
     }
+    ocsf = row.get("ocsf")
+    if not isinstance(ocsf, dict):
+        return data
+    finding_info = ocsf.get("finding_info")
+    kept: dict[str, Any] = {}
+    if isinstance(finding_info, dict):
+        if finding_info.get("types"):
+            kept["types"] = finding_info["types"]
+        analytic = finding_info.get("analytic")
+        name = analytic.get("name") if isinstance(analytic, dict) else None
+        if name:
+            kept["analytic"] = {"name": name}
+        for key in ("desc", "related_analytics"):
+            if finding_info.get(key):
+                kept[key] = finding_info[key]
+    if kept:
+        data["finding_info"] = kept
+    if ocsf.get("message"):
+        data["message"] = ocsf["message"]
+    return data
 
 
-def _task(conn: psycopg.Connection, subject: dict[str, Any], attempt: int) -> AgentTask:
+def _task(
+    conn: psycopg.Connection,
+    subject: dict[str, Any],
+    attempt: int,
+    *,
+    config: dict[str, Any] | None = None,
+) -> AgentTask:
     """DB 연결, 판정 대상 행, 1부터 시작하는 시도 번호로 L1 작업을 만든다."""
     subject_id = subject["id"]
     kind = _subject_type(subject_id)
     if kind == "alert":
         alerts = [_alert_data(subject)]
-        data: dict[str, Any] = {"alert": alerts[0]}
     else:
         rows = conn.execute(
             "SELECT * FROM alerts WHERE id = ANY(%s)", (subject["alert_ids"],)
@@ -116,31 +149,66 @@ def _task(conn: psycopg.Connection, subject: dict[str, Any], attempt: int) -> Ag
         by_id = {row["id"]: row for row in rows}
         if len(by_id) != len(subject["alert_ids"]) or not by_id:
             raise LookupError("Ticket의 Alert를 찾지 못했다")
+        # Keep the Ticket snapshot order. Budget fitting only removes a suffix.
         alerts = [_alert_data(by_id[alert_id]) for alert_id in subject["alert_ids"]]
-        data = {
-            "ticket": {
-                "id": subject_id,
-                "origin": subject["origin"],
-                "entities": subject["entities"],
-            },
-            "alerts": alerts,
-        }
     times = [alert["time"] for alert in alerts]
-    data.update(window_start_ms=min(times) - 6 * _DAY_MS, window_end_ms=max(times) + _DAY_MS)
-    return AgentTask(
-        stage="l1",
-        task="l1_alert_triage" if kind == "alert" else "l1_ticket_judgment",
-        prompt=TaskPrompt(text=_PROMPT, version=hashlib.sha256(_PROMPT.encode()).hexdigest()),
-        data=data,
-        # 모델 출력은 저장하는 Verdict에 siem_refs를 더한 모양이다(#382). 저장 전에 뗀다
-        output_contract="l1_verdict",
-        cited_ids=lambda output: output["evidence_ids"],
-        cited_refs=lambda output: output["siem_refs"],
-        subject_type=kind,
-        subject_id=subject_id,
-        allowed_evidence_ids=tuple(alert["id"] for alert in alerts),
-        attempt=attempt,
+    window_start_ms = min(times) - 6 * _DAY_MS
+    window_end_ms = max(times) + _DAY_MS
+
+    def build_task(shown_alerts: list[dict[str, Any]]) -> AgentTask:
+        if kind == "alert":
+            data: dict[str, Any] = {"alert": shown_alerts[0]}
+        else:
+            data = {
+                "ticket": {
+                    "id": subject_id,
+                    "origin": subject["origin"],
+                    "entities": subject["entities"],
+                },
+                "alerts": shown_alerts,
+            }
+            omitted = len(alerts) - len(shown_alerts)
+            if omitted:
+                data["omitted_alerts"] = omitted
+        data.update(window_start_ms=window_start_ms, window_end_ms=window_end_ms)
+        return AgentTask(
+            stage="l1",
+            task="l1_alert_triage" if kind == "alert" else "l1_ticket_judgment",
+            prompt=TaskPrompt(text=_PROMPT, version=hashlib.sha256(_PROMPT.encode()).hexdigest()),
+            data=data,
+            # 모델 출력은 저장하는 Verdict에 siem_refs를 더한 모양이다(#382). 저장 전에 뗀다
+            output_contract="l1_verdict",
+            cited_ids=lambda output: output["evidence_ids"],
+            cited_refs=lambda output: output["siem_refs"],
+            subject_type=kind,
+            subject_id=subject_id,
+            allowed_evidence_ids=tuple(alert["id"] for alert in shown_alerts),
+            attempt=attempt,
+        )
+
+    if kind == "alert":
+        return build_task(alerts)
+    if len(alerts) == 1:
+        return build_task(alerts)
+
+    active_config = load_config() if config is None else config
+
+    def measure(task: AgentTask) -> tuple[int, int]:
+        return first_call_size(task, active_config)
+
+    task = fit_to_budget(
+        alerts,
+        build_task,
+        measure,
+        max_items=None,
+        max_chars=None,
+        reserve_chars=_L1_TICKET_RESERVE_CHARS,
     )
+    # Keep one Alert when the remaining input cannot hold even the first whole Alert. The normal
+    # max_input_chars check in the runner then follows its existing budget_exceeded path.
+    if not task.data["alerts"]:
+        task = build_task(alerts[:1])
+    return task
 
 
 def _evidence_exists(conn: psycopg.Connection, evidence_ids: list[str]) -> bool:

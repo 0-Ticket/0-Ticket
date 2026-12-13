@@ -1,0 +1,48 @@
+{
+  "description": "Hand-authored Alert rows for L1 Ticket input summaries and budget fitting. IDs are synthetic UUIDv7 values; addresses use documentation ranges.",
+  "alerts": [
+    {
+      "id": "alt_01a19f93-1150-7000-8000-000000000001",
+      "time": "2026-11-03T01:02:03Z",
+      "severity": "high",
+      "title": "Repeated privileged login failures",
+      "rule_id": "auth-failures-17",
+      "entities": {
+        "src_ip": ["192.0.2.45"],
+        "user_name": ["sample-operator"],
+        "host_name": ["ops-host-03"]
+      },
+      "assets": ["asset-ops-03"],
+      "ocsf": {
+        "class_uid": 2004,
+        "finding_info": {
+          "uid": "auth-failures-17",
+          "title": "Alert title is already available above",
+          "types": ["Credential Access", "Brute Force"],
+          "analytic": {
+            "uid": "auth-failures-17",
+            "name": "Repeated privileged login failures"
+          },
+          "desc": "Several failed privileged logins came from one source address.",
+          "related_analytics": [
+            {"uid": "auth-failures-17", "name": "Repeated privileged login failures"}
+          ]
+        },
+        "message": "A privileged account had repeated login failures from 192.0.2.45."
+      }
+    },
+    {
+      "id": "alt_01a19f93-1150-7000-8000-000000000002",
+      "time": "2026-11-03T01:03:03Z",
+      "severity": "medium",
+      "title": "Unusual service login",
+      "rule_id": "service-login-02",
+      "entities": {"user_name": ["sample-service"], "host_name": ["app-host-02"]},
+      "assets": [],
+      "ocsf": {
+        "finding_info": null,
+        "message": ""
+      }
+    }
+  ]
+}
