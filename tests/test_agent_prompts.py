@@ -460,3 +460,32 @@ def test_l1_prompt_guides_summary_and_omitted_alert_queries() -> None:
     assert "get_raw와 query_siem은 정오탐 판정에 필요한 최소 횟수" in text
     assert "생략된 Alert는 query_records 결과에서 실제로 확인한 ID만 인용" in text
     assert "근거가 어느 쪽으로도 부족하면 판단을 보류" in text
+
+
+def test_l2_report_prompt_limits_intel_lookups() -> None:
+    text = l2_task_prompt("l2_report").text
+    assert "ID, 이름, 전술, 설명 발췌" in text
+    assert "판단할 수 있으면 같은 기법의 get_attack_technique 호출을 생략한다" in text
+    assert "하위 기법 확인이나 판단에 필요한 상세가 빠진 때만" in text
+    assert "status=no_data" in text and "status=ok" in text and "matched=0" in text
+    assert "같은 기법을 다른 표현으로 반복 검색하거나 후보 없이 상세 조회로 이어가지 않는다" in text
+    assert "not_found" in text and "not_in_kev" in text
+    assert "같은 ID를 재시도하지 않는다" in text
+    assert "사건의 핵심 기법과 관련 CVE만 확인한다" in text
+    assert "확인한 근거로 보고 JSON을 작성한다" in text
+
+
+def test_l2_investigate_prompt_stops_when_core_evidence_is_sufficient() -> None:
+    text = l2_task_prompt("l2_investigate").text
+    assert "핵심 흐름을 뒷받침할 근거가 모이면 조사를 마친다" in text
+    assert "적어도 한 번 성공시킨다" in text
+    assert "응답 코드나 차단 여부를 확인하지 못했다면" in text
+    assert "그 사실을 관련 근거 ID와 함께 timeline에 쓴다" in text
+
+
+def test_l1_prompt_stops_when_further_queries_cannot_resolve_judgment() -> None:
+    text = (PROMPT_DIR / "l1.md").read_text(encoding="utf-8")
+    assert "연속 조회가 0건" in text
+    assert "범위·조건을 조정한 추가 조회" in text
+    assert "조회를 멈추고 undetermined와 이유" in text
+    assert "0건의 해석은 조회한 범위와 조건으로 한정한다" in text
