@@ -10,5 +10,8 @@
   {"name": "bad_enum", "arguments": {"word": "a", "kind": "ticket"}, "reason": "enum", "arg": "kind"},
   {"name": "out_of_range", "arguments": {"word": "a", "level": 7}, "reason": "range", "arg": "level"},
   {"name": "float_for_integer", "arguments": {"word": "a", "level": 1.5}, "reason": "type", "arg": "level"},
-  {"name": "limit_too_big", "arguments": {"word": "a", "limit": 101}, "reason": "range", "arg": "limit"}
+  {"name": "limit_too_big", "arguments": {"word": "a", "limit": 101}, "reason": "range", "arg": "limit"},
+  {"name": "null_string", "arguments": {"word": "null"}, "reason": "null_string", "arg": "word"},
+  {"name": "null_string_padded_upper", "arguments": {"word": " NULL "}, "reason": "null_string", "arg": "word"},
+  {"name": "null_string_optional_enum", "arguments": {"word": "a", "kind": "Null"}, "reason": "null_string", "arg": "kind"}
 ]

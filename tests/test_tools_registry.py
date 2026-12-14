@@ -375,6 +375,14 @@ def test_invalid_argument_neither_raises_nor_resets_the_failure_count() -> None:
     assert caller.rows[-1]["details"]["blocked"] is True
 
 
+@pytest.mark.parametrize("word", ["nulls", "nul", "none", "a nul"])
+def test_only_the_exact_null_word_is_rejected(word: str) -> None:
+    """ "null"과 비슷한 보통 문자열은 그대로 통과한다(#467)."""
+    CALLS.clear()
+    parse(call(Caller(REGISTRY, config()), "spy", {"word": word}))
+    assert CALLS[-1]["word"] == word
+
+
 def test_valid_arguments_fill_defaults() -> None:
     CALLS.clear()
     caller = Caller(REGISTRY, config())
