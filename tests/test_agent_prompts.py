@@ -338,6 +338,13 @@ def test_only_the_verify_run_is_told_the_lookup_order() -> None:
         assert "get_attack_technique·search_attack_techniques" in text
 
 
+def test_l2_investigate_reads_collected_events_from_the_db_first() -> None:
+    text = l2_task_prompt("l2_investigate").text
+    assert "앞 단계가 근거로 저장한 것뿐" not in text
+    assert "query_records(kind=event)" in text and "get_event" in text
+    assert "적어도 한 번 성공시킨다" in text  # 최소 SIEM 조회 의무는 그대로다
+
+
 def test_verify_prompt_says_when_to_stop_looking() -> None:
     text = load_l3_prompt("l3_verify").text
     assert "result를 정할 수 있으면 SIEM에서 다시 확인하지 말고 바로 답한다" in text
