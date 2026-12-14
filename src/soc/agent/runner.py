@@ -19,11 +19,13 @@ import re
 import time
 import warnings
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 import openai
 from agents import (
     Agent,
+    AgentHooks,
     MaxTurnsExceeded,
     ModelBehaviorError,
     ModelSettings,
@@ -357,6 +359,37 @@ def _tool_chars(task: AgentTask, config: dict[str, Any]) -> int:
     return tool_definition_chars(session.function_tools())
 
 
+_CLOSING_NOTICE = "마지막 턴이다. 도구 호출을 끝내고 지금까지 확인한 근거로 최종 JSON을 작성한다."
+
+
+@dataclass
+class _TurnContext:
+    limit: int
+    has_tools: bool
+    completed: int = 0
+    turn_input: Any = None
+    turn_closing: bool = False
+    closing_requested: bool = False
+
+    @property
+    def closing(self) -> bool:
+        return self.has_tools and self.completed >= self.limit - 1
+
+
+class _TurnHooks(AgentHooks[Any]):
+    async def on_llm_end(self, context: Any, agent: Any, response: Any) -> None:
+        context.context.completed += 1
+
+
+def _tool_enabled(context: Any, agent: Any) -> bool:
+    state = context.context
+    # SDK가 응답 뒤 도구 실행 전에도 활성 여부를 다시 묻는다. 같은 턴은 같은 결정을 쓴다.
+    if state.turn_input is not context.turn_input:
+        state.turn_input = context.turn_input
+        state.turn_closing = state.closing
+    return not state.turn_closing
+
+
 def first_call_size(task: AgentTask, config: dict[str, Any] | None = None) -> tuple[int, int]:
     """(첫 모델 호출의 입력 글자 수, 그 단계의 max_input_chars). 호출하지 않고 잰다(#382).
 
@@ -366,9 +399,16 @@ def first_call_size(task: AgentTask, config: dict[str, Any] | None = None) -> tu
     """
     config = load_config() if config is None else config
     stage = config["agent"][task.stage]
-    instructions = compose_instructions(task, max_turns=int(stage["max_turns"]))
-    item = _screen_item({"role": "user", "content": wrap_data(task.data)}, build_redactor(config))
-    size = input_chars(instructions, [item], _tool_chars(task, config))
+    max_turns = int(stage["max_turns"])
+    redact = build_redactor(config)
+    instructions = compose_instructions(task, max_turns=max_turns)
+    item = _screen_item({"role": "user", "content": wrap_data(task.data)}, redact)
+    tool_chars = _tool_chars(task, config)
+    items = [item]
+    if _TurnContext(limit=max_turns, has_tools=bool(tool_chars)).closing:
+        items.append(_screen_item({"role": "user", "content": _CLOSING_NOTICE}, redact))
+        tool_chars = 0
+    size = input_chars(instructions, items, tool_chars)
     return size, int(stage["max_input_chars"])
 
 
@@ -394,8 +434,11 @@ def _execute(
     max_turns = int(stage["max_turns"])
     max_input_chars = int(stage["max_input_chars"])
     function_tools = list(tools.function_tools())
-    tool_chars = tool_definition_chars(function_tools)  # run마다 한 번. 호출마다 같은 값이다(#472)
+    tool_chars = tool_definition_chars(function_tools)  # 일반 턴의 도구 정의 크기(#472)
+    for function_tool in function_tools:
+        function_tool.is_enabled = _tool_enabled
     agent = Agent(
+        hooks=_TurnHooks(),
         name=f"soc-{task.stage}",
         instructions=instructions,
         model=RetryingModel(
@@ -420,10 +463,16 @@ def _execute(
         가리지 못하면 원문을 보내지 않는다. 예산에는 도구 정의 글자 수도 들어간다(#472).
         """
         try:
-            items = [_screen_item(item, redact) for item in data.model_data.input]
+            input_items = list(data.model_data.input)
+            if data.context.turn_closing:
+                data.context.closing_requested = True
+                input_items.append({"role": "user", "content": _CLOSING_NOTICE})
+            items = [_screen_item(item, redact) for item in input_items]
         except Exception:
             raise _Stop("provider_error", "입력 가림에 실패해 보내지 않았다") from None
-        chars = input_chars(data.model_data.instructions, items, tool_chars)
+        chars = input_chars(
+            data.model_data.instructions, items, 0 if data.context.turn_closing else tool_chars
+        )
         if chars > max_input_chars:
             recorder.add_budget_exceeded(chars, max_input_chars)
             raise _Stop("budget_exceeded", "입력 예산(max_input_chars)을 넘어 보내지 않았다")
@@ -432,9 +481,15 @@ def _execute(
     run_config = RunConfig(tracing_disabled=True, call_model_input_filter=screen_input)
 
     def run(items: list[Any], turns: int) -> Any:
+        context = _TurnContext(limit=turns, has_tools=bool(function_tools))
         try:
             return Runner.run_sync(
-                agent, items, max_turns=turns, hooks=recorder, run_config=run_config
+                agent,
+                items,
+                max_turns=turns,
+                hooks=recorder,
+                run_config=run_config,
+                context=context,
             )
         except MaxTurnsExceeded:
             raise _Stop("budget_exceeded", "max_turns를 넘었다") from None
@@ -443,6 +498,10 @@ def _execute(
         except openai.OpenAIError as exc:
             raise _Stop("provider_error", f"LLM 호출 실패({type(exc).__name__})") from None
         except ModelBehaviorError:
+            if context.closing_requested:
+                raise _Stop(
+                    "budget_exceeded", "max_turns 마지막 턴에서 유효한 응답을 받지 못했다"
+                ) from None
             raise _Stop("format_error", "모델이 허용되지 않은 형식으로 답했다") from None
 
     # 재요청은 종류별 1회(형식 1회 + 근거 1회)다. 실행마다 쓴 턴을 누적해 max_turns를 넘지 않는다.
