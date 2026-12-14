@@ -546,6 +546,53 @@ def test_failed_run_leaves_error_line(scenario: str, failure: str, validation: s
         assert last_model["details"]["validation"] == validation
 
 
+MARKER = "fake-provider-message-7f3a"
+
+
+@pytest.mark.parametrize(
+    ("kind", "error", "status"),
+    [
+        ("timeout", "APITimeoutError", None),
+        ("provider_error", "APIConnectionError", None),
+        ("bad_request", "BadRequestError", 400),
+        ("server_error", "InternalServerError", 503),
+        ("auth", "AuthenticationError", 401),
+    ],
+)
+@pytest.mark.parametrize("after_a_tool_call", [False, True])
+def test_provider_error_leaves_only_the_error_class_and_status(
+    kind: str, error: str, status: int | None, after_a_tool_call: bool
+) -> None:
+    """원인은 예외 클래스 이름과 HTTP 상태 코드만 남는다. 메시지는 어느 줄에도 없다(#467)."""
+    call = {"tool_call": {"name": "lookup_alert", "arguments": {"alert_id": ALERT_ID}}}
+    steps = [*([call] if after_a_tool_call else []), {"raise": kind, "message": MARKER}]
+    result, _, sink = run({"steps": steps})
+
+    assert result.failure == "provider_error"
+    for row in sink.rows:
+        validate_contract("agent_log", row)
+    details = [r for r in sink.rows if r["kind"] == "model"][-1]["details"]
+    assert details["failure"] == "provider_error"
+    assert details["error"] == error
+    assert details.get("status_code") == status
+    assert ("status_code" in details) is (status is not None)
+    assert MARKER not in json.dumps(sink.rows, ensure_ascii=False)
+    assert MARKER not in (result.detail or "")
+
+
+def test_unexpected_exception_leaves_its_class_name() -> None:
+    result, _, sink = run({"steps": []})  # 가짜 모델이 AssertionError를 낸다
+    assert result.failure == "provider_error"
+    assert sink.rows[-1]["details"]["error"] == "AssertionError"
+
+
+@pytest.mark.parametrize("scenario", ["verdict_ok", "rate_limited", "max_turns"])
+def test_other_outcomes_have_no_error_class(scenario: str) -> None:
+    _, _, sink = run(scenario)
+    for row in sink.rows:
+        assert "error" not in row["details"] and "status_code" not in row["details"]
+
+
 def test_model_call_that_raised_has_null_output() -> None:
     _, _, sink = run("provider_error")
     last = sink.rows[-1]

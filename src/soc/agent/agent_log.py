@@ -367,10 +367,16 @@ class LogRecorder(RunHooks[Any]):
 
     # 정리
 
-    def finalize(self, failure: str | None, validation: str | None) -> list[dict[str, Any]]:
+    def finalize(
+        self,
+        failure: str | None,
+        validation: str | None,
+        cause: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
         """끝나지 않은 줄을 error로 닫고, 마지막 model 줄에 검증 결과와 실패를 남긴다.
 
         마지막 model 줄을 이미 전달했으면 그 줄은 바꾸지 않고 sent=false 종료 줄을 덧붙인다.
+        cause(예외 종류·상태 코드)는 실패를 남기는 그 줄의 details에 더한다(#467).
         """
         still_open = [*self._open.values(), *self._open_tools.values(), *self._unmatched]
         for row, _ in still_open:
@@ -386,13 +392,15 @@ class LogRecorder(RunHooks[Any]):
             last = models[-1] if models else None
             if last is None or self._is_sent_to_log(last):
                 if failure is not None:
-                    self.add_unsent(failure, validation=validation)
+                    row = self.add_unsent(failure, validation=validation)
+                    row["details"].update(cause or {})
             else:
                 if validation is not None:
                     last["details"]["validation"] = validation
                 if failure is not None:
                     last["outcome"] = "error"
                     last["details"]["failure"] = failure
+                    last["details"].update(cause or {})
         return self.rows
 
     def flush(self) -> None:

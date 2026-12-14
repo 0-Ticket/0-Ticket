@@ -59,7 +59,11 @@ class FakeModel(Model):
         step = self.steps.pop(0)
         n = len(self.calls)
         if "raise" in step:
-            raise _error(step["raise"], step.get("retry_after"))
+            error = _error(step["raise"], step.get("retry_after"))
+            if "message" in step:  # 메시지가 Agent Log에 새는지 보는 표식(#467)
+                error.args = (step["message"],)
+                error.message = step["message"]
+            raise error
         if "tool_call" in step:
             call = step["tool_call"]
             items = [function_call(call["name"], call["arguments"], call_id=f"call_{n}")]
@@ -124,4 +128,10 @@ def _error(kind: str, retry_after: str | None = None) -> Exception:
     if kind == "auth":
         response = httpx2.Response(401, request=_REQUEST)
         return openai.AuthenticationError("invalid api key", response=response, body=None)
+    if kind == "bad_request":
+        response = httpx2.Response(400, request=_REQUEST)
+        return openai.BadRequestError("bad request", response=response, body=None)
+    if kind == "server_error":
+        response = httpx2.Response(503, request=_REQUEST)
+        return openai.InternalServerError("server error", response=response, body=None)
     raise ValueError(f"알 수 없는 raise 값: {kind}")

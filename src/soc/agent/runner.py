@@ -71,11 +71,29 @@ logger = logging.getLogger(__name__)
 class _Stop(Exception):
     """실행을 그 failure로 끝낸다. detail은 안전한 문장만 담는다."""
 
-    def __init__(self, failure: str, detail: str, validation: str | None = None) -> None:
+    def __init__(
+        self,
+        failure: str,
+        detail: str,
+        validation: str | None = None,
+        cause: dict[str, Any] | None = None,
+    ) -> None:
         super().__init__(detail)
         self.failure = failure
         self.detail = detail
         self.validation = validation
+        self.cause = cause
+
+
+def _cause(exc: BaseException) -> dict[str, Any]:
+    """provider_error의 원인. 예외 클래스 이름과 HTTP 상태 코드만 남긴다(#467).
+
+    예외 메시지와 제공자 오류 문구는 밖에서 온 문자열이라 남기지 않는다(docs/security.md).
+    """
+    cause: dict[str, Any] = {"error": type(exc).__name__}
+    if isinstance(exc, openai.APIStatusError):
+        cause["status_code"] = exc.status_code
+    return cause
 
 
 def run_agent(task: AgentTask) -> AgentResult:
@@ -89,20 +107,23 @@ def run_agent(task: AgentTask) -> AgentResult:
         return _failed("log_error", "환경변수 DATABASE_URL이 없다", run_id)
     try:
         config = load_config()
-    except Exception:
+    except Exception as exc:
         sink = PostgresLogSink(database_url)
-        return _before_start(
-            task, run_id, sink, {}, "provider_error", "에이전트 설정을 읽지 못했다"
-        )
+        detail = "에이전트 설정을 읽지 못했다"
+        return _before_start(task, run_id, sink, {}, "provider_error", detail, cause=_cause(exc))
     sink = _postgres_sink(database_url, config)
     try:
         connection = llm_store.load_connection(database_url, task.task)
         client, model_name = build_client(config, connection)
-    except LLMConfigError as exc:
-        return _before_start(task, run_id, sink, config, "provider_error", str(exc))  # 주소·키 없음
+    except LLMConfigError as exc:  # 주소·키 없음
+        return _before_start(
+            task, run_id, sink, config, "provider_error", str(exc), cause=_cause(exc)
+        )
     except Exception as exc:
         detail = f"LLM 연결을 만들지 못했다({type(exc).__name__})"
-        return _before_start(task, run_id, sink, config, "provider_error", detail)
+        return _before_start(
+            task, run_id, sink, config, "provider_error", detail, cause=_cause(exc)
+        )
     model = OpenAIChatCompletionsModel(model=model_name, openai_client=client)
     try:
         return run_task(
@@ -166,20 +187,26 @@ def run_task(
         redact = build_redactor(
             config, extra=secrets
         )  # 모델 입력 필터와 Agent Log 쓰기가 같은 함수를 쓴다(D-048)
-    except Exception:  # 가림을 준비하지 못하면 모델에 아무것도 보내지 않는다
+    except Exception as exc:  # 가림을 준비하지 못하면 모델에 아무것도 보내지 않는다
         detail = "비밀 값 가림을 준비하지 못했다"
-        return _before_start(task, run_id, log_sink, {}, "provider_error", detail, model_name)
+        return _before_start(
+            task, run_id, log_sink, {}, "provider_error", detail, model_name, cause=_cause(exc)
+        )
     try:
         writer = _writer(log_sink, config, redact)
-    except Exception:  # [agent]의 Agent Log 시간 제한이 틀렸다
+    except Exception as exc:  # [agent]의 Agent Log 시간 제한이 틀렸다
         detail = "Agent Log 설정이 잘못됐다"
-        return _before_start(task, run_id, log_sink, {}, "provider_error", detail, model_name)
+        return _before_start(
+            task, run_id, log_sink, {}, "provider_error", detail, model_name, cause=_cause(exc)
+        )
     try:
         max_turns = int(config["agent"][task.stage]["max_turns"])
         instructions = compose_instructions(task, max_turns=max_turns)
     except Exception as exc:  # 설정·프롬프트 파일 문제. 예외는 밖으로 내지 않는다
         detail = f"프롬프트를 만들지 못했다({type(exc).__name__})"
-        return _before_start(task, run_id, log_sink, config, "provider_error", detail, model_name)
+        return _before_start(
+            task, run_id, log_sink, config, "provider_error", detail, model_name, cause=_cause(exc)
+        )
     recorder = LogRecorder(
         run_id=run_id,
         stage=task.stage,
@@ -199,9 +226,9 @@ def run_task(
             recorder=recorder,
             services=tool_services.snapshot(),  # 실행기가 시작할 때 만든 공유 객체(#313)
         )
-    except ToolConfigError:
+    except ToolConfigError as exc:
         detail = "도구 설정 오류(허용 목록이나 도구 결과 한도)"
-        return _stop_before_start(recorder, run_id, "provider_error", detail)
+        return _stop_before_start(recorder, run_id, "provider_error", detail, _cause(exc))
 
     output: Any = None
     cited: list[str] = []
@@ -209,6 +236,7 @@ def run_task(
     failure: str | None = None
     detail: str | None = None
     validation: str | None = None
+    cause: dict[str, Any] | None = None
     try:
         output, cited, cited_refs = _execute(
             task, model, instructions, recorder, config, tools, sleep, redact
@@ -216,12 +244,14 @@ def run_task(
         validation = "ok"
     except _Stop as stop:
         failure, detail, validation = stop.failure, stop.detail, stop.validation
+        cause = stop.cause
     except asyncio.CancelledError:
         failure, detail = "cancelled", "실행이 중단됐다"
     except Exception as exc:  # 어떤 실패도 밖으로 내지 않는다. 메시지는 감춘다
         failure, detail = "provider_error", f"예상하지 못한 오류({type(exc).__name__})"
+        cause = _cause(exc)
 
-    failure, detail = _seal(recorder, run_id, failure, detail, validation)
+    failure, detail = _seal(recorder, run_id, failure, detail, validation, cause)
 
     ok = failure is None
     return AgentResult(
@@ -267,9 +297,10 @@ def _seal(
     failure: str | None,
     detail: str | None,
     validation: str | None,
+    cause: dict[str, Any] | None = None,
 ) -> tuple[str | None, str | None]:
     """실행을 닫고 안 쓴 줄을 마저 쓴다. 쓰지 못하면 log_error로 바꾼다."""
-    recorder.finalize(failure, validation)
+    recorder.finalize(failure, validation, cause)
     try:
         recorder.flush()
     except Exception as exc:
@@ -288,6 +319,7 @@ def _before_start(
     failure: str,
     detail: str,
     model_name: str | None = None,
+    cause: dict[str, Any] | None = None,
 ) -> AgentResult:
     """프롬프트를 만들기 전에 끝난 실행의 sent=false 줄을 남기고 결과를 돌려준다."""
     try:
@@ -305,13 +337,17 @@ def _before_start(
         prompt_version=None,
         writer=writer,
     )
-    return _stop_before_start(recorder, run_id, failure, detail)
+    return _stop_before_start(recorder, run_id, failure, detail, cause)
 
 
 def _stop_before_start(
-    recorder: LogRecorder, run_id: str, failure: str, detail: str
+    recorder: LogRecorder,
+    run_id: str,
+    failure: str,
+    detail: str,
+    cause: dict[str, Any] | None = None,
 ) -> AgentResult:
-    recorder.add_unsent(failure)
+    recorder.add_unsent(failure)["details"].update(cause or {})
     sealed_failure, sealed_detail = _seal(recorder, run_id, failure, detail, None)
     return AgentResult(
         ok=False,
@@ -468,8 +504,9 @@ def _execute(
                 data.context.closing_requested = True
                 input_items.append({"role": "user", "content": _CLOSING_NOTICE})
             items = [_screen_item(item, redact) for item in input_items]
-        except Exception:
-            raise _Stop("provider_error", "입력 가림에 실패해 보내지 않았다") from None
+        except Exception as exc:
+            detail = "입력 가림에 실패해 보내지 않았다"
+            raise _Stop("provider_error", detail, cause=_cause(exc)) from None
         chars = input_chars(
             data.model_data.instructions, items, 0 if data.context.turn_closing else tool_chars
         )
@@ -496,7 +533,8 @@ def _execute(
         except openai.RateLimitError:
             raise _Stop("rate_limited", "LLM 호출 한도를 넘었다(429)") from None
         except openai.OpenAIError as exc:
-            raise _Stop("provider_error", f"LLM 호출 실패({type(exc).__name__})") from None
+            detail = f"LLM 호출 실패({type(exc).__name__})"
+            raise _Stop("provider_error", detail, cause=_cause(exc)) from None
         except ModelBehaviorError:
             if context.closing_requested:
                 raise _Stop(

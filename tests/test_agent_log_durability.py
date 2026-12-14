@@ -393,7 +393,9 @@ def test_run_agent_config_failure_leaves_a_line(monkeypatch: pytest.MonkeyPatch)
     result = run_agent(make_task())
     assert result.failure == "provider_error"
     assert "secret-looking" not in (result.detail or "")
-    assert_one_unsent_line(sink, result, "provider_error")
+    row = assert_one_unsent_line(sink, result, "provider_error")
+    assert row["details"]["error"] == "OSError"  # 시작 전 실패도 예외 종류를 남긴다(#467)
+    assert "secret-looking" not in json.dumps(row, ensure_ascii=False)
 
 
 def test_run_agent_without_database_url_is_log_error_and_goes_to_the_runner_log(
