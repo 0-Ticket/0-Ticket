@@ -158,4 +158,19 @@ L2 분석이 저장할 때(`save_success`) 조사 출력의 인용 근거 전체
   잘리지 않음), Incident 엔티티를 늘려도 `read_graph` 후보·경로·일치 엔티티·target host가 같음, L2·L3 같은 함수.
 - 샘플: `tests/fixtures/l2/record_entities.json`(손으로 만든 모델 엔티티 3개), 나머지는 기존 `tests/fixtures/l2/branch.json`.
 - 전체 검사는 `config/local.toml`·`.env`를 뺀 작업 트리 복사본에서 돌렸다. DB 테스트는 DB 이름 `postgres`, `QDRANT_URL=http://127.0.0.1:6333`.
+- 최종 검사(2026-12-15, 브랜치 `7e41da5`를 새로 클론, `config/local.toml`·`.env` 없음):
+  `ruff format --check`(689 files) 통과, `ruff check` 통과, `uv run pytest` 4122 passed,
+  `uv run pytest -m "db or qdrant"`(DB 이름 `postgres`, `QDRANT_URL=http://127.0.0.1:6333`) 1112 passed·경고 1
+  (Qdrant 서버 버전을 못 읽어 호환성 검사를 건너뛴다는 qdrant-client 경고), `pnpm contracts:check` 42개 일치.
+  화면 코드는 바꾸지 않아 `pnpm lint`·`test`·`build`는 돌리지 않았다.
+- 검토: `af69a4e` 통과(조건 1건: 계획 "바뀐 점"에 재export 기록, 노트 결론 정리), `7e41da5`로 조건을 채웠다.
+- 사람이 확인: 실데이터에서의 상한 50과 보충 효과(0단계 측정 불가).
+
+## 후속 후보
+
+- 실 수집·L2 분석 기록이 있는 DB에서 0단계 쿼리를 다시 돌려 상한 50과 보충 효과를 사후 확인한다.
+  운영 뒤에는 `details.record_entities_omitted`·`model_only_entities`·`missing_evidence_rows`도 함께 센다.
+- 후보 문맥 `destinations` 힌트가 레코드에서 들어온 `dst` 엔티티를 싣는 예외를 테스트로 고정한다.
+- 여러 라운드 누적 상한(라운드가 쌓이면 엔티티가 계속 는다)과 분석 입력 예산(D-109) 영향을 운영 데이터로 본다.
+- `DATABASE_READONLY_URL`(`zt_reader`) 인증 실패 원인을 확인한다(이 컴퓨터의 환경 문제로 보임).
 
