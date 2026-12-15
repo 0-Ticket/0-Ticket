@@ -6,7 +6,7 @@ from typing import Any
 import httpx2
 import pytest
 from agents import OpenAIChatCompletionsModel
-from fake_model import FakeModel
+from fake_model import FakeModel, load_scenario
 from llm_support import public_resolve
 from test_agent_core import CONFIG, REGISTRY, make_task, no_sleep
 
@@ -167,6 +167,63 @@ def _completion(content: str) -> dict[str, Any]:
         ],
         "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
     }
+
+
+def test_closing_turn_sends_tool_history_without_tool_definitions() -> None:
+    seen: list[dict[str, Any]] = []
+    lookup, answer = load_scenario("verdict_ok")["steps"]
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(json.loads(request.content))
+        if len(seen) == 1:
+            response = _completion("")
+            response["choices"][0].update(
+                finish_reason="tool_calls",
+                message={
+                    "role": "assistant",
+                    "tool_calls": [
+                        {
+                            "id": "call_fixture",
+                            "type": "function",
+                            "function": {
+                                "name": lookup["tool_call"]["name"],
+                                "arguments": json.dumps(lookup["tool_call"]["arguments"]),
+                            },
+                        }
+                    ],
+                },
+            )
+        else:
+            response = _completion(json.dumps(answer["final"]))
+        return httpx2.Response(200, json=response)
+
+    config = stage_config(max_turns=2)
+    model, name = build_model(
+        config,
+        PROVIDERS["foundry"],
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
+    )
+    result = run_task(
+        make_task(),
+        model=model,
+        model_name=name,
+        log_sink=MemoryLogSink(),
+        config=config,
+        registry=REGISTRY,
+        sleep=no_sleep,
+    )
+    assert result.ok
+    first, closing = seen
+    assert first["tools"][0]["function"]["name"] == "lookup_alert"
+    assert first["parallel_tool_calls"] is False
+    assert "tools" not in closing
+    assert "parallel_tool_calls" not in closing
+    initial = first["messages"]
+    assert closing["messages"][: len(initial)] == initial
+    call, output, notice = closing["messages"][len(initial) :]
+    assert call["tool_calls"][0]["id"] == output["tool_call_id"] == "call_fixture"
+    assert output["role"] == "tool"
+    assert "마지막" in notice["content"]
 
 
 # 429 재시도

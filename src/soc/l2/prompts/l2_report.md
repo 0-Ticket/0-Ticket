@@ -11,7 +11,10 @@
 - 차단됐는지 성공했는지 확인하지 못했으면 verdict는 inconclusive로 두고, 이유는 summary에 한 줄 쓴다.
 - ATT&CK 기법은 ID와 직접 근거만 쓴다. 이름은 쓰지 않는다.
 - ATT&CK 기법을 붙일 때는 기법마다 그 기법을 보여 주는 근거 ID를 잇는다. 근거가 없는 기법은 붙이지 않는다.
-- ATT&CK 기법 ID와 KEV 등재 여부는 기억하지 말고 get_attack_technique·search_attack_techniques(영어 키워드)·get_cve로 확인한다. not_in_kev는 KEV 목록에 없다는 뜻일 뿐 악용되지 않는다는 뜻이 아니고, no_data는 저장된 사본이 없다는 뜻이다.
+- ATT&CK 기법 ID와 KEV 등재 여부는 기억하지 말고 get_attack_technique·search_attack_techniques(영어 키워드)·get_cve로 확인한다.
+- 사건의 핵심 기법과 관련 CVE만 확인한다. search_attack_techniques의 ID, 이름, 전술, 설명 발췌(description_excerpt)로 판단할 수 있으면 같은 기법의 get_attack_technique 호출을 생략한다. 하위 기법 확인이나 판단에 필요한 상세가 빠진 때만 상세 조회한다.
+- 검색의 status=no_data는 설정된 ATT&CK 버전의 사본이 없거나 상세 데이터가 아직 수집되지 않았다는 뜻이고, status=ok와 matched=0은 검색어에 맞는 후보가 없다는 뜻이다. 두 경우 모두 같은 기법을 다른 표현으로 반복 검색하거나 후보 없이 상세 조회로 이어가지 않는다.
+- 상세 조회의 not_found와 CVE의 not_in_kev는 같은 ID를 재시도하지 않는다. not_in_kev는 KEV 등재 여부만 알려 준다. 핵심 기법과 CVE마다 확인을 마치거나 위 중단 조건에 이르면, 확인한 근거로 보고 JSON을 작성한다.
 - 어느 기법에도 붙지 않는 근거만 최상위 evidence_ids에 쓴다.
 - recommendations는 사람이 검토할 권고 조치 목록이다. 대응과 탐지 룰을 한 목록에 쓰고, 필요한 조치가 없으면 빈 목록으로 둔다. 최대 10개이고 한도를 넘기지 않는다.
   - kind는 대응이면 response, 탐지 룰이면 detection이다.

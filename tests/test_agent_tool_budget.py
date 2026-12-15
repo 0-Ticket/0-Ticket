@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 from agents import FunctionTool
-from fake_model import FakeModel
-from test_agent_core import CONFIG, LOOKUP_ALERT, REGISTRY, make_task, no_sleep
+from fake_model import FakeModel, load_scenario
+from test_agent_core import CONFIG, LOOKUP_ALERT, REGISTRY, config_with_turns, make_task, no_sleep
 
 from soc.agent import runner
 from soc.agent.agent_log import MemoryLogSink
@@ -65,8 +65,8 @@ def _config(max_input_chars: int) -> dict[str, Any]:
     return config
 
 
-def _run(config: dict[str, Any]):
-    model = FakeModel("verdict_ok")
+def _run(config: dict[str, Any], scenario: str | dict[str, Any] = "verdict_ok"):
+    model = FakeModel(scenario)
     sink = MemoryLogSink()
     result = run_task(
         make_task(),
@@ -122,6 +122,34 @@ def test_first_call_size_matches_what_the_run_checks(monkeypatch: pytest.MonkeyP
     result, model, _ = _run(_config(10**6))
     call = model.calls[0]  # 첫 호출은 도구 결과가 없어 first_call_size와 같다
     assert size == input_chars(call["system"], call["input"], _lookup_tool_chars())
+
+
+@pytest.mark.parametrize("has_tools", [True, False])
+def test_one_turn_first_call_budget_matches_the_sent_input(
+    monkeypatch: pytest.MonkeyPatch, has_tools: bool
+) -> None:
+    monkeypatch.setattr(runner, "default_registry", lambda: REGISTRY)
+    config = copy.deepcopy(config_with_turns(1))
+    if not has_tools:
+        config["tools"]["allowed"]["l1"] = []
+    scenario = {"steps": [load_scenario("verdict_ok")["steps"][-1]]}
+    size, _ = first_call_size(make_task(), config)
+
+    config["agent"]["l1"]["max_input_chars"] = size
+    result, model, _ = _run(config, scenario)
+    assert result.ok
+    (call,) = model.calls
+    assert call["tools"] == []
+    assert size == input_chars(call["system"], call["input"])
+    assert len(call["input"]) == (2 if has_tools else 1)
+    if has_tools:
+        assert call["input"][-1]["content"].startswith("마지막 턴이다.")
+
+    config["agent"]["l1"]["max_input_chars"] = size - 1
+    result, model, sink = _run(config, scenario)
+    assert result.failure == "budget_exceeded"
+    assert model.calls == []
+    assert sink.rows[0]["input"] == {"chars": size, "max_input_chars": size - 1}
 
 
 def test_first_call_size_adds_tool_chars_from_the_same_session(

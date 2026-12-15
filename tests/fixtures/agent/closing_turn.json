@@ -1,0 +1,8 @@
+{
+  "description": "도구를 쓰고 마감 턴의 첫 전송이 429인 뒤 같은 요청에서 판정한다",
+  "steps": [
+    {"tool_call": {"name": "lookup_alert", "arguments": {"alert_id": "alt_01a19f93-1150-7000-8000-000000000004"}}},
+    {"raise": "rate_limited"},
+    {"final": {"decision": "undetermined", "confidence": 0.4, "reason": "현재 조회 범위에는 판정할 근거가 부족하다", "evidence_ids": [], "decided_at": 1}}
+  ]
+}

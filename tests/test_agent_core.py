@@ -9,7 +9,7 @@ from agents.tracing import TracingProcessor, set_trace_processors, set_tracing_d
 from fake_model import FakeModel
 
 from soc.agent import FAILURES, AgentResult, AgentTask, TaskPrompt, llm_store, run_agent
-from soc.agent.agent_log import LogWriteError, MemoryLogSink
+from soc.agent.agent_log import LogWriteError, MemoryLogSink, jsonable
 from soc.agent.runner import _bad_item_paths, run_task
 from soc.contracts import validate_contract
 from soc.tools import Arg, ToolRegistry, ToolSpec
@@ -183,9 +183,11 @@ def test_evidence_not_in_ledger() -> None:
 
 
 def test_max_turns_exceeded_is_budget_exceeded() -> None:
-    result, model, _ = run("max_turns")
+    result, model, sink = run("max_turns")
     assert result.failure == "budget_exceeded"
     assert len(model.calls) == 3  # CONFIG의 l1 max_turns
+    assert model.calls[-1]["tools"] == []
+    assert sum(row["kind"] == "tool" for row in sink.rows) == 2
 
 
 def test_retry_counts_toward_max_turns() -> None:
@@ -224,8 +226,30 @@ def run_with(scenario: str, *, turns: int | None = None, task: AgentTask | None 
     return result, model, sink
 
 
-def retry_text(model: FakeModel, call: int = 1) -> str:
-    retry = model.calls[call]["input"][-1]
+def test_closing_request_is_logged_once_across_429_retry() -> None:
+    result, model, sink = run_with("closing_turn", turns=2)
+    assert result.ok and result.usage["turns"] == 2
+    first, limited, closing = model.calls
+    assert first["tools"] == ["lookup_alert"]
+    assert len(first["input"]) == 1
+    assert limited["tools"] == closing["tools"] == []
+    assert limited["input"] == closing["input"]
+    original, last = [row for row in sink.rows if row["kind"] == "model"]
+    prefix = original["input"]["input"]
+    assert last["input"]["input_from"] == len(prefix)
+    assert prefix + last["input"]["input"] == jsonable(closing["input"])
+    assert last["details"]["retries"] == 1
+    assert "input_reset" not in last["details"]
+    for row in sink.rows:
+        validate_contract("agent_log", row)
+
+
+def retry_text(model: FakeModel, call: int = 1, *, closing: bool = False) -> str:
+    request = model.calls[call]
+    if closing:
+        assert request["tools"] == []
+        assert request["input"][-1]["content"].startswith("마지막 턴이다.")
+    retry = request["input"][-2 if closing else -1]
     assert retry["role"] == "user"
     return retry["content"]
 
@@ -279,8 +303,9 @@ def test_format_then_evidence_retry_uses_both_retries() -> None:
     result, model, sink = run("format_then_evidence_ok")
     assert result.ok is True, result.detail
     assert len(model.calls) == 3
+    assert model.calls[1]["tools"] == ["lookup_alert"]
     assert retry_text(model, 1).startswith("형식 오류: ")
-    assert retry_text(model, 2).startswith(EVIDENCE_SENTENCE)
+    assert retry_text(model, 2, closing=True).startswith(EVIDENCE_SENTENCE)
     last_model = [r for r in sink.rows if r["kind"] == "model"][-1]
     assert last_model["details"]["validation"] == "ok"
     for row in sink.rows:
@@ -298,7 +323,7 @@ def test_format_retry_is_still_available_after_an_evidence_retry() -> None:
     assert result.ok is True, result.detail
     assert len(model.calls) == 3
     assert retry_text(model, 1).startswith("근거 오류(evidence_ids)")
-    assert retry_text(model, 2).startswith("형식 오류: ")
+    assert retry_text(model, 2, closing=True).startswith("형식 오류: ")
 
 
 def test_second_retry_without_remaining_turns_is_budget_exceeded() -> None:
