@@ -278,15 +278,16 @@ def test_dashboard_uses_whole_dataset_and_zero_is_not_fallback(ui_client):
     r = ui_client.get("/api/dashboard")
     assert r.status_code == 200, r.text
     d = r.json()
-    assert d["flow"]["tickets"] == 8 and d["flow"]["cases"] == 1
+    assert d["flow"]["tickets"] == 10 and d["flow"]["cases"] == 1
     assert d["normalization"]["alert"] == {
-        "succeeded": 7,
+        "succeeded": 10,
         "failed": 1,
         "pending": 1,
-        "success_ratio": 7 / 8,
+        "success_ratio": 10 / 11,
     }
     assert d["normalization"]["event"]["succeeded"] == 1
-    assert d["ticket_severity"] == {"0": 2, **{str(i): 1 for i in range(1, 7)}}
+    # 새 시드 Ticket 09·10(#478)은 심각도 4다
+    assert d["ticket_severity"] == {"0": 2, **{str(i): 1 for i in range(1, 7)}, "4": 3}
     assert d["hunting"]["promotion_ratio"] == 1 / 5
     top = d["top_incidents"]
     zero = next(x for x in top if x["status"] == "human_handling")
@@ -450,5 +451,5 @@ def test_ticket_list_query_count_does_not_grow_with_tickets(ui_client, ui_db, mo
     assert all(
         x["incident"] == summary(INC["3"])
         for x in ui_client.get("/api/tickets", params={"limit": 200}).json()["items"]
-        if x["id"] > TKT["08"]
+        if x["id"] > TKT["10"]
     )

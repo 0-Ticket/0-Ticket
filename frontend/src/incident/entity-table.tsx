@@ -8,21 +8,23 @@ import {
   nextSort,
   paginate,
   sortEntities,
+  sideText,
   type Dir,
   type EntitySort,
   when,
 } from "./model";
 
 const PAGE_SIZE = 20;
-// 종류, 값, role, 연결, 최초 관측, 작업 (px; the value takes the rest)
-const WIDTHS = [80, null, 60, 144, 138, 100];
+// 종류, 값, role, 측, 연결, 최초 관측, 작업 (px; the value takes the rest)
+const WIDTHS = [70, null, 55, 155, 144, 138, 100];
 
 export function EntityTable({ detail }: { detail: IncidentDetail }) {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
+  const [side, setSide] = useState("");
   const [sort, setSort] = useState<{ key: EntitySort; dir: Dir }>({
-    key: "tickets",
-    dir: "desc",
+    key: "side",
+    dir: "asc",
   });
   const [page, setPage] = useState(1);
   const location = useLocation();
@@ -35,6 +37,7 @@ export function EntityTable({ detail }: { detail: IncidentDetail }) {
     all.filter(
       (r) =>
         (kind === "" || r.type === kind) &&
+        (side === "" || r.side !== null) &&
         (needle === "" || r.value.toLowerCase().includes(needle)),
     ),
     sort.key,
@@ -74,6 +77,16 @@ export function EntityTable({ detail }: { detail: IncidentDetail }) {
             setPage(1);
           }}
         />
+        <FilterChips
+          label="측"
+          name="측 필터"
+          value={side}
+          options={[["attacker", "공격자 측만"]]}
+          onChange={(v) => {
+            setSide(v);
+            setPage(1);
+          }}
+        />
         <span className="incident-count">{`${rows.length}개 엔티티`}</span>
       </div>
       <div className="table-scroll">
@@ -87,6 +100,7 @@ export function EntityTable({ detail }: { detail: IncidentDetail }) {
               {header("type", "종류")}
               <th>값</th>
               <th>role</th>
+              {header("side", "측")}
               {header("tickets", "연결")}
               {header("first", "최초 관측")}
               <th>작업</th>
@@ -100,6 +114,7 @@ export function EntityTable({ detail }: { detail: IncidentDetail }) {
                   <Clip text={r.value} label="값" />
                 </td>
                 <td>{r.role ?? "—"}</td>
+                <td>{sideText(r.side)}</td>
                 <td>{`Ticket ${r.tickets} · Alert ${r.alerts}`}</td>
                 <td className="date">
                   {r.first === null ? "—" : when(r.first)}

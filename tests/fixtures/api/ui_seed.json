@@ -95,6 +95,30 @@
       "siem_ref": "event/success",
       "fetched_at": 1793678580000,
       "original_text": "{\"@timestamp\": \"2026-11-03T04:02:57.500Z\", \"url\": {\"original\": \"/login.php?id=1' OR '1'='1\"}, \"source\": {\"ip\": \"203.0.113.10\"}, \"http\": {\"response\": {\"status_code\": 500}}}"
+    },
+    {
+      "id": "raw_01a19f93-1266-7000-8000-000000000008",
+      "kind": "alert",
+      "siem_profile": "dev-seed-ui",
+      "siem_ref": "alert/7",
+      "fetched_at": 1793679000000,
+      "original_text": "{\"@timestamp\": \"2026-11-03T04:09:50.000Z\", \"kibana.alert.rule.name\": \"Web Shell Upload\", \"kibana.alert.rule.uuid\": \"5a6b7c8d-0e1f-4a2b-9c3d-4e5f60718293\", \"kibana.alert.severity\": \"high\", \"event\": {\"module\": \"suricata\"}, \"source\": {\"ip\": \"203.0.113.50\"}, \"destination\": {\"ip\": \"192.0.2.10\"}, \"suricata\": {\"eve\": {\"flow\": {\"src_ip\": \"203.0.113.50\", \"dest_ip\": \"192.0.2.10\"}, \"direction\": \"to_server\"}}}"
+    },
+    {
+      "id": "raw_01a19f93-1266-7000-8000-000000000009",
+      "kind": "alert",
+      "siem_profile": "dev-seed-ui",
+      "siem_ref": "alert/8",
+      "fetched_at": 1793679000000,
+      "original_text": "{\"@timestamp\": \"2026-11-03T04:09:51.000Z\", \"kibana.alert.rule.name\": \"Web Shell Upload\", \"kibana.alert.rule.uuid\": \"5a6b7c8d-0e1f-4a2b-9c3d-4e5f60718293\", \"kibana.alert.severity\": \"high\", \"event\": {\"module\": \"suricata\"}, \"source\": {\"ip\": \"192.0.2.10\"}, \"destination\": {\"ip\": \"203.0.113.50\"}, \"suricata\": {\"eve\": {\"flow\": {\"src_ip\": \"203.0.113.50\", \"dest_ip\": \"192.0.2.10\"}, \"direction\": \"to_client\"}}}"
+    },
+    {
+      "id": "raw_01a19f93-1266-7000-8000-000000000010",
+      "kind": "alert",
+      "siem_profile": "dev-seed-ui",
+      "siem_ref": "alert/9",
+      "fetched_at": 1793679000000,
+      "original_text": "{\"@timestamp\": \"2026-11-03T04:09:52.000Z\", \"kibana.alert.rule.name\": \"DMZ Brute Force\", \"kibana.alert.rule.uuid\": \"6b7c8d9e-1f2a-4b3c-8d4e-5f6071829304\", \"kibana.alert.severity\": \"high\", \"event\": {\"module\": \"suricata\"}, \"source\": {\"ip\": \"198.51.100.7\"}, \"destination\": {\"ip\": \"203.0.113.50\"}, \"suricata\": {\"eve\": {\"flow\": {\"src_ip\": \"198.51.100.7\", \"dest_ip\": \"203.0.113.50\"}, \"direction\": \"to_server\"}}}"
     }
   ],
   "normalize_status": [
@@ -151,6 +175,24 @@
       "status": "failed",
       "error_code": "schema_failed",
       "attempts": 1
+    },
+    {
+      "raw_id": "raw_01a19f93-1266-7000-8000-000000000008",
+      "status": "succeeded",
+      "result_kind": "alert",
+      "result_id": "alt_01a19f93-1266-7000-8000-000000000008"
+    },
+    {
+      "raw_id": "raw_01a19f93-1266-7000-8000-000000000009",
+      "status": "succeeded",
+      "result_kind": "alert",
+      "result_id": "alt_01a19f93-1266-7000-8000-000000000009"
+    },
+    {
+      "raw_id": "raw_01a19f93-1266-7000-8000-000000000010",
+      "status": "succeeded",
+      "result_kind": "alert",
+      "result_id": "alt_01a19f93-1266-7000-8000-000000000010"
     }
   ],
   "alerts": [
@@ -779,6 +821,276 @@
       "details": {
         "seed_source": "dev-seed-ui"
       }
+    },
+    {
+      "id": "alt_01a19f93-1266-7000-8000-000000000008",
+      "raw_id": "raw_01a19f93-1266-7000-8000-000000000008",
+      "entities": [
+        {
+          "type": "ip",
+          "value": "203.0.113.50",
+          "role": "src"
+        },
+        {
+          "type": "ip",
+          "value": "192.0.2.10",
+          "role": "dst"
+        }
+      ],
+      "assets": [
+        {
+          "entity": {
+            "type": "ip",
+            "value": "192.0.2.10"
+          },
+          "name": "웹서버 web-02",
+          "criticality": 4,
+          "owner": null
+        }
+      ],
+      "triage": {
+        "status": "pending",
+        "verdict": null
+      },
+      "ocsf": {
+        "class_uid": 2004,
+        "category_uid": 2,
+        "activity_id": 1,
+        "type_uid": 200401,
+        "severity_id": 4,
+        "time": 1793678990000,
+        "metadata": {
+          "version": "1.9.0",
+          "product": {
+            "name": "Elasticsearch",
+            "vendor_name": "Elastic"
+          }
+        },
+        "finding_info": {
+          "title": "웹 셸 업로드 요청",
+          "uid": "5a6b7c8d-0e1f-4a2b-9c3d-4e5f60718293",
+          "analytic": {
+            "uid": "5a6b7c8d-0e1f-4a2b-9c3d-4e5f60718293",
+            "type_id": 1
+          }
+        },
+        "is_alert": true,
+        "status_id": 1,
+        "start_time": 1793678990000,
+        "end_time": 1793678990000,
+        "observables": [
+          {
+            "type_id": 2,
+            "value": "203.0.113.50"
+          },
+          {
+            "type_id": 2,
+            "value": "192.0.2.10"
+          }
+        ],
+        "evidences": [
+          {
+            "src_endpoint": {
+              "ip": "203.0.113.50"
+            }
+          },
+          {
+            "dst_endpoint": {
+              "ip": "192.0.2.10"
+            }
+          }
+        ]
+      },
+      "details": {
+        "seed_source": "dev-seed-ui",
+        "source_kind": "suricata",
+        "flow": {
+          "src": "203.0.113.50",
+          "dst": "192.0.2.10",
+          "src_field": "suricata.eve.flow.src_ip",
+          "dst_field": "suricata.eve.flow.dest_ip"
+        }
+      }
+    },
+    {
+      "id": "alt_01a19f93-1266-7000-8000-000000000009",
+      "raw_id": "raw_01a19f93-1266-7000-8000-000000000009",
+      "entities": [
+        {
+          "type": "ip",
+          "value": "192.0.2.10",
+          "role": "src"
+        },
+        {
+          "type": "ip",
+          "value": "203.0.113.50",
+          "role": "dst"
+        }
+      ],
+      "assets": [
+        {
+          "entity": {
+            "type": "ip",
+            "value": "192.0.2.10"
+          },
+          "name": "웹서버 web-02",
+          "criticality": 4,
+          "owner": null
+        }
+      ],
+      "triage": {
+        "status": "pending",
+        "verdict": null
+      },
+      "ocsf": {
+        "class_uid": 2004,
+        "category_uid": 2,
+        "activity_id": 1,
+        "type_uid": 200401,
+        "severity_id": 4,
+        "time": 1793678991000,
+        "metadata": {
+          "version": "1.9.0",
+          "product": {
+            "name": "Elasticsearch",
+            "vendor_name": "Elastic"
+          }
+        },
+        "finding_info": {
+          "title": "웹 셸 응답",
+          "uid": "5a6b7c8d-0e1f-4a2b-9c3d-4e5f60718293",
+          "analytic": {
+            "uid": "5a6b7c8d-0e1f-4a2b-9c3d-4e5f60718293",
+            "type_id": 1
+          }
+        },
+        "is_alert": true,
+        "status_id": 1,
+        "start_time": 1793678991000,
+        "end_time": 1793678991000,
+        "observables": [
+          {
+            "type_id": 2,
+            "value": "192.0.2.10"
+          },
+          {
+            "type_id": 2,
+            "value": "203.0.113.50"
+          }
+        ],
+        "evidences": [
+          {
+            "src_endpoint": {
+              "ip": "192.0.2.10"
+            }
+          },
+          {
+            "dst_endpoint": {
+              "ip": "203.0.113.50"
+            }
+          }
+        ]
+      },
+      "details": {
+        "seed_source": "dev-seed-ui",
+        "source_kind": "suricata",
+        "flow": {
+          "src": "203.0.113.50",
+          "dst": "192.0.2.10",
+          "src_field": "suricata.eve.flow.src_ip",
+          "dst_field": "suricata.eve.flow.dest_ip"
+        }
+      }
+    },
+    {
+      "id": "alt_01a19f93-1266-7000-8000-000000000010",
+      "raw_id": "raw_01a19f93-1266-7000-8000-000000000010",
+      "entities": [
+        {
+          "type": "ip",
+          "value": "198.51.100.7",
+          "role": "src"
+        },
+        {
+          "type": "ip",
+          "value": "203.0.113.50",
+          "role": "dst"
+        }
+      ],
+      "assets": [
+        {
+          "entity": {
+            "type": "ip",
+            "value": "203.0.113.50"
+          },
+          "name": "DMZ 서버 dmz-01",
+          "criticality": 4,
+          "owner": null
+        }
+      ],
+      "triage": {
+        "status": "pending",
+        "verdict": null
+      },
+      "ocsf": {
+        "class_uid": 2004,
+        "category_uid": 2,
+        "activity_id": 1,
+        "type_uid": 200401,
+        "severity_id": 4,
+        "time": 1793678992000,
+        "metadata": {
+          "version": "1.9.0",
+          "product": {
+            "name": "Elasticsearch",
+            "vendor_name": "Elastic"
+          }
+        },
+        "finding_info": {
+          "title": "DMZ 서버 무차별 대입",
+          "uid": "6b7c8d9e-1f2a-4b3c-8d4e-5f6071829304",
+          "analytic": {
+            "uid": "6b7c8d9e-1f2a-4b3c-8d4e-5f6071829304",
+            "type_id": 1
+          }
+        },
+        "is_alert": true,
+        "status_id": 1,
+        "start_time": 1793678992000,
+        "end_time": 1793678992000,
+        "observables": [
+          {
+            "type_id": 2,
+            "value": "198.51.100.7"
+          },
+          {
+            "type_id": 2,
+            "value": "203.0.113.50"
+          }
+        ],
+        "evidences": [
+          {
+            "src_endpoint": {
+              "ip": "198.51.100.7"
+            }
+          },
+          {
+            "dst_endpoint": {
+              "ip": "203.0.113.50"
+            }
+          }
+        ]
+      },
+      "details": {
+        "seed_source": "dev-seed-ui",
+        "source_kind": "suricata",
+        "flow": {
+          "src": "198.51.100.7",
+          "dst": "203.0.113.50",
+          "src_field": "suricata.eve.flow.src_ip",
+          "dst_field": "suricata.eve.flow.dest_ip"
+        }
+      }
     }
   ],
   "events": [
@@ -1158,6 +1470,63 @@
       "details": {
         "seed_source": "dev-seed-ui"
       }
+    },
+    {
+      "id": "tkt_01a19f93-1266-7000-8000-000000000009",
+      "title": "웹 셸 업로드 요청과 응답",
+      "origin": "scenario",
+      "status": "linked",
+      "alert_ids": [
+        "alt_01a19f93-1266-7000-8000-000000000008",
+        "alt_01a19f93-1266-7000-8000-000000000009"
+      ],
+      "hunt_id": null,
+      "entities": [
+        {
+          "type": "ip",
+          "value": "203.0.113.50",
+          "role": "src"
+        },
+        {
+          "type": "ip",
+          "value": "192.0.2.10",
+          "role": "dst"
+        }
+      ],
+      "verdict": null,
+      "created_at": 1793679000000,
+      "updated_at": 1793679000000,
+      "details": {
+        "seed_source": "dev-seed-ui"
+      }
+    },
+    {
+      "id": "tkt_01a19f93-1266-7000-8000-000000000010",
+      "title": "DMZ 서버 무차별 대입",
+      "origin": "auto",
+      "status": "linked",
+      "alert_ids": [
+        "alt_01a19f93-1266-7000-8000-000000000010"
+      ],
+      "hunt_id": null,
+      "entities": [
+        {
+          "type": "ip",
+          "value": "198.51.100.7",
+          "role": "src"
+        },
+        {
+          "type": "ip",
+          "value": "203.0.113.50",
+          "role": "dst"
+        }
+      ],
+      "verdict": null,
+      "created_at": 1793679000000,
+      "updated_at": 1793679000000,
+      "details": {
+        "seed_source": "dev-seed-ui"
+      }
     }
   ],
   "incidents": [
@@ -1282,6 +1651,56 @@
       "review_round": 0,
       "created_at": 1793678800000,
       "updated_at": 1793678800000,
+      "details": {
+        "seed_source": "dev-seed-ui"
+      }
+    },
+    {
+      "id": "inc_01a19f93-1266-7000-8000-000000000006",
+      "title": "웹 셸 업로드(203.0.113.50 공격자 측)",
+      "summary": null,
+      "status": "analyzing",
+      "ticket_ids": [
+        "tkt_01a19f93-1266-7000-8000-000000000009"
+      ],
+      "entities": [
+        {
+          "type": "ip",
+          "value": "203.0.113.50",
+          "role": "src"
+        }
+      ],
+      "severity": 4,
+      "assessed_severity": null,
+      "analysis_round": 0,
+      "review_round": 0,
+      "created_at": 1793679100000,
+      "updated_at": 1793679100000,
+      "details": {
+        "seed_source": "dev-seed-ui"
+      }
+    },
+    {
+      "id": "inc_01a19f93-1266-7000-8000-000000000007",
+      "title": "DMZ 서버 무차별 대입(203.0.113.50 피해 쪽)",
+      "summary": null,
+      "status": "analyzing",
+      "ticket_ids": [
+        "tkt_01a19f93-1266-7000-8000-000000000010"
+      ],
+      "entities": [
+        {
+          "type": "ip",
+          "value": "198.51.100.7",
+          "role": "src"
+        }
+      ],
+      "severity": 4,
+      "assessed_severity": null,
+      "analysis_round": 0,
+      "review_round": 0,
+      "created_at": 1793679100000,
+      "updated_at": 1793679100000,
       "details": {
         "seed_source": "dev-seed-ui"
       }

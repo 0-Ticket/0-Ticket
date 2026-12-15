@@ -18,6 +18,7 @@ export function devSample(kind: "graph" | "empty", id: string): IncidentDetail {
     },
     tickets: [],
     alerts: [],
+    attacker_entities: [],
     entity_criticality: [],
   };
 }

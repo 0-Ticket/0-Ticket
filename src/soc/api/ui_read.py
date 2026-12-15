@@ -10,6 +10,7 @@ from soc.api.errors import InvalidQuery, NotFound
 from soc.contracts import to_epoch_ms
 from soc.contracts.alert import assemble_alert
 from soc.contracts.event import assemble_event
+from soc.l2.branch.direction import _FIXED_DIRECTION, TRUSTED, flow_ends, join_keys, orientation
 
 UUID7 = r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
 SEED_NAMES = ("dev-seed", "dev-seed-l1", "dev-seed-ui")
@@ -164,15 +165,49 @@ def alert_summaries(conn, alert_ids: list[str]) -> list[dict[str, Any]]:
 def incident_alerts(conn, alert_ids: list[str]) -> list[dict[str, Any]]:
     """Incident의 Alert들(#376, #379). 쿼리 한 번이고 Alert 수와 관계없이 일정하다.
 
-    시각(`time`), 엔티티와 자산 스냅샷(`assets`)을 읽는다. 시각 오름차순, 같으면 id 순이다.
+    시각(`time`), 엔티티, 자산 스냅샷(`assets`), `details`를 읽고 방향 값(`alert_direction`)을
+    붙인다(#478). `details` 원문은 계산에만 쓰고 응답에는 싣지 않는다. 시각 오름차순, 같으면
+    id 순이다.
     """
     if not alert_ids:
         return []
     rows = conn.execute(
-        "SELECT id, time, entities, assets FROM alerts WHERE id = ANY(%s) ORDER BY time, id",
+        "SELECT id, time, entities, assets, details FROM alerts WHERE id = ANY(%s) "
+        "ORDER BY time, id",
         (list(dict.fromkeys(alert_ids)),),
     ).fetchall()
-    return [times(row) for row in rows]
+    return [times(row) | alert_direction(row) for row in rows]
+
+
+def alert_direction(row: dict[str, Any]) -> dict[str, Any]:
+    """Alert 하나의 연결 양 끝·방향·방향 확인 여부(#478, D-110). L2 분류와 같은 함수로 읽는다.
+
+    `direction_confirmed`는 `flow`가 있거나 소스가 방향을 정하면(modsecurity, guardduty) true다.
+    """
+    details = row.get("details")
+    flow = flow_ends(details)
+    return {
+        "flow": None if flow is None else {"started": flow[0], "received": flow[1]},
+        "direction": orientation(row["entities"], row.get("assets") or [], details),
+        "direction_confirmed": flow is not None
+        or (details or {}).get("source_kind") in _FIXED_DIRECTION,
+    }
+
+
+def attacker_entities(alerts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Incident의 공격자 측 엔티티(#478, D-110). Alert별 `direction.join_keys`를 모은다.
+
+    어느 Alert에서든 공격자 키면 넣고 `trusted`가 `weak`보다 우선한다. trusted 먼저, 그다음
+    (type, 정규화 값) 순이다. 상한은 두지 않는다.
+    """
+    found: dict[tuple[str, str], str] = {}
+    for row in alerts:
+        keys = join_keys(row["entities"], row.get("assets") or [], row.get("details"))
+        for key, strength in keys.items():
+            if found.get(key) != TRUSTED:
+                found[key] = strength
+    ordered = sorted(found.items(), key=lambda item: (item[1] != TRUSTED, item[0]))
+    return [{"type": k[0], "value": k[1], "strength": v} for k, v in ordered]
 
 
 def entity_criticality(alerts: list[dict[str, Any]]) -> list[dict[str, Any]]:

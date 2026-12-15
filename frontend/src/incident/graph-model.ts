@@ -1,5 +1,10 @@
 import type { IncidentDetail } from "../api/generated/IncidentDetail";
-import { when } from "./model";
+import {
+  when,
+  normalizeEntityValue,
+  attackerStrength,
+  type AttackerStrength,
+} from "./model";
 
 export type GraphView = "ticket" | "entity";
 export type GNode = {
@@ -11,11 +16,18 @@ export type GNode = {
   sub: string;
   // An entity's role names, in the fixed order.
   roles?: string[];
+  side?: AttackerStrength | null;
   type?: string;
   value?: string;
 };
-// An arrow runs from `from` to `to` (a src entity to a dst entity of one alert); a plain line has no direction.
-export type GEdge = { key: string; from: string; to: string; arrow: boolean };
+// IP arrows follow connection flow where available; other arrows follow Alert roles. Plain lines have no direction.
+export type GEdge = {
+  key: string;
+  from: string;
+  to: string;
+  arrow: boolean;
+  directionConfirmed?: boolean;
+};
 export type Graph = {
   nodes: GNode[];
   edges: GEdge[];
@@ -47,6 +59,8 @@ const TYPE_NAME = new Map([
 ]);
 // The fixed order roles are listed in.
 export const ROLE_NAME: [string, string][] = [
+  ["flow_started", "연결 시작 쪽"],
+  ["flow_received", "받은 쪽"],
   ["src", "출발지"],
   ["dst", "목적지"],
   ["actor", "행위자"],
@@ -75,12 +89,57 @@ export function entityRoles(roles: Roles, key: string) {
 }
 function rolesOf(detail: IncidentDetail): Roles {
   const roles: Roles = new Map();
-  for (const item of [...detail.tickets, ...detail.alerts])
-    for (const e of item.entities as Entity[]) {
-      const key = entityKey(e);
-      if (!roles.has(key)) roles.set(key, new Set());
-      if (e.role) roles.get(key)!.add(e.role);
+  const add = (entity: Entity, names: (string | null | undefined)[]) => {
+    const key = entityKey(entity);
+    if (!roles.has(key)) roles.set(key, new Set());
+    for (const name of names) if (name) roles.get(key)!.add(name);
+  };
+  const flowRoles = (
+    entity: Entity,
+    flow: NonNullable<IncidentDetail["alerts"][number]["flow"]>,
+  ) => {
+    const value = normalizeEntityValue("ip", entity.value);
+    return [
+      ...(value === flow.started ? ["flow_started"] : []),
+      ...(value === flow.received ? ["flow_received"] : []),
+    ];
+  };
+  const sameIP = (a: Entity, b: Entity) =>
+    a.type === "ip" &&
+    b.type === "ip" &&
+    normalizeEntityValue("ip", a.value) === normalizeEntityValue("ip", b.value);
+  const alertsById = new Map(detail.alerts.map((alert) => [alert.id, alert]));
+  for (const ticket of detail.tickets) {
+    const alerts = ticket.alert_ids.flatMap((id) => alertsById.get(id) ?? []);
+    for (const entity of ticket.entities) {
+      const represented =
+        entity.type === "ip"
+          ? alerts.filter((alert) =>
+              alert.entities.some((e) => sameIP(e, entity)),
+            )
+          : [];
+      // A folded Ticket must not reintroduce packet roles from its flow-bearing Alerts.
+      if (represented.some((alert) => alert.flow)) {
+        for (const alert of represented)
+          add(
+            entity,
+            alert.flow
+              ? flowRoles(entity, alert.flow)
+              : alert.entities
+                  .filter((e) => sameIP(e, entity))
+                  .map((e) => e.role),
+          );
+      } else add(entity, [entity.role]);
     }
+  }
+  for (const alert of detail.alerts)
+    for (const entity of alert.entities)
+      add(
+        entity,
+        entity.type === "ip" && alert.flow
+          ? flowRoles(entity, alert.flow)
+          : [entity.role],
+      );
   return roles;
 }
 const entityNode = (e: Entity, roles: Roles = new Map()): GNode => {
@@ -99,21 +158,34 @@ const entityNode = (e: Entity, roles: Roles = new Map()): GNode => {
   };
 };
 
-// The src → dst arrows of every alert, between entities that are both in `shown`.
+// Flow only replaces IP–IP packet-role arrows; all other pairs keep role rules.
 function arrowsAmong(detail: IncidentDetail, shown: Set<string>) {
   const arrows = new Map<string, GEdge>();
   for (const alert of detail.alerts) {
-    const role = (r: string) => [
-      ...new Set(
-        alert.entities.filter((e) => e.role === r).map((e) => entityKey(e)),
-      ),
-    ];
-    for (const from of role("src"))
-      for (const to of role("dst"))
-        if (from !== to && shown.has(from) && shown.has(to)) {
-          const edge = edgeOf(from, to, true);
-          arrows.set(edge.key, edge);
-        }
+    const add = (from: Entity, to: Entity) => {
+      const a = entityKey(from),
+        b = entityKey(to);
+      if (a === b || !shown.has(a) || !shown.has(b)) return;
+      const edge = edgeOf(a, b, true);
+      edge.directionConfirmed =
+        alert.direction_confirmed !== false &&
+        arrows.get(edge.key)?.directionConfirmed !== false;
+      arrows.set(edge.key, edge);
+    };
+    for (const from of alert.entities.filter((e) => e.role === "src"))
+      for (const to of alert.entities.filter((e) => e.role === "dst"))
+        if (!alert.flow || from.type !== "ip" || to.type !== "ip")
+          add(from, to);
+    if (alert.flow) {
+      const ips = alert.entities.filter((e) => e.type === "ip");
+      for (const from of ips.filter(
+        (e) => normalizeEntityValue("ip", e.value) === alert.flow!.started,
+      ))
+        for (const to of ips.filter(
+          (e) => normalizeEntityValue("ip", e.value) === alert.flow!.received,
+        ))
+          add(from, to);
+    }
   }
   return arrows;
 }
@@ -282,9 +354,17 @@ export function buildGraph(
   view: GraphView,
   options: GraphOptions,
 ): Graph {
-  return view === "ticket"
-    ? ticketGraph(detail, options)
-    : entityGraph(detail, options);
+  const graph =
+    view === "ticket"
+      ? ticketGraph(detail, options)
+      : entityGraph(detail, options);
+  for (const node of graph.nodes)
+    if (node.kind === "entity")
+      node.side = attackerStrength(detail, {
+        type: node.type!,
+        value: node.value!,
+      });
+  return graph;
 }
 
 // The node and the nodes a line reaches. Everything else stays in the graph; the screen only fades it.
@@ -296,21 +376,26 @@ export function directNeighbours(graph: Graph, key: string): Set<string> {
   return keep;
 }
 
-// The entities joined to this one by a src → dst arrow in any alert, taken from the whole response.
+// The entities joined by the same arrows as the graph, taken from the whole response.
 export function arrowLinks(detail: IncidentDetail, key: string) {
   const roles = rolesOf(detail);
   const from = new Map<string, GNode>();
   const to = new Map<string, GNode>();
-  for (const alert of detail.alerts) {
-    const of = (role: string) => alert.entities.filter((e) => e.role === role);
-    const src = of("src");
-    const dst = of("dst");
-    if (src.some((e) => entityKey(e) === key))
-      for (const e of dst)
-        if (entityKey(e) !== key) to.set(entityKey(e), entityNode(e, roles));
-    if (dst.some((e) => entityKey(e) === key))
-      for (const e of src)
-        if (entityKey(e) !== key) from.set(entityKey(e), entityNode(e, roles));
+  const entities = new Map(
+    [...detail.tickets, ...detail.alerts]
+      .flatMap((a) => a.entities)
+      .map((e) => [entityKey(e), e]),
+  );
+  for (const edge of arrowsAmong(detail, new Set(entities.keys())).values()) {
+    const add = (target: Map<string, GNode>, other: string) => {
+      const entity = entities.get(other)!;
+      target.set(other, {
+        ...entityNode(entity, roles),
+        side: attackerStrength(detail, entity),
+      });
+    };
+    if (edge.from === key) add(to, edge.to);
+    if (edge.to === key) add(from, edge.from);
   }
   return { from: [...from.values()], to: [...to.values()] };
 }

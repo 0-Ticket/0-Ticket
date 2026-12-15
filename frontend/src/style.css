@@ -3156,3 +3156,40 @@ a.incident-row-link:hover strong {
   font-size: 12px;
   font-weight: 600;
 }
+
+/* #478: owner-selected attacker-side and unconfirmed-direction display. */
+.incident-graph-node .attacker-side {
+  font-size: 10px;
+  padding: 2px 5px;
+  max-width: 180px;
+  white-space: nowrap;
+}
+.incident-graph-legend .direction-unconfirmed:before {
+  display: inline-block;
+  content: "";
+  width: 20px;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+.incident-graph-node[data-side] .glyph {
+  outline: 3px solid #a16207;
+  outline-offset: 3px;
+}
+.incident-graph-node[data-side="weak"] .glyph {
+  outline-style: dashed;
+}
+.incident-graph-node .attacker-side {
+  color: #854d0e;
+  background: #fef3c7;
+  border: 1px solid #d97706;
+}
+.incident-graph-node[data-side="weak"] .attacker-side {
+  border-style: dashed;
+}
+.incident-graph-lines path[data-direction-confirmed="false"] {
+  stroke-dasharray: 2 5;
+  stroke: #71717a;
+}
+.incident-graph-legend .direction-unconfirmed:before {
+  border-top: 2px dotted #71717a;
+}

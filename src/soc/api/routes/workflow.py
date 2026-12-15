@@ -179,7 +179,14 @@ def incident(request: Request, incident_id: str):
             for i in row["ticket_ids"]
             if i in titles
         ],
-        alerts=[{k: a[k] for k in ("id", "time", "entities")} for a in alerts],
+        alerts=[
+            {
+                k: a[k]
+                for k in ("id", "time", "entities", "flow", "direction", "direction_confirmed")
+            }
+            for a in alerts
+        ],
+        attacker_entities=read.attacker_entities(alerts),
         artifacts=[read.times(x) for x in artifacts],
         proposals=[read.times(x) for x in proposals],
         ticket_graphs=ticket_graphs,

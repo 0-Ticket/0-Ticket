@@ -39,7 +39,7 @@ def test_seed_idempotent_and_old_seed_removal_is_isolated(temp_database):
             foreign.append(row["id"])
         conn.commit()
         first = dev_seed.seed(conn)
-        assert first["cases"] == 1 and first["tickets"] == 8
+        assert first["cases"] == 1 and first["tickets"] == 10
         assert all(n == 0 for n in dev_seed.seed(conn).values())
         assert (
             conn.execute(

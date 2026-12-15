@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import type { IncidentDetail } from "./api/generated/IncidentDetail";
 import { LineIcon, type LineIconName } from "./components/line-icon";
+import { sideText } from "./incident/model";
 import { criticalityLabel } from "./criticality";
 import {
   R,
@@ -476,6 +477,7 @@ export function IncidentGraph({
                 <g key={e.key}>
                   <path
                     data-arrow={e.arrow}
+                    data-direction-confirmed={e.directionConfirmed}
                     className={cls}
                     d={d}
                     markerEnd={
@@ -508,6 +510,7 @@ export function IncidentGraph({
               <div
                 key={n.key}
                 data-node={n.key}
+                data-side={n.side ?? undefined}
                 className={[
                   "incident-graph-node",
                   n.kind,
@@ -540,6 +543,9 @@ export function IncidentGraph({
                 <span title={n.kind === "incident" ? n.id : n.sub}>
                   {n.sub}
                 </span>
+                {n.side && (
+                  <span className="attacker-side">{sideText(n.side)}</span>
+                )}
                 {alerts > 0 && (
                   <button
                     type="button"
@@ -611,8 +617,14 @@ export function IncidentGraph({
                 : "회색 선은 Incident 소속과 Ticket(펼치면 Alert)에 붙은 엔티티입니다"}
             </li>
             <li className="arrow">
-              화살표는 Alert에 기록된 출발→목적지 방향이며 공격 순서가 아님
+              화살표는 연결 시작→받은 쪽입니다. 시작한 쪽이 곧 공격자는 아니며,
+              나간 연결에서는 공격자 측이 화살표 머리일 수 있습니다. IP 외
+              연결은 Alert의 역할 방향입니다.
             </li>
+            <li className="direction-unconfirmed">
+              방향 확인 안 됨: 소스에서 연결 방향을 확인하지 못한 Alert
+            </li>
+            <li>공격자 측 · 공격자 측·근거 약함 (서버 분류 기준)</li>
             {arrowsOnly && <li>나머지 연결은 노드를 선택하면 보입니다</li>}
           </ul>
         </div>

@@ -1,0 +1,121 @@
+{
+  "_comment": "Hand-made display sample for #478. Documentation IPs and fake entities only.",
+  "alerts": [
+    {
+      "id": "alt_direction",
+      "time": 1793678060000,
+      "flow": {
+        "started": "203.0.113.50",
+        "received": "192.0.2.10"
+      },
+      "direction": "inbound",
+      "direction_confirmed": true,
+      "entities": [
+        {
+          "type": "ip",
+          "value": "192.0.2.10",
+          "role": "src"
+        },
+        {
+          "type": "ip",
+          "value": "203.0.113.50",
+          "role": "dst"
+        },
+        {
+          "type": "domain",
+          "value": " EXAMPLE.COM ",
+          "role": "dst"
+        }
+      ]
+    }
+  ],
+  "attacker_entities": [
+    {
+      "type": "ip",
+      "value": "203.0.113.50",
+      "strength": "trusted"
+    },
+    {
+      "type": "domain",
+      "value": "example.com",
+      "strength": "weak"
+    }
+  ],
+  "normalization": [
+    {
+      "type": "ip",
+      "value": " 2001:0DB8:0000:0000:0000:0000:0000:0001 ",
+      "expected": "2001:db8::1"
+    },
+    {
+      "type": "ip",
+      "value": "::FFFF:192.0.2.1",
+      "expected": "::ffff:192.0.2.1"
+    },
+    {
+      "type": "host",
+      "value": " WEB-01 ",
+      "expected": "web-01"
+    },
+    {
+      "type": "user",
+      "value": " ALICE ",
+      "expected": "alice"
+    },
+    {
+      "type": "domain",
+      "value": " EXAMPLE.COM ",
+      "expected": "example.com"
+    },
+    {
+      "type": "file_hash",
+      "value": " ABCD ",
+      "expected": "abcd"
+    },
+    {
+      "type": "url",
+      "value": " https://example.com/Path ",
+      "expected": "https://example.com/Path"
+    },
+    {
+      "type": "process",
+      "value": " Proc.EXE ",
+      "expected": "Proc.EXE"
+    },
+    {
+      "type": "ip",
+      "value": " INVALID ",
+      "expected": "invalid"
+    },
+    {
+      "type": "ip",
+      "value": "0:0:0:0:0:FFFF:C633:6407",
+      "expected": "::ffff:198.51.100.7"
+    },
+    {
+      "type": "ip",
+      "value": "2001:DB8::0001",
+      "expected": "2001:db8::1"
+    },
+    {
+      "type": "ip",
+      "value": "fe80::1%ETH0",
+      "expected": "fe80::1%ETH0"
+    },
+    {
+      "type": "ip",
+      "value": "::192.0.2.1",
+      "expected": "::c000:201"
+    }
+  ],
+  "mapped_flow": {
+    "started": {
+      "value": "::FFFF:192.0.2.1",
+      "expected": "::ffff:192.0.2.1"
+    },
+    "received": {
+      "value": "0:0:0:0:0:FFFF:C633:6407",
+      "expected": "::ffff:198.51.100.7"
+    }
+  }
+}

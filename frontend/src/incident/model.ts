@@ -9,10 +9,57 @@ export type Ticket = IncidentDetail["tickets"][number];
 export type Dir = "asc" | "desc";
 export type TicketSort =
   "severity" | "created_at" | "evidence_count" | "decision";
-export type EntitySort = "type" | "tickets" | "first";
+export type EntitySort = "type" | "tickets" | "first" | "side";
 
 const entityKey = (e: { type: string; value: string }) =>
   JSON.stringify([e.type, e.value]);
+
+// Match soc.entities.normalize_entity_value without changing the displayed value.
+export function normalizeEntityValue(type: string, original: string): string {
+  const value = original.trim();
+  if (type === "ip") {
+    if (value.includes(":")) {
+      const [address, ...scope] = value.split("%");
+      if (scope.length > 1 || (scope.length === 1 && scope[0] === ""))
+        return value.toLowerCase();
+      try {
+        const host = new URL(`http://[${address}]/`).hostname.slice(1, -1);
+        // Python 3.13 keeps IPv4-mapped IPv6 in dotted-decimal form.
+        const mapped = /^::ffff:([0-9a-f]+):([0-9a-f]+)$/.exec(host);
+        const words = mapped?.slice(1).map((word) => parseInt(word, 16));
+        const normalized = words
+          ? `::ffff:${words.flatMap((word) => [word >> 8, word & 255]).join(".")}`
+          : host;
+        return normalized + (scope.length ? `%${scope.join("%")}` : "");
+      } catch {
+        /* Invalid IPs follow the server's lowercase fallback. */
+      }
+    }
+    return value.toLowerCase();
+  }
+  return ["host", "domain", "file_hash", "user"].includes(type)
+    ? value.toLowerCase()
+    : value;
+}
+export type AttackerStrength =
+  IncidentDetail["attacker_entities"][number]["strength"];
+export function attackerStrength(
+  detail: IncidentDetail,
+  entity: { type: string; value: string },
+): AttackerStrength | null {
+  const value = normalizeEntityValue(entity.type, entity.value);
+  return (
+    detail.attacker_entities?.find(
+      (e) => e.type === entity.type && e.value === value,
+    )?.strength ?? null
+  );
+}
+export const sideText = (side: AttackerStrength | null) =>
+  side === "trusted"
+    ? "공격자 측"
+    : side === "weak"
+      ? "공격자 측·근거 약함"
+      : "—";
 
 export function decisionCounts(tickets: Ticket[]) {
   const counts = { malicious: 0, undetermined: 0, benign: 0, pending: 0 };
@@ -25,6 +72,7 @@ export type EntityRow = {
   type: string;
   value: string;
   role: string | null;
+  side: AttackerStrength | null;
   tickets: number;
   alerts: number;
   first: number | null;
@@ -81,6 +129,7 @@ export function entityRows(detail: IncidentDetail): EntityRow[] {
       type: entity.type,
       value: entity.value,
       role: entity.role,
+      side: attackerStrength(detail, entity),
       tickets: item?.tickets.size ?? 0,
       alerts: item?.alerts.size ?? 0,
       first: times.length ? Math.min(...times) : null,
@@ -113,6 +162,11 @@ export function sortEntities(rows: EntityRow[], key: EntitySort, dir: Dir) {
   const value = (r: EntityRow) =>
     key === "type" ? r.type : key === "tickets" ? r.tickets : (r.first ?? 0);
   return [...rows].sort((a, b) => {
+    if (key === "side")
+      return (
+        sign * (Number(a.side === null) - Number(b.side === null)) ||
+        b.tickets - a.tickets
+      );
     const x = value(a);
     const y = value(b);
     return (
