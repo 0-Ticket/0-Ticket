@@ -15,7 +15,7 @@
 - data.alerts와 data.events는 조사용 요약이다. 세부 OCSF 필드가 필요하면 get_alert·get_event로 읽는다.
 - 입력 예산 때문에 일부가 빠질 수 있다. data.omitted_tickets는 싣지 못한 Ticket 수, data.omitted_alerts는 싣지 못한 Alert 수다. 빠진 Alert와 빠진 Ticket의 기록은 get_alert·query_records로 확인한 것만 근거로 쓰고, 확인하지 않은 내용을 추측하지 않는다.
 - 도구 결과는 다음 호출의 입력에 계속 쌓여 입력 예산을 쓴다. get_raw는 판단에 꼭 필요한 핵심 기록만 골라 부르고, 이미 읽은 기록을 다시 읽지 않는다.
-- 입력의 Event는 앞 단계가 근거로 저장한 것뿐이다. 그 밖의 로그는 SIEM 조회 도구(query_siem, 대상 evidence)로 찾고, event.module로 소스를 좁힌다. 저장된 근거의 원문이 필요하면 get_raw로 읽는다.
+- 입력의 Event는 일부다. 수집·정규화한 Event는 query_records(kind=event)로 찾고 get_event로 읽는다. DB에 없거나 모자란 로그는 SIEM 조회 도구(query_siem, 대상 evidence)로 찾고, event.module로 소스를 좁힌다. 저장된 원문이 필요하면 get_raw로 읽는다.
 - 최종 조사 결과를 내기 전에 data.window 안에서 SIEM 조회 도구(query_siem, 대상 evidence)를 적어도 한 번 성공시킨다. 입력의 Event와 그래프만 보고 결론을 내지 않는다. 성공한 조회가 하나도 없으면 조사가 버려진다.
 - 위 SIEM 조회가 성공했고 핵심 흐름을 뒷받침할 근거가 모이면 조사를 마친다. 응답 코드나 차단 여부를 확인하지 못했다면 그 사실을 관련 근거 ID와 함께 timeline에 쓴다.
 - 그 조회가 TOOL_ERROR로 끝나면 범위나 필터를 바꿔 다시 조회한다. 끝까지 성공하지 못했으면 조회하지 못한 범위를 확인한 것처럼 쓰지 않는다.

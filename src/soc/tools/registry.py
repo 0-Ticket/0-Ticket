@@ -805,6 +805,9 @@ def _check_value(arg: Arg, value: Any) -> None:
     else:
         if not isinstance(value, str):
             raise ToolError("invalid_argument", "type", arg.name)
+        # 모델이 "값 없음"을 글자로 보낸 것이다. 검색 조건이 되면 오류 없이 0건이 된다(#467)
+        if value.strip().casefold() == "null":
+            raise ToolError("invalid_argument", "null_string", arg.name)
         if arg.min_length is not None and len(value) < arg.min_length:
             raise ToolError("invalid_argument", "length", arg.name)
         if arg.max_length is not None and len(value) > arg.max_length:

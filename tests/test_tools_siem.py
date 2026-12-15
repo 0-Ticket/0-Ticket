@@ -712,6 +712,9 @@ def test_invalid_arguments_are_rejected_before_any_request(
             "filter_not_allowed",
             "url_path",
         ),
+        # 문자열 "null"이 검색 조건이 되면 조용히 0건이 된다(#467)
+        ("query_siem", query(url_path="null"), "null_string", "url_path"),
+        ("count_siem", count(field="source_ip", user_name=" NULL "), "null_string", "user_name"),
     ],
 )
 def test_siem_check_reports_reason_and_defined_arg(

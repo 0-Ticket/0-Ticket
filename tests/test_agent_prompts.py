@@ -15,8 +15,11 @@ import soc.agent.compose as compose_module
 from soc.agent import TaskPrompt
 from soc.agent.compose import PROMPT_DIR, _resolve, compose_instructions
 from soc.agent.types import DOMAINS, FORBIDDEN_PHRASES, STAGES, contains_forbidden
-from soc.contracts import CONTRACT_NAMES
+from soc.contracts import CONTRACT_NAMES, validate_contract
+from soc.l1.judge import _PROMPT as L1_PROMPT
 from soc.l2.analyze.tasks import PROMPT_DIR as L2_PROMPT_DIR
+from soc.l3.hunt.prompts import load_prompt as load_l3_prompt
+from soc.normalize.llm import PROMPT_TEXT as NORM_PROMPT
 
 BASE = (PROMPT_DIR / "base.md").read_text(encoding="utf-8").strip()
 DOMAIN_SETS = [c for n in range(len(DOMAINS) + 1) for c in combinations(DOMAINS, n)]
@@ -277,6 +280,81 @@ def test_data_is_not_in_instructions() -> None:
 
 def l2_task_prompt(name: str) -> TaskPrompt:
     return TaskPrompt((L2_PROMPT_DIR / f"{name}.md").read_text(encoding="utf-8"), "test-1")
+
+
+# 모든 run에 들어가는 지시와 L3 프롬프트(#467)
+
+LOG_RULE = (
+    "6. 로그를 찾는 도구가 있으면, 수집·정규화한 Event는 DB에서 query_records·get_event로 읽고, "
+    "없거나 모자라면 SIEM 조회 도구가 있을 때 SIEM에서 찾는다. 저장된 원문은 get_raw가 있으면 "
+    "그것으로 읽는다. 도구 목록에 없는 도구는 부르지 않는다."
+)
+# l3.md에서 검증 작업 프롬프트로 옮긴 조회 순서·반증·레코드 근거 지시
+VERIFY_ONLY_LINES = (
+    "가설 → 집계 → 레코드 순서로 본다",
+    "반증이 더 강하면 가설을 기각한다",
+    "레코드 근거가 있어야 한다",
+)
+
+
+def task_prompts() -> list[tuple[str, TaskPrompt]]:
+    """(단계, 작업 프롬프트). 태스크 8개가 실제로 쓰는 프롬프트다."""
+    l1 = TaskPrompt(L1_PROMPT, "test-1")
+    return [
+        ("l1", l1),  # l1_alert_triage
+        ("l1", l1),  # l1_ticket_judgment
+        ("l2", l2_task_prompt("l2_classify")),
+        ("l2", l2_task_prompt("l2_investigate")),
+        ("l2", l2_task_prompt("l2_report")),
+        ("l3", load_l3_prompt("l3_hypothesize")),
+        ("l3", load_l3_prompt("l3_verify")),
+        ("norm", TaskPrompt(NORM_PROMPT, "test-1")),
+    ]
+
+
+@pytest.mark.parametrize(("stage", "prompt"), task_prompts())
+def test_every_task_gets_the_log_rule_that_depends_on_its_tools(
+    stage: str, prompt: TaskPrompt
+) -> None:
+    text = compose_instructions(make_task(stage=stage, prompt=prompt), max_turns=12)
+    assert LOG_RULE in text
+    assert "DB에 미리 들어 있지 않다" not in text
+
+
+def test_base_lets_the_model_fix_invalid_arguments() -> None:
+    assert "인자 오류(invalid_argument)면 인자를 고쳐 다시 부를 수 있다" in BASE
+
+
+def test_only_the_verify_run_is_told_the_lookup_order() -> None:
+    def composed(name: str) -> str:
+        task = make_task(stage="l3", prompt=load_l3_prompt(name))
+        return compose_instructions(task, max_turns=12)
+
+    hypothesize, verify = composed("l3_hypothesize"), composed("l3_verify")
+    for line in VERIFY_ONLY_LINES:
+        assert line not in hypothesize, line
+        assert line in verify, line
+    for text in (hypothesize, verify):  # 두 작업에 맞는 문장은 단계 프롬프트에 남는다
+        assert "get_attack_technique·search_attack_techniques" in text
+
+
+def test_l2_investigate_reads_collected_events_from_the_db_first() -> None:
+    text = l2_task_prompt("l2_investigate").text
+    assert "앞 단계가 근거로 저장한 것뿐" not in text
+    assert "query_records(kind=event)" in text and "get_event" in text
+    assert "적어도 한 번 성공시킨다" in text  # 최소 SIEM 조회 의무는 그대로다
+
+
+def test_verify_prompt_says_when_to_stop_looking() -> None:
+    text = load_l3_prompt("l3_verify").text
+    assert "result를 정할 수 있으면 SIEM에서 다시 확인하지 말고 바로 답한다" in text
+
+
+def test_verify_prompt_example_answer_passes_the_contract() -> None:
+    last = load_l3_prompt("l3_verify").text.strip().splitlines()[-1]
+    example = json.loads(last.replace("evt_…", "evt_01a19f93-1150-7000-8000-000000000001"))
+    validate_contract("hunt_verification", example)
+    assert example["siem_refs"] == []  # 값을 예시로 두면 모델이 베낀다
 
 
 @pytest.mark.parametrize("domains", [(), ("web",)])

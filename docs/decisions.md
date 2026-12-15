@@ -90,6 +90,7 @@
 | D-098 | D-049의 NUL·짝 없는 서로게이트 표현을 근거 Event의 파생 행과 Agent Log에 적용한다. Agent Log는 비밀 가림 → 치환 → 계약 검증 순으로 준비한다. 치환 후 객체 키가 겹치면 `EscapeCollisionError`에 따른 쓰기 실패로 처리한다. `query_siem`·`count_siem`의 반환 값은 한도를 재기 전에 치환하고, 모델 입력의 전송용 이스케이프는 실제 입력 길이 계산에 포함한다 | 발급 원문은 `raw_records.original_text`에 보존한다. `model.input`과 `records.output`에는 D-036·D-048의 일치 규칙을 적용한다. SIEM 두 도구는 `aggregate`이며 핸들러에서 자른 값을 근거로 되짚는 데 쓴다. 계획은 `docs/plans/432-evidence-stability.md`(#432) |
 | D-105 | 에이전트 실행기는 L1 판정과 L2 분석만 라운드 안에서 `[executor.l1\|l2] concurrency`개(기본 1)까지 동시에 돌리고, 모두 끝나면 다음 `poll`을 한다. L2 분류는 1건씩이다. 같은 건은 DB 세션 advisory lock(주체 종류 구분값, ID 해시)으로 막는다 | 분류·분석 스레드 분리는 하지 않는다. 데몬 스레드를 쓴다(#464) |
 | D-106 | L1 판정과 L2 분석의 `rate_limited`는 실패로 세지 않고 다음 라운드에 다시 한다. 같은 건이 연속 10회면 경고 로그를 남기고 일반 실패 1회로 센 뒤 0부터 다시 센다 | 횟수는 프로세스 메모리에 둔다. 상한은 코드 상수다(#464) |
+| D-111 | `provider_error`로 끝난 run은 Agent Log 종료 model 줄의 `details`에 예외 클래스 이름(`error`)과, HTTP 상태가 있으면 상태 코드(`status_code`)만 남긴다. 제공자 오류 문구와 예외 메시지는 남기지 않는다 | 원인 종류를 Agent Log에서 알 수 있게 한다. 메시지는 밖에서 온 문자열이라 남기지 않는다(`docs/security.md`, #459와 같은 기준). 모든 단계에 적용하고 계약(`details`는 추가 키 허용)은 바꾸지 않는다. Hunt `verify_failures`에는 더하지 않는다(`run_id`로 찾는다). 계획은 `docs/plans/467-l3-verify-reach-verdict.md`(#467) |
 
 ### L2
 
@@ -209,6 +210,7 @@
 
 새 기록을 맨 위에 쓴다.
 
+- #467 · `provider_error`로 끝난 run의 원인 기록 규칙(D-111)을 정했다. 마무리 장치는 #483에 맡긴다. 사용자가 계획을 확정함.
 - #478 · Incident 화면의 공격자 측 표시 규칙과 응답 필드(D-110)를 확정했다. 이슈의 `GraphNode`·`GraphEdge` 확장은 화면 그래프가 `alerts[].entities`로 프런트에서 계산되므로 `IncidentAlert`·`IncidentDetail` 필드 추가로 바꿨다. 한 이슈·한 PR(백엔드 후 프런트)이고 사용자가 계획을 확정함.
 - #475 · D-109 조사 Alert 요약에 `finding_info.desc`·`related_analytics`와 `ocsf.message`를 더했다(실제 LLM 품질 비교 뒤). 사용자가 확정함.
 - #475 · L2 조사 입력 요약·Alert 생략·조사 여유 24,000자와 복구 불가 보류(첫 호출 입력 초과, 읽을 Ticket 없음)의 자동 복귀 제외·Ticket 구성 변경 시 즉시 복귀·수동 재개를 D-109로 정했다. D-028 본문은 고치지 않는다. 사용자가 계획을 확정함.

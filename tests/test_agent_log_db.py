@@ -1,5 +1,6 @@
 """Agent Log를 실제 agent_logs 테이블에 쓴다(db 마커, #209)."""
 
+import json
 from typing import Any
 
 import psycopg
@@ -60,6 +61,15 @@ def test_failed_run_rows_are_committed(migrated: str) -> None:
     assert last[3] == "error"
     assert last[6] is True  # 출력이 없으면 SQL NULL
     assert last[7]["failure"] == "provider_error"
+
+
+def test_provider_error_class_and_status_are_stored(migrated: str) -> None:
+    scenario = {"steps": [{"raise": "bad_request", "message": "fake-provider-message-7f3a"}]}
+    result = run_with_db(migrated, scenario)
+    assert result.failure == "provider_error"
+    details = fetch(migrated, result.run_id)[-1][7]
+    assert (details["error"], details["status_code"]) == ("BadRequestError", 400)
+    assert "fake-provider-message-7f3a" not in json.dumps(details)
 
 
 def test_unreachable_database_is_log_error(migrated: str) -> None:
