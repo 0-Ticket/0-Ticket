@@ -14,6 +14,8 @@ supersedes: []
 DB는 모두 화면 개발용 합성 시드뿐이다. 아래 시드 숫자는 쿼리가 도는지 확인한 참고값이고, 계획의
 "보충 효과가 거의 0이면 멈춘다" 판단에 쓰지 않는다. 1·2단계 코드는 시작하지 않았다.
 
+**소유자 결정(2026-12-15): 게이트를 풀고 계획대로 1·2단계를 진행한다. 상한 50과 보충 효과는 운영 데이터가 생기면 사후 확인한다.**
+
 게이트를 닫으려면 실제 수집·L2 분석을 돌린 랩 DB가 필요하다. 특히 (3)·(4)는 `agent_logs`에 L2 조사
 출력이 남아 있어야 잴 수 있다(아래 "모델 엔티티의 출처").
 
@@ -109,3 +111,50 @@ SELECT DISTINCT ON (run_id) subject_id, run_id, output
 - 게이트를 닫으려면 실제 수집분과 L2 분석 기록(`agent_logs`)이 있는 랩 DB에서 위 쿼리를 다시 돌린다.
   분석을 새로 돌리지 않고 재려면 그 DB에 L2 조사 출력이 남아 있어야 한다.
 - `DATABASE_READONLY_URL`의 `zt_reader` 인증이 이 컴퓨터에서 실패한다. 측정은 주 계정의 읽기 전용 세션으로 했다.
+
+## 한 일 (1·2단계)
+
+L2 분석이 저장할 때(`save_success`) 조사 출력의 인용 근거 전체(`findings_citations`: 최상위·`timeline[]`·
+`entities[]`)에서 `alt_`·`evt_`가 가리키는 Alert·Event의 엔티티를 같은 트랜잭션에서 읽어 Incident
+엔티티에 합친다. 순서는 기존 Incident 엔티티 → 레코드 엔티티(인용 순서) → 모델 엔티티이고, 키는 기존
+`(type, normalize_entity_value)`라 같은 키는 먼저 들어온 것의 role이 남는다. 레코드에서 새로 더하는
+엔티티만 분석 1회당 `RECORD_ENTITY_CAP = 50`(`l2/analyze/store.py`)까지 더한다. Incident `details`
+최상위에 `model_only_entities`(읽은 레코드 어디에도 키가 없는 모델 엔티티), `record_entities_omitted`
+(상한으로 넘긴 수), `missing_evidence_rows`(행이 없는 `alt_`·`evt_` 수)를 성공 라운드마다 다시 쓴다.
+
+읽는 함수 `record_entities`는 `src/soc/evidence/records.py`로 옮겼고 본문은 그대로다. 계약·마이그레이션·
+화면·API·후보 매칭 SQL·방향 판정은 바꾸지 않았다. `worker.py`는 `save_success`가 이미 연결을 받으므로 바꿀
+필요가 없었다.
+
+## 계획과 달라진 점
+
+- `l3/hunt/verify.py`는 바꾸지 않았다. verify는 `store.record_entities`로 부르고 기존 L3 테스트 5곳이
+  `monkeypatch.setattr(store, "record_entities", ...)`로 그 이름을 바꿔 끼운다. verify의 import를 새 모듈로
+  바꾸면 그 테스트들이 가짜를 끼우지 못해 테스트를 고쳐야 한다. 그래서 `l3/hunt/store.py`가 새 모듈의 함수를
+  같은 이름으로 다시 내보낸다(`from soc.evidence.records import record_entities as record_entities`).
+  L2·L3가 같은 함수 객체를 쓰는지는 테스트로 확인한다.
+- `details` 키는 계획 문구대로 최상위에 두었다. 기존 L2 진단 값(`details.l2_analyze.*`)과 자리가 다르다.
+- `model_only_entities`는 모델이 낸 엔티티 항목(type·value·role)을 그대로 담는다. 같은 키 중복은 걸러 내지 않는다.
+
+## 다음 사람이 알아야 할 것 (1·2단계)
+
+- 상한은 "기존 Incident에 없는, 레코드에서 새로 더해질 엔티티" 수에 건다. 이미 있는 엔티티와 같은 키는
+  상한을 쓰지 않는다. 상한으로 넘긴 엔티티와 같은 키를 모델이 내면 모델 단계에서 들어간다(모델은 자르지 않는다).
+- 여러 라운드 누적 상한은 없다(계획의 알려진 한계).
+- 후보 문맥(`l2/branch/candidates.py`)의 `destinations` 힌트는 Incident 엔티티 중 role `dst`도 읽으므로,
+  레코드에서 들어온 `dst` 엔티티가 힌트에 보일 수 있다(계획에 적은 예외). 후보 매칭(`_GRAPH_QUERY`)과
+  공격자 측 판정(`direction.join_keys`)은 Alert·Hunt 엔티티만 읽어 바뀌지 않는다.
+- 기존 Incident에는 소급하지 않는다. 다음 분석 라운드부터 합쳐진다.
+
+## 확인 방법
+
+- 테스트 먼저(2026-12-15): `tests/test_l2_record_entities_db.py`를 쓰고 구현 전에 돌렸다.
+  `uv run pytest -m db tests/test_l2_record_entities_db.py` → **4 failed, 1 passed**. 실패는 role 순서
+  (모델의 `dst`가 남음), `details.model_only_entities` 없음, `RECORD_ENTITY_CAP` 없음, `soc.evidence.records`
+  없음이다. 통과한 1건은 후보 매칭이 바뀌지 않는다는 확인이라 구현 전에도 통과하는 것이 맞다.
+- 구현 뒤 같은 파일 5 passed. 테스트: 합치는 순서·먼저 들어온 role 유지·정규화 중복(`BEACON.example`)·
+  행 없는 ID(1)·모델만 낸 엔티티, 레코드 엔티티가 빈 경우, 상한 초과(60개 중 50개, 넘긴 수 10, 모델 엔티티는
+  잘리지 않음), Incident 엔티티를 늘려도 `read_graph` 후보·경로·일치 엔티티·target host가 같음, L2·L3 같은 함수.
+- 샘플: `tests/fixtures/l2/record_entities.json`(손으로 만든 모델 엔티티 3개), 나머지는 기존 `tests/fixtures/l2/branch.json`.
+- 전체 검사는 `config/local.toml`·`.env`를 뺀 작업 트리 복사본에서 돌렸다. DB 테스트는 DB 이름 `postgres`, `QDRANT_URL=http://127.0.0.1:6333`.
+
