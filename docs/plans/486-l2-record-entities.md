@@ -92,3 +92,4 @@ L2 분석이 인용한 `alt_`·`evt_`가 가리키는 Alert·Event의 `entities`
 ## 바뀐 점
 
 - 2026-12-15: 소유자가 0단계 게이트를 풀었다. 실데이터 측정이 불가해(합성 시드뿐) 계획대로 진행하고, 상한 50과 보충 효과는 운영 데이터가 생기면 사후 확인한다(`docs/notes/486-l2-record-entities.md`).
+- 2026-12-15: `l3/hunt/verify.py`는 그대로 두고 `l3/hunt/store.py`가 `soc.evidence.records`로 옮긴 `record_entities`를 같은 이름으로 다시 내보낸다. 기존 L3 테스트 5건이 `store.record_entities`를 monkeypatch하기 때문이며, L2·L3가 같은 함수 객체를 쓰는지는 테스트(`test_l2_and_l3_read_records_with_the_same_function`)로 확인한다.
