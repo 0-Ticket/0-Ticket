@@ -43,12 +43,12 @@ L2 분석이 인용한 `alt_`·`evt_`가 가리키는 Alert·Event의 `entities`
 - `src/soc/l3/hunt/verify.py`: import 변경
 - 공용 위치의 새 모듈(예: `src/soc/evidence/`): `record_entities`
 - `src/soc/l2/analyze/store.py`, 필요하면 `worker.py`: 저장 때 DB에서 레코드 엔티티를 읽고 합치며 `details`에 기록
-- L2 분석 DB 테스트와 fixture, `docs/notes/486-*.md`(측정 결과), `docs/decisions.md`(D-111)
+- L2 분석 DB 테스트와 fixture, `docs/notes/486-*.md`(측정 결과), `docs/decisions.md`(D-112)
 
 ## 다른 코드와 맞물리는 곳
 
 - Incident `entities` 항목 모양은 그대로이고 `details`는 `additionalProperties: true`라 계약 변경이 아니다. 새 키 `model_only_entities`·`record_entities_omitted`·`missing_evidence_rows`가 생긴다.
-- 합치는 근거를 바꾸는 정책이라 새 결정 D-111을 올린다.
+- 합치는 근거를 바꾸는 정책이라 새 결정 D-112을 올린다.
 - Incident `entities`를 읽는 곳은 코드를 바꾸지 않고 영향만 기록한다.
   - L2 분석 입력(`l2/analyze/context.py`의 `incident`와 `lookup_assets`): 엔티티가 늘면 입력이 커진다. 입력 예산 줄이기(D-109)는 Ticket·Alert만 줄이므로 첫 호출 입력이 예산을 넘으면 `budget_exceeded`로 `held`가 될 수 있어 레코드 엔티티 상한을 둔다
   - 화면: 엔티티 표(`incident/model.ts` `entityRows`)와 헤더·그래프 툴바의 개수가 `incident.entities`를 읽는다. 새 엔티티는 #478의 "측" 열에서 "—"로 보이는 것이 정상이다
@@ -87,9 +87,10 @@ L2 분석이 인용한 `alt_`·`evt_`가 가리키는 Alert·Event의 `entities`
 - role은 지금 키 그대로 먼저 들어온 것을 유지한다. 합치는 순서가 기존 → 레코드 → 모델이라 레코드의 role이 모델이 적은 role보다 우선한다. Ticket 병합이 이미 같은 규칙이다.
 - 이슈에 없던 상한을 더했다. 분석 입력의 예산 줄이기는 Ticket·Alert만 줄이므로 엔티티가 늘어 첫 호출 입력이 예산을 넘으면 `held`가 되어 자동 복귀하지 않는다(D-109). 레코드에서 더하는 엔티티에만 분석 1회당 50개(초안)를 두고 측정으로 조정한다. 여러 라운드 누적은 막지 못한다.
 - 이슈 본문의 "채움률을 센다"를 코드 변경 전 게이트로 올렸다(#473 방식). 측정 결과로 사람이 범위를 정한 뒤 시작한다.
-- 새 결정 D-111을 올린다. 계약·마이그레이션은 없다.
+- 새 결정 D-112을 올린다. 계약·마이그레이션은 없다.
 
 ## 바뀐 점
 
 - 2026-12-15: 소유자가 0단계 게이트를 풀었다. 실데이터 측정이 불가해(합성 시드뿐) 계획대로 진행하고, 상한 50과 보충 효과는 운영 데이터가 생기면 사후 확인한다(`docs/notes/486-l2-record-entities.md`).
 - 2026-12-15: `l3/hunt/verify.py`는 그대로 두고 `l3/hunt/store.py`가 `soc.evidence.records`로 옮긴 `record_entities`를 같은 이름으로 다시 내보낸다. 기존 L3 테스트 5건이 `store.record_entities`를 monkeypatch하기 때문이며, L2·L3가 같은 함수 객체를 쓰는지는 테스트(`test_l2_and_l3_read_records_with_the_same_function`)로 확인한다.
+- 2026-12-16: 최신 `main`을 병합하며 #467이 D-111을 먼저 써서 이 계획의 결정 번호를 D-112로 바꿨다.

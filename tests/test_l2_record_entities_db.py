@@ -1,4 +1,4 @@
-"""L2 분석 저장이 인용 근거의 레코드 엔티티를 Incident 엔티티에 합친다(#486, D-111)."""
+"""L2 분석 저장이 인용 근거의 레코드 엔티티를 Incident 엔티티에 합친다(#486, D-112)."""
 
 import json
 from pathlib import Path

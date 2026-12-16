@@ -26,7 +26,7 @@ class SaveResult:
 # held 상태에서 되살아날 때 함께 지우는 표식. auto_retry=false는 복구 불가 실패로 held가 되어
 # Ticket 구성(held_ticket_ids)이 바뀔 때까지 자동 재시도하지 않는다는 뜻이다(D-109)
 _RETRY_MARKS = ("held_at", "auto_retry", "held_ticket_ids")
-# 분석 1회에 인용 근거 레코드에서 더하는 엔티티의 상한(D-111). 기존·모델 엔티티는 자르지 않는다.
+# 분석 1회에 인용 근거 레코드에서 더하는 엔티티의 상한(D-112). 기존·모델 엔티티는 자르지 않는다.
 # 실데이터 측정 전의 초안이다(docs/notes/486-l2-record-entities.md)
 RECORD_ENTITY_CAP = 50
 
@@ -158,7 +158,7 @@ def save_success(
             evidence_omitted=evidence_omitted,
             unreadable_tickets=unreadable_tickets,
         )
-        # 가장 최근 라운드 것만 남는 진단 값이다(D-111). 모델 엔티티는 entities에도 있는 값이다
+        # 가장 최근 라운드 것만 남는 진단 값이다(D-112). 모델 엔티티는 entities에도 있는 값이다
         details = {
             **details,
             "model_only_entities": [
@@ -180,7 +180,7 @@ def save_success(
                 if analysis["verdict"] == "not_threat"
                 else "awaiting_review"
             ),
-            # 기존 → 인용 근거 레코드 → 모델 순서. 같은 키는 먼저 들어온 role이 남는다(D-111)
+            # 기존 → 인용 근거 레코드 → 모델 순서. 같은 키는 먼저 들어온 role이 남는다(D-112)
             "entities": _merge_entities(with_records, model_entities),
             "assessed_severity": analysis["assessed_severity"],
             "analysis_round": next_round,
