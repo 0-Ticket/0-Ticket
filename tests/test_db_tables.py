@@ -208,6 +208,7 @@ def test_migrate_creates_all_tables_on_empty_db(
         "0311_agent_reader_raw_records.sql",
         "0312_agent_reader_case_search.sql",
         "0313_event_ocsf_class_all.sql",
+        "0314_notify.sql",
     ]
     assert capsys.readouterr().err == ""
     with psycopg.connect(temp_database) as conn:
@@ -243,6 +244,13 @@ def test_migrate_creates_all_tables_on_empty_db(
             "event_llm_mappings",
             "event_llm_signatures",
             "event_llm_status",
+            # Slack 알림(#489)
+            "notify_webhooks",
+            "notify_rules",
+            "notify_settings",
+            "notify_summaries",
+            "notify_events",
+            "notify_changes",
         }
         assert table_names(conn) == {*TABLES.values(), *other_tables, "schema_migrations"}
         indexes = {
@@ -254,7 +262,7 @@ def test_migrate_creates_all_tables_on_empty_db(
         assert {"alerts_time_idx", "events_time_idx"} <= indexes
 
 
-def test_l2_checkpoint_migration_applies_after_0313_and_stays_worker_only(
+def test_l2_checkpoint_migration_applies_after_0314_and_stays_worker_only(
     temp_database: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     name = "0203_l2_analysis_checkpoints.sql"
@@ -262,12 +270,12 @@ def test_l2_checkpoint_migration_applies_after_0313_and_stays_worker_only(
         if path.name != name:
             (tmp_path / path.name).write_bytes(path.read_bytes())
     applied = migrate(temp_database, tmp_path)
-    assert applied[-1] == "0313_event_ocsf_class_all.sql"
+    assert applied[-1] == "0314_notify.sql"
     capsys.readouterr()
 
     (tmp_path / name).write_bytes((MIGRATIONS_DIR / name).read_bytes())
     assert migrate(temp_database, tmp_path) == [name]
-    assert re.search(r"0203번.*0313번", capsys.readouterr().err)
+    assert re.search(r"0203번.*0314번", capsys.readouterr().err)
     assert migrate(temp_database, tmp_path) == []
 
     data = load("valid", "incident")[0]["data"]
