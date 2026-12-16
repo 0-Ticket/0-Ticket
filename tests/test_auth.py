@@ -18,9 +18,9 @@ UID = str(uuid.UUID(int=7))
 # 권한
 
 
-def test_permission_catalog_has_16_names_and_9_analyst_defaults() -> None:
-    assert len(PERMISSIONS) == 16
-    assert len(set(PERMISSIONS)) == 16
+def test_permission_catalog_has_18_names_and_9_analyst_defaults() -> None:
+    assert len(PERMISSIONS) == 18
+    assert len(set(PERMISSIONS)) == 18
     assert all(name.count(".") == 1 for name in PERMISSIONS)
     assert set(ANALYST_DEFAULT) <= set(PERMISSIONS)
     assert len(ANALYST_DEFAULT) == 9
@@ -128,6 +128,8 @@ def fill(path: str) -> str:
         .replace("{case_id}", "x")
         .replace("{user_id}", UID)
         .replace("{llm_id}", "x")
+        .replace("{webhook_id}", "x")
+        .replace("{kind}", "x")
     )
 
 
@@ -193,6 +195,16 @@ PERMISSION_TABLE = [
         {"temporary_password": "test-only-password-0003"},
     ),
     ("PUT", f"/api/users/{UID}/permissions", "user.permission", {"permissions": []}),
+    # Slack 알림 설정(#489). 권한이 있어도 NOTIFY_MASTER_KEY가 없으면 503이다
+    ("GET", "/api/notify/settings", "notify.read", None),
+    ("GET", "/api/notify/webhooks", "notify.read", None),
+    ("GET", "/api/notify/rules", "notify.read", None),
+    ("GET", "/api/notify/failures", "notify.read", None),
+    ("PUT", "/api/notify/settings", "notify.update", None),
+    ("POST", "/api/notify/webhooks", "notify.update", None),
+    ("PUT", "/api/notify/webhooks/x", "notify.update", None),
+    ("DELETE", "/api/notify/webhooks/x", "notify.update", None),
+    ("PUT", "/api/notify/rules/x", "notify.update", None),
 ]
 
 

@@ -132,3 +132,35 @@ supersedes: []
 
 ## 바뀐 점
 
+- 2026-12-16 · 소유자 결정: API 모델·권한·라우트 골격·생성 타입을 첫 커밋으로 먼저 확정한다(화면 #490이 그 위에서 병렬 시작). 첫 커밋 뒤 응답 모양을 바꾸려면 먼저 알린다.
+- 2026-12-16 · #490 계획 검토에서 나온 항목을 API 모양으로 정했다(아래 "API 모양"). 운영 값은 값마다 현재 값·기본·하한·상한을 응답에 준다. 이벤트 줄마다 `accepts_min_severity`(L3는 false)를 준다. 실패는 전체와 웹훅별(실패가 있는 웹훅만)로 `GET /api/notify/failures` 한 곳에 준다. 웹훅 삭제는 이벤트 줄이 그 웹훅을 가리키면(켜짐·꺼짐 모두) LLM 연결 선례(`llm_in_use`)처럼 409 `notify_webhook_in_use`로 막고 그 줄의 종류를 알려 준다. 켜진 줄에는 웹훅이 있어야 한다(422 `notify_webhook_required`).
+
+### API 모양 (2026-12-16 확정, 화면 #490이 읽는다)
+
+모든 경로는 `/api/notify` 아래다. 조회는 `notify.read`, 변경은 `notify.update`(admin은 항상 가진다, analyst 기본 권한에는 없다). 권한 검사 다음에 마스터 키를 본다. 시각은 epoch 밀리초다. 요청·응답 모델은 `src/soc/api/notify_models.py`, 생성 타입은 `frontend/src/api/generated/Notify*.ts`다.
+
+| 메서드 경로 | 권한 | 요청 | 응답 |
+|---|---|---|---|
+| `GET /settings` | read | | 200 `NotifySettings` `{ui_base_url, limits: [{key, value, default, min, max}]}` |
+| `PUT /settings` | update | `NotifySettingsBody` `{ui_base_url, send_timeout_seconds, max_attempts, retry_first_seconds, retry_max_seconds, expire_seconds, per_minute_limit, send_gap_seconds}` 전체 교체 | 200 `NotifySettings` |
+| `GET /webhooks` | read | | 200 `NotifyWebhookList` `{items: [NotifyWebhookItem]}` |
+| `POST /webhooks` | update | `NotifyWebhookCreateBody` `{name, url}` | 201 `NotifyWebhookItem` `{id, name, url_hint, created_at, updated_at, updated_by}` |
+| `PUT /webhooks/{id}` | update | `NotifyWebhookUpdateBody` `{name, url?}`(url이 없으면 그대로) | 200 `NotifyWebhookItem` |
+| `DELETE /webhooks/{id}` | update | | 204 |
+| `GET /rules` | read | | 200 `NotifyRuleList` `{items: [NotifyRuleItem]}` 종류 3개, 순서 고정 |
+| `PUT /rules/{kind}` | update | `NotifyRuleBody` `{enabled, min_severity?, webhook_id?}` | 200 `NotifyRuleItem` `{kind, enabled, min_severity, webhook_id, accepts_min_severity, updated_at, updated_by}` |
+| `GET /failures` | read | | 200 `NotifyFailures` `{failed, last_error, last_failed_at, by_webhook: [{webhook_id, failed, last_error, last_failed_at}]}` |
+
+- `kind`: `incident_awaiting_review`, `incident_held`, `l3_threat`. `url_hint`는 URL 끝 4자(마스터 키로 풀지 못하면 null). `last_error`는 `http_<상태>`, 예외 클래스 이름, `expired`, `url_not_allowed` 중 하나다.
+- 오류(본문 `{"error": 코드, ...}`):
+  - 403 `permission_denied`: 권한 없음(기존 규칙)
+  - 503 `notify_master_key_missing`: `NOTIFY_MASTER_KEY`가 없거나 형식이 틀림(`llm_master_key_missing` 선례)
+  - 422 `notify_url_not_allowed`: Slack 수신 웹훅이 아닌 URL, 또는 화면 주소 형식이 틀림(주소는 응답에 넣지 않는다)
+  - 422 `notify_value_out_of_range` `fields: [키]`: 운영 값이 하한·상한 밖이거나 정수가 아님. `retry_first_seconds`가 `retry_max_seconds`보다 크면 두 키
+  - 422 `notify_severity_not_supported`: `l3_threat` 줄에 `min_severity`가 옴
+  - 422 `invalid_body` `fields: ["min_severity"]`: 하한이 0~6 밖. 그 밖의 본문 형식 오류는 기존 규칙(`fields: ["body"]` 등)
+  - 422 `notify_webhook_required`: 켜는 줄에 `webhook_id`가 없음
+  - 422 `notify_webhook_not_found`: 줄의 `webhook_id`가 없는 웹훅
+  - 409 `notify_name_taken`: 웹훅 이름이 겹침
+  - 409 `notify_webhook_in_use` `kinds: [종류]`: 그 웹훅을 가리키는 줄이 있어 삭제할 수 없음
+  - 404 `not_found`: 없는 웹훅 ID·종류

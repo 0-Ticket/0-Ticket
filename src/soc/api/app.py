@@ -20,6 +20,7 @@ from soc.api.routes import (
     dashboard,
     hunts,
     llm,
+    notify,
     records,
     threat_news,
     ticketing_policy,
@@ -48,6 +49,7 @@ def create_app(settings: ApiSettings) -> FastAPI:
         ticketing_policy.router,
         users.router,
         llm.router,
+        notify.router,
     ):
         api.include_router(router)
 

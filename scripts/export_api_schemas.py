@@ -2,10 +2,22 @@
 
 import json
 
-from soc.api import auth_models, llm_models, models, ui_models
+from soc.api import auth_models, llm_models, models, notify_models, ui_models
 
 NAMES = {
     llm_models: ("LlmStatus", "LlmList", "LlmItem", "LlmCheckResult"),
+    notify_models: (
+        "NotifySettings",
+        "NotifyWebhookList",
+        "NotifyWebhookItem",
+        "NotifyRuleList",
+        "NotifyRuleItem",
+        "NotifyFailures",
+        "NotifySettingsBody",
+        "NotifyWebhookCreateBody",
+        "NotifyWebhookUpdateBody",
+        "NotifyRuleBody",
+    ),
     models: ("HuntPage", "HuntDetail", "TicketingPolicyResponse"),
     auth_models: ("Me", "UserItem", "UserList", "PermissionList", "SignupResult"),
     ui_models: (
