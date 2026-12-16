@@ -10,6 +10,7 @@ from psycopg.types.json import Jsonb
 
 from soc.contracts import ContractError, Violation, to_datetime, validate_contract
 from soc.entities import normalize_entity_value
+from soc.evidence.records import record_entities
 from soc.ids import new_id
 from soc.l2.analyze.tasks import analysis_citations, findings_citations
 from soc.l2.branch.read import _contract_row
@@ -25,6 +26,9 @@ class SaveResult:
 # held 상태에서 되살아날 때 함께 지우는 표식. auto_retry=false는 복구 불가 실패로 held가 되어
 # Ticket 구성(held_ticket_ids)이 바뀔 때까지 자동 재시도하지 않는다는 뜻이다(D-109)
 _RETRY_MARKS = ("held_at", "auto_retry", "held_ticket_ids")
+# 분석 1회에 인용 근거 레코드에서 더하는 엔티티의 상한(D-112). 기존·모델 엔티티는 자르지 않는다.
+# 실데이터 측정 전의 초안이다(docs/notes/486-l2-record-entities.md)
+RECORD_ENTITY_CAP = 50
 
 
 class InputKeyValidationError(Exception):
@@ -142,6 +146,10 @@ def save_success(
             attack_names=attack_names,
             now_ms=now_ms,
         )
+        records, missing_rows = record_entities(conn, findings_citations(findings))
+        model_entities = [item["entity"] for item in findings["entities"]]
+        with_records, omitted = _add_record_entities(incident["entities"], records)
+        record_keys = {_entity_key(entity) for entity in records}
         details = _diagnostics(
             incident["details"],
             asset_lookup_failed=asset_lookup_failed,
@@ -150,6 +158,15 @@ def save_success(
             evidence_omitted=evidence_omitted,
             unreadable_tickets=unreadable_tickets,
         )
+        # 가장 최근 라운드 것만 남는 진단 값이다(D-112). 모델 엔티티는 entities에도 있는 값이다
+        details = {
+            **details,
+            "model_only_entities": [
+                entity for entity in model_entities if _entity_key(entity) not in record_keys
+            ],
+            "record_entities_omitted": omitted,
+            "missing_evidence_rows": missing_rows,
+        }
         # 제목은 부수 값이라 계약이 아니라 여기서 정리한다. 쓸 수 없으면 이전 제목을 유지한다(D-072)
         title = clean_title(analysis["title"])
         updated = {
@@ -163,9 +180,8 @@ def save_success(
                 if analysis["verdict"] == "not_threat"
                 else "awaiting_review"
             ),
-            "entities": _merge_entities(
-                incident["entities"], [item["entity"] for item in findings["entities"]]
-            ),
+            # 기존 → 인용 근거 레코드 → 모델 순서. 같은 키는 먼저 들어온 role이 남는다(D-112)
+            "entities": _merge_entities(with_records, model_entities),
             "assessed_severity": analysis["assessed_severity"],
             "analysis_round": next_round,
             "updated_at": now_ms,
@@ -389,13 +405,25 @@ def _check_input_key(
         return None
 
 
+def _entity_key(entity: dict[str, Any]) -> tuple[str, str]:
+    return entity["type"], normalize_entity_value(entity["type"], entity["value"])
+
+
+def _add_record_entities(
+    existing: list[dict[str, Any]], records: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], int]:
+    """레코드 엔티티 중 새로 더해질 것을 인용 순서로 상한까지만 더하고, 넘긴 수를 센다."""
+    added = _merge_entities(existing, records)[len(existing) :]
+    return [*existing, *added[:RECORD_ENTITY_CAP]], max(0, len(added) - RECORD_ENTITY_CAP)
+
+
 def _merge_entities(
     existing: list[dict[str, Any]], added: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     out = list(existing)
-    seen = {(item["type"], normalize_entity_value(item["type"], item["value"])) for item in out}
+    seen = {_entity_key(item) for item in out}
     for entity in added:
-        key = (entity["type"], normalize_entity_value(entity["type"], entity["value"]))
+        key = _entity_key(entity)
         if key not in seen:
             seen.add(key)
             out.append(entity)

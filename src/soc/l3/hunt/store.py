@@ -13,6 +13,9 @@ from psycopg.types.json import Jsonb
 
 from soc.contracts import to_datetime, to_epoch_ms
 
+# verify.py와 테스트가 store.record_entities로 부른다. 읽는 함수는 L2와 같이 쓴다(#486)
+from soc.evidence.records import record_entities as record_entities
+
 _HUNT_COLUMNS = (
     "id",
     "hunt_run_id",
@@ -157,25 +160,6 @@ def update_hunt(conn: psycopg.Connection, hunt: dict[str, Any], *, read_attempts
         ],
     ).fetchone()
     return row is not None
-
-
-def record_entities(
-    conn: psycopg.Connection, evidence_ids: Sequence[str]
-) -> tuple[list[dict[str, Any]], int]:
-    """근거 ID 중 alt_·evt_가 가리키는 Alert·Event의 엔티티(근거 순서대로)와, 행이 없는 ID 수."""
-    alert_ids = [i for i in evidence_ids if i.startswith("alt_")]
-    event_ids = [i for i in evidence_ids if i.startswith("evt_")]
-    found: dict[str, list[dict[str, Any]]] = {}
-    for table, ids in (("alerts", alert_ids), ("events", event_ids)):
-        if ids:
-            rows = conn.execute(
-                f"SELECT id, entities FROM {table} WHERE id = ANY(%s)",  # 테이블 이름은 상수다
-                (ids,),
-            ).fetchall()
-            found.update(dict(rows))
-    entities = [e for i in evidence_ids if i in found for e in found[i]]
-    missing = sum(1 for i in [*alert_ids, *event_ids] if i not in found)
-    return entities, missing
 
 
 def insert_ticket(conn: psycopg.Connection, ticket: dict[str, Any]) -> bool:

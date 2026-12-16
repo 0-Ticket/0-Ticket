@@ -1,0 +1,9 @@
+{
+  "_comment": "#486 손으로 만든 샘플. branch.json의 Alert·Event 위에서 L2 조사 출력의 entities만 바꾼다. evt_..9999는 DB에 없는 근거다",
+  "missing_event_id": "evt_01a19f93-1150-7000-8000-000000009999",
+  "model_entities": [
+    {"entity": {"type": "ip", "value": "192.0.2.7", "role": "dst"}, "evidence_ids": ["alt_01a19f93-1150-7000-8000-000000000101"]},
+    {"entity": {"type": "domain", "value": "BEACON.example", "role": "src"}, "evidence_ids": ["evt_01a19f93-1150-7000-8000-000000000102"]},
+    {"entity": {"type": "url", "value": "https://model-only.example/path", "role": "target"}, "evidence_ids": ["alt_01a19f93-1150-7000-8000-000000000101", "evt_01a19f93-1150-7000-8000-000000009999"]}
+  ]
+}
