@@ -78,7 +78,11 @@ export function SettingsForm({
               ]),
           ),
         );
-      setNotice(refusal(e));
+      setNotice(
+        e instanceof ApiError && e.code === "notify_url_not_allowed"
+          ? "화면 주소를 확인해 주세요. http 또는 https 주소를 입력해 주세요."
+          : refusal(e),
+      );
     } finally {
       setBusy(false);
     }

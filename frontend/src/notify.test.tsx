@@ -435,3 +435,26 @@ test("read error uses the existing retry screen and unknown metadata is not echo
   expect(screen.getByText("마지막 오류: 알 수 없는 오류")).toBeInTheDocument();
   expect(document.body.innerHTML).not.toContain(SECRET);
 });
+
+test("settings URL rejection explains the screen address and preserves the input", async () => {
+  const { default: error } =
+    await import("../../tests/fixtures/frontend/notify-settings-url-error.json");
+  api();
+  server.use(
+    http.put("*/api/notify/settings", () =>
+      HttpResponse.json(error, { status: 422 }),
+    ),
+  );
+  await open();
+  type("화면 주소", "invalid-screen-address");
+  fireEvent.click(screen.getByRole("button", { name: "운영 값 저장" }));
+  await screen.findByText(
+    "화면 주소를 확인해 주세요. http 또는 https 주소를 입력해 주세요.",
+  );
+  expect(screen.getByLabelText("화면 주소")).toHaveValue(
+    "invalid-screen-address",
+  );
+  expect(
+    screen.queryByText("Slack 수신 웹훅 주소를 입력해 주세요."),
+  ).toBeNull();
+});
