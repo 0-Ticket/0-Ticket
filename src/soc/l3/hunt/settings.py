@@ -1,5 +1,6 @@
 """[l3.hunt] 설정 읽기. 틀리면 ConfigError."""
 
+import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -23,6 +24,7 @@ class HuntSettings:
     max_attempts: int
     # [l3.intel.attack] version. attack_techniques는 버전마다 쌓이므로 이 버전으로 고른다(#221)
     attack_version: str
+    case_window_days: float = 7
 
 
 def _number(table: dict[str, Any], key: str) -> float:
@@ -61,7 +63,11 @@ def read_hunt_settings(l3: dict[str, Any]) -> HuntSettings:
     threshold = _number(hunt, "confirm_threshold")
     if not 0 <= threshold <= 1:
         raise ConfigError("l3.hunt.confirm_threshold는 0~1이어야 한다")
+    case_window = _positive({"case_window_days": 7, **hunt}, "case_window_days")
+    if not math.isfinite(case_window):
+        raise ConfigError("l3.hunt.case_window_days는 유한한 수여야 한다")
     return HuntSettings(
+        case_window_days=case_window,
         collect_before=collect_before,
         news_window_days=_positive(hunt, "news_window_days"),
         news_limit=_count(hunt, "news_limit", minimum=1),

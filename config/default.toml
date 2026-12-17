@@ -583,6 +583,8 @@ collect_before = true
 news_window_days = 3
 news_limit = 5
 case_limit = 3
+# 이 기간 안에 확정된 Case만 가설 생성에 넣는다(#468)
+case_window_days = 7
 # 가설 생성 run 한 번에 저장할 가설 수. 넘는 것은 버린다
 max_hypotheses = 1
 # 로그 조회 기간(일). 검증 run을 시작한 시각부터 거슬러 세어 입력의 window로 준다(#403, #462)

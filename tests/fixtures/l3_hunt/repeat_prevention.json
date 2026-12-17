@@ -1,0 +1,4 @@
+{
+  "old": {"id": "hnt_01a19f93-1150-7000-8000-000000000001", "status": "confirmed", "hypothesis": "synthetic hypothesis", "attack_techniques": ["T1059"], "details": {"sources": {"news": [{"id": 1}], "case_ids": ["cas_01a19f93-1150-7000-8000-000000000001"]}}},
+  "evidence": ["alt_01a19f93-1150-7000-8000-000000000001", "evt_01a19f93-1150-7000-8000-000000000002"]
+}
