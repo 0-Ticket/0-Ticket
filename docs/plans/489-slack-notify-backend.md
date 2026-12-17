@@ -164,3 +164,4 @@ supersedes: []
   - 409 `notify_name_taken`: 웹훅 이름이 겹침
   - 409 `notify_webhook_in_use` `kinds: [종류]`: 그 웹훅을 가리키는 줄이 있어 삭제할 수 없음
   - 404 `not_found`: 없는 웹훅 ID·종류
+- `GET /failures`의 `by_webhook`에는 지운 웹훅이 나오지 않는다. 알림 대기 행(`notify_events`)과 요약 행(`notify_summaries`)의 `webhook_id`는 `NOT NULL REFERENCES notify_webhooks (id) ON DELETE CASCADE`라 웹훅을 지우면 그 웹훅의 `failed` 행도 함께 지워진다(실패 건수 전체에서도 빠진다). 웹훅 삭제는 그 웹훅을 가리키는 이벤트 줄이 없을 때만 된다(409 `notify_webhook_in_use`).

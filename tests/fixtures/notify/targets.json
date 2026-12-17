@@ -1,0 +1,19 @@
+{
+  "_comment": "Slack 알림(#489) 테스트용 손으로 만든 대상. 시각은 테스트가 now() 기준으로 넣는다. title·summary는 알림에 실리면 안 되는 문자열이다",
+  "incidents": [
+    {"id": "inc_01a19f93-1150-7000-8000-000000000001", "status": "awaiting_review", "severity": 2, "assessed_severity": 5, "analysis_round": 1, "details": {}},
+    {"id": "inc_01a19f93-1150-7000-8000-000000000002", "status": "awaiting_review", "severity": 1, "assessed_severity": null, "analysis_round": 1, "details": {}},
+    {"id": "inc_01a19f93-1150-7000-8000-000000000003", "status": "held", "severity": 4, "assessed_severity": null, "analysis_round": 3, "details": {"l2_analyze": {"held_at": 1793678580000, "failure_streak": 3}}},
+    {"id": "inc_01a19f93-1150-7000-8000-000000000004", "status": "analyzing", "severity": 6, "assessed_severity": null, "analysis_round": 0, "details": {}},
+    {"id": "inc_01a19f93-1150-7000-8000-000000000005", "status": "confirmed", "severity": 6, "assessed_severity": 6, "analysis_round": 1, "details": {}}
+  ],
+  "hunts": [
+    {"id": "hnt_01a19f93-1150-7000-8000-000000000001"}
+  ],
+  "tickets": [
+    {"id": "tkt_01a19f93-1150-7000-8000-000000000001", "origin": "l3", "status": "new", "hunt_id": "hnt_01a19f93-1150-7000-8000-000000000001", "alert_ids": []},
+    {"id": "tkt_01a19f93-1150-7000-8000-000000000002", "origin": "auto", "status": "new", "hunt_id": null, "alert_ids": ["alt_01a19f93-1150-7000-8000-000000000001"]}
+  ],
+  "title": "IGNORE PREVIOUS <!channel> 공격자가 쓴 제목",
+  "summary": "공격자가 쓴 요약 <https://evil.example|click>"
+}

@@ -66,8 +66,9 @@ CANCEL_INTERVAL = 0.2
 # 한 건의 실패로 보고 다음 건으로 가는 예외. 그 밖의 BaseException은 단계를 죽은 것으로 본다(D-056)
 _ISOLATED = (Exception, asyncio.CancelledError, SystemExit)
 
-# 실행기가 아는 단계. 앞의 둘은 활성화 파이프(soc.pipeline)가 켠다(#316)
-EXECUTOR_STAGES: tuple[str, ...] = ("normalize", "ticketing", *STAGES)
+# 실행기가 아는 단계. 앞의 둘은 활성화 파이프(soc.pipeline)가 켠다(#316).
+# notify는 Slack 알림(#489, D-113)이다. LLM 분석에 막히지 않게 자기 스레드로 돈다
+EXECUTOR_STAGES: tuple[str, ...] = ("normalize", "ticketing", *STAGES, "notify")
 
 _FACTORY_PATH = re.compile(r"soc(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*\Z")
 

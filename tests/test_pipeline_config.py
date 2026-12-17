@@ -30,7 +30,7 @@ class Fake:
 def resolve(path: str) -> Any:
     if "l3" in path:
         raise AssertionError("L3 워커를 만들면 안 된다")
-    stage = next((s for s in ("normalize", "ticketing", "l1") if s in path), "l2")
+    stage = next((s for s in ("normalize", "ticketing", "l1", "notify") if s in path), "l2")
     return lambda _config: Fake(stage, path)
 
 
@@ -66,18 +66,31 @@ def test_executor_config_adds_two_stages_and_forces_l3_off(default_config_dir: P
     assert "normalize" not in config["executor"]
 
 
-def test_pipeline_executor_runs_four_stages_and_never_l3(default_config_dir: Path) -> None:
+def test_pipeline_executor_runs_five_stages_and_never_l3(default_config_dir: Path) -> None:
     (default_config_dir / "local.toml").write_text(
         "[executor.l3]\ninterval_seconds = 60\n", encoding="utf-8"
     )
     config = build_executor_config(load_full_config(default_config_dir))
-    assert Executor(config, resolve=resolve).stages == ["normalize", "ticketing", "l1", "l2"]
+    assert Executor(config, resolve=resolve).stages == [
+        "normalize",
+        "ticketing",
+        "l1",
+        "l2",
+        "notify",  # Slack 알림(#489)
+    ]
 
 
 def test_default_executor_config_has_no_pipeline_stages(default_config_dir: Path) -> None:
     config = load_full_config(default_config_dir)
-    assert set(config["executor"]) == {"shutdown_timeout_seconds", "l1", "l2", "l3", "norm"}
-    assert Executor(config, resolve=resolve).stages == ["l1", "l2"]
+    assert set(config["executor"]) == {
+        "shutdown_timeout_seconds",
+        "l1",
+        "l2",
+        "l3",
+        "norm",
+        "notify",
+    }
+    assert Executor(config, resolve=resolve).stages == ["l1", "l2", "notify"]
 
 
 def test_executor_still_rejects_unknown_stage(default_config_dir: Path) -> None:

@@ -38,7 +38,12 @@ REDACTED = "[REDACTED]"
 _MIN_SECRET_LENGTH = 8
 _DATABASE_URL_ENVS = ("DATABASE_URL", "AGENT_DATABASE_URL")
 # 설정에 *_env로 적지 않고 boto3가 표준 자격증명 체인으로 직접 읽는 비밀(#397, D-090)
-_FIXED_SECRET_ENVS = ("AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "LLM_MASTER_KEY")
+_FIXED_SECRET_ENVS = (
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "LLM_MASTER_KEY",
+    "NOTIFY_MASTER_KEY",
+)
 _SECRET_KEYS = frozenset(
     {
         "password",
@@ -111,8 +116,11 @@ _AUTH_SCHEME = re.compile(
     r"[A-Za-z0-9._~+/=-]+",
     re.IGNORECASE,
 )
+# Slack 수신 웹훅 URL은 주소 자체가 비밀이다(D-113). DB에서 푼 값이 섞여도 경로를 가린다
+_SLACK_WEBHOOK = re.compile(r"(https://hooks\.slack\.com/services/)[^\s\"'<>|]+", re.IGNORECASE)
 # 순서가 있다: JSON 키 규칙이 값 전체를 먼저 가리고, 나머지는 남은 모양을 가린다
 _PATTERNS = (
+    _SLACK_WEBHOOK,
     _URL_PASSWORD,
     _JSON_SECRET_KEY,
     _KEY_VALUE,
