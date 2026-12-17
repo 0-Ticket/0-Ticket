@@ -11,6 +11,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
+from soc.case_index.source import LATEST_ARTIFACT_SQL
 from soc.contracts import to_datetime, to_epoch_ms
 
 # verify.py와 테스트가 store.record_entities로 부른다. 읽는 함수는 L2와 같이 쓴다(#486)
@@ -88,12 +89,12 @@ def recent_news(conn: psycopg.Connection, *, since: datetime, limit: int) -> lis
     ]
 
 
-def recent_cases(conn: psycopg.Connection, *, limit: int) -> list[dict[str, Any]]:
+def recent_cases(conn: psycopg.Connection, *, since: datetime, limit: int) -> list[dict[str, Any]]:
     """confirmed_at이 최근인 Case. Case는 정의상 사람이 확정한 것이라 상태는 보지 않는다."""
     rows = conn.execute(
         "SELECT id, title, summary, severity, entities FROM cases"
-        " ORDER BY confirmed_at DESC, id DESC LIMIT %s",
-        (limit,),
+        " WHERE confirmed_at >= %s ORDER BY confirmed_at DESC, id DESC LIMIT %s",
+        (since, limit),
     ).fetchall()
     keys = ("id", "title", "summary", "severity", "entities")
     return [dict(zip(keys, row, strict=True)) for row in rows]
@@ -279,3 +280,46 @@ def status_counts(conn: psycopg.Connection, hunt_ids: Sequence[str]) -> dict[str
         "SELECT status, count(*) FROM hunts WHERE id = ANY(%s) GROUP BY status", (list(hunt_ids),)
     ).fetchall()
     return dict(rows)
+
+
+# sha256("soc.l3.hunt.generate")의 앞 8바이트, signed big-endian.
+# 생성 CLI와 워커가 같은 트랜잭션 잠금을 쓴다. 모델 호출은 잠금 밖이다.
+GENERATE_LOCK_KEY = -1538278205668577514
+
+
+def lock_generation(conn: psycopg.Connection) -> None:
+    conn.execute("SELECT pg_advisory_xact_lock(%s)", (GENERATE_LOCK_KEY,))
+
+
+def recent_hunts(
+    conn: psycopg.Connection, *, since: datetime, limit: int | None = None
+) -> list[dict[str, Any]]:
+    """원본 기법과 출처. 저장 비교는 LIMIT NULL, 모델 입력은 최대 5건이다."""
+    rows = conn.execute(
+        "SELECT id, status, hypothesis, attack_techniques, details FROM hunts"
+        " WHERE created_at >= %s AND status <> 'failed'"
+        " ORDER BY created_at DESC, id DESC LIMIT %s",
+        (since, limit),
+    ).fetchall()
+    keys = ("id", "status", "hypothesis", "attack_techniques", "details")
+    return [dict(zip(keys, row, strict=True)) for row in rows]
+
+
+def case_evidence(conn: psycopg.Connection, case_ids: Sequence[str]) -> tuple[set[str], list[str]]:
+    """입력에 실린 Case → Incident → 최신 analysis_round 원본 ID. 누락은 별도로 반환한다."""
+    evidence: set[str] = set()
+    missing = []
+    for case_id in dict.fromkeys(case_ids):
+        case = conn.execute("SELECT incident_id FROM cases WHERE id = %s", (case_id,)).fetchone()
+        row = (
+            None
+            if case is None
+            else conn.execute(
+                LATEST_ARTIFACT_SQL.format(columns="evidence_ids"), (case[0],)
+            ).fetchone()
+        )
+        if row is None:
+            missing.append(case_id)
+        else:
+            evidence.update(row[0])
+    return evidence, missing

@@ -68,7 +68,8 @@ def format_hypothesize(made: HypothesizeResult, attack_version: str) -> str:
         return f"가설 생성: 건너뜀(ATT&CK {attack_version} 기법이 DB에 없다. 수집을 먼저 한다)"
     return (
         f"가설 생성: 저장 {len(made.saved)}, 없는 기법으로 버림 {made.unknown_technique},"
-        f" 한도 초과로 버림 {made.over_limit}, 버린 참조 {made.dropped_refs},"
+        f" 반복으로 버림 {made.repeated}, 한도 초과로 버림 {made.over_limit},"
+        f" 버린 참조 {made.dropped_refs},"
         f" 실패 {made.failure or '없음'}"
     )
 

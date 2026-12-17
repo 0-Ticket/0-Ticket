@@ -295,6 +295,8 @@ def hypothesize_with(
     monkeypatch.setattr(store, "attack_names", lambda *_: {"T1190": "x"})
     monkeypatch.setattr(store, "recent_news", lambda *_, **__: [NEWS])
     monkeypatch.setattr(store, "recent_cases", lambda *_, **__: [{"id": CAS}])
+    monkeypatch.setattr(store, "recent_hunts", lambda *_, **__: [])
+    monkeypatch.setattr(store, "lock_generation", lambda *_: None)
     monkeypatch.setattr(store, "actor_tool_calls", lambda *_: (0, {}))
     monkeypatch.setattr(store, "case_search_ids", case_search_ids)
     monkeypatch.setattr(store, "insert_hunts", lambda conn, hunts: saved.extend(hunts))

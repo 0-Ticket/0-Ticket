@@ -151,7 +151,7 @@ class HuntVerifier:
             # 검증 전 pending Hunt에 이번 시도만 더한 것
             tried = {**hunt, "attempts": read_attempts + 1, "updated_at": now_ms}
             try:
-                self._save(conn, tried, result, now_ms, read_attempts)
+                self._save(conn, tried, result, now_ms, read_attempts, [c["id"] for c in cases])
             except Exception as exc:
                 # 세지 않으면 원인이 그대로인 동안 같은 Hunt를 LLM으로 되풀이 검증한다
                 self._count_error(conn, tried, result.run_id, exc, read_attempts)
@@ -164,13 +164,14 @@ class HuntVerifier:
         result: AgentResult,
         now_ms: int,
         read_attempts: int,
+        cited_case_ids: Sequence[str] = (),
     ) -> None:
         """run 결과를 Hunt에 반영하고, confirmed면 Ticket을 만든다."""
         if result.ok:
             # 인용한 SIEM 문서를 먼저 발급한다(#382). 그 evt_ ID의 엔티티를 아래
             # record_entities가 읽는다. 발급 실패는 그 근거만 버리고 계속한다
             output = self._issue(conn, result, now_ms)
-            hunt = self._verified(conn, hunt, output, now_ms, result.run_id)
+            hunt = self._verified(conn, hunt, output, now_ms, result.run_id, cited_case_ids)
         else:
             hunt = self._failed(hunt, {"failure": result.failure, "run_id": result.run_id})
         validate_contract("hunt", hunt)
@@ -234,6 +235,7 @@ class HuntVerifier:
         output: dict[str, Any],
         now_ms: int,
         run_id: str,
+        cited_case_ids: Sequence[str] = (),
     ) -> dict[str, Any]:
         status, rules = decide(output, threshold=self._settings.confirm_threshold)
         records, missing = store.record_entities(conn, output["evidence_ids"])
@@ -243,6 +245,11 @@ class HuntVerifier:
             "model_only_entities": model_only,
             "missing_evidence_rows": missing,
         }
+        coverage = _case_coverage(conn, cited_case_ids, output["evidence_ids"])
+        details["case_coverage"] = coverage
+        if status == "confirmed" and coverage["status"] == "covered":
+            status = "inconclusive"
+            rules.append("covered_by_case")
         cases = _read_cases(conn, run_id)
         if cases is not None:
             details["verify_cases"] = cases
@@ -336,3 +343,30 @@ def _ticket(hunt: dict[str, Any], now_ms: int) -> dict[str, Any]:
         "updated_at": now_ms,
         "details": {},
     }
+
+
+def _case_coverage(
+    conn: psycopg.Connection, case_ids: Sequence[str], evidence_ids: Sequence[str]
+) -> dict[str, Any]:
+    """실제 검증 입력만 비교한다. 검색 Case나 잘린 검색 출력은 쓰지 않는다."""
+    record = {"case_ids": list(case_ids)}
+    if not case_ids:
+        return {**record, "status": "no_cases"}
+    records = {i for i in evidence_ids if i.startswith(RECORD_PREFIXES)}
+    if not records:
+        return {**record, "status": "no_record_evidence"}
+    try:
+        # autocommit 연결이다. 조회 오류가 최종 저장 트랜잭션을 abort하지 않는다.
+        original, missing = store.case_evidence(conn, case_ids)
+    except psycopg.Error as exc:
+        error = (
+            "permission_denied"
+            if isinstance(exc, psycopg.errors.InsufficientPrivilege)
+            else "db_error"
+        )
+        return {**record, "status": "unavailable", "error": error}
+    if missing:
+        return {**record, "status": "unavailable", "missing_case_ids": missing}
+    matched = len(records & original)
+    status = "covered" if records <= original else "partial" if matched else "not_covered"
+    return {**record, "status": status, "record_count": len(records), "covered_count": matched}

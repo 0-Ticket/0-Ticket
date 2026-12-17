@@ -161,7 +161,10 @@ def test_generator_is_due_without_any_attempt_and_generates_once(
     assert worker.poll(10) == []
 
 
-def test_generator_is_due_again_after_the_interval(db: str, conn: psycopg.Connection) -> None:
+def test_generator_is_due_again_after_the_interval(
+    db: str, conn: psycopg.Connection, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="soc.l3.hunt.generate")
     clock = Clock()
     run = FakeRun(ok(one_hypothesis()), ok(one_hypothesis()))
     worker = generator(db, run, clock=clock)
@@ -174,7 +177,9 @@ def test_generator_is_due_again_after_the_interval(db: str, conn: psycopg.Connec
     worker.handle(SUBJECT_ID)
 
     assert len(run.tasks) == 2
-    assert hunt_count(conn) == 2
+    # 차례는 다시 오지만 같은 재료·기법의 가설은 재저장하지 않는다(#468).
+    assert hunt_count(conn) == 1
+    assert "반복으로 버림 1" in caplog.text
 
 
 def test_generator_ignores_other_subject_ids(db: str, conn: psycopg.Connection) -> None:

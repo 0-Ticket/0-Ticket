@@ -298,7 +298,7 @@ def test_hypothesize_saves_pending_hunts_with_news_snapshot(conn: psycopg.Connec
     result = hypothesize(conn, settings(max_hypotheses=2), run=run, now=NOW)
 
     assert result.failure is None
-    assert (len(result.saved), result.unknown_technique, result.over_limit) == (1, 1, 1)
+    assert (len(result.saved), result.unknown_technique, result.over_limit) == (2, 1, 0)
     assert result.dropped_refs == 2  # 입력에 없던 뉴스 99, Case cas_…999
     hunt = store.read_hunt(conn, result.saved[0])
     assert hunt is not None
@@ -340,7 +340,7 @@ def test_hypothesize_task_reads_recent_news_and_cases(conn: psycopg.Connection) 
     # 기간 안의 뉴스만, COALESCE(published_at, fetched_at) 내림차순. 3번은 published_at이 null이다
     assert [n["id"] for n in task.data["news"]] == [1, 3, 2]
     assert task.data["news"][1]["published_at"] is None
-    assert [c["id"] for c in task.data["cases"]] == [CAS_1, CAS_2]
+    assert [c["id"] for c in task.data["cases"]] == [CAS_1]  # 7일 밖 Case 제외
     assert set(task.data["cases"][0]) == {"id", "title", "summary", "severity", "entities"}
     assert task.data["max_hypotheses"] == 2
     # 조회 도구가 없으므로 조회 구간을 주지 않는다(#462, D-104)
@@ -396,7 +396,7 @@ def test_hypothesize_via_run_task_keeps_news_in_data_and_logs_hunt_run(
     result = hypothesize(conn, settings(max_hypotheses=2), run=run, now=NOW)
 
     assert result.failure is None
-    assert len(result.saved) == 1
+    assert len(result.saved) == 2
     (call,) = model.calls
     assert "INJECTED-INSTRUCTION" not in call["system"]
     (message,) = call["input"]
@@ -673,6 +673,8 @@ def test_no_data_and_error_lines_do_not_allow_a_case_id(
 
         assert sources_of(conn, result)["case_ids"] == []
         assert result.dropped_refs == 1
+        # 각 도구 실패 사례를 독립 실행한다. 이전 후보의 반복 필터는 별도 테스트한다.
+        conn.execute("UPDATE hunts SET status = 'failed'")
 
 
 def test_case_ids_found_by_another_run_are_not_allowed(
