@@ -87,3 +87,28 @@ supersedes: []
 - 전체 오류 파일 12개와 L3 생성·반복 방지 파일을 합친 복구 검사는 17 통과 / 268 errors(42.20초)였다. 첫 오류는 fixture seed 중 PostgreSQL 연결 종료이고 이후 연결 fixture 오류이므로 이 오류 수를 코드 실패 수로 해석하지 않는다.
 - 현재 통과 근거는 기본 4,266건, 새 반복 방지 DB 14건, 전체 Hunt DB 회귀 72건, 수정 후 예약 워커 DB 19건이다. 새 기법·반복·한도 및 동시성·원본/권한/API 경로는 서비스 제거 전에 통과했다. 전체 DB 명령은 환경 중단 때문에 완전한 통과 결과를 얻지 못했다.
 - 미완료: 안정된 PostgreSQL·Qdrant 환경에서 전체 `uv run pytest -m db`를 다시 실행해야 한다. 실제 배포 역할과 실제 모델 3회 측정도 미수행이다. 운영·실모델·GitHub 쓰기는 수행하지 않았다.
+
+### 코디네이터 결정과 재검사 인계
+
+2026-12-18 · 코디네이터 지시에 따라 현재 환경 제약을 명시하고 작업을 마무리한다. 추가 컨테이너 재생성·재검사나 외부 정리 프로세스 변경은 하지 않는다. 전체 DB 통과 또는 검토 준비 완료로 판정하지 않는다. 안정 환경 확보는 코디네이터가 팀장에게 요청한다. 작업 브랜치와 커밋은 재검사·검토용으로 보존한다.
+
+필요 환경은 승인된 PostgreSQL 17.6과 Qdrant v1.19.2의 지속적으로 살아 있는 전용 테스트 서비스다. `DATABASE_URL`은 테스트 fixture가 임시 DB를 생성·제거할 수 있는 로컬 테스트 관리자 연결이어야 하며 `QDRANT_URL`은 해당 전용 테스트 Qdrant를 가리켜야 한다. 운영 데이터·실제 모델 연결은 필요하지 않다. 서비스 종료 주체와 안정성은 아직 확인되지 않았다.
+
+환경변수 값을 안전하게 제공한 뒤 레포 루트에서 실행한다:
+
+```bash
+uv run ruff format --check .
+uv run ruff check .
+uv run pytest
+uv run pytest -m db
+```
+
+복구 대상을 먼저 확인하려면 아래를 실행한다. 전체 DB 검사 완료를 대신하지 않는다.
+
+```bash
+uv run pytest -m db tests/test_l3_hunt_db.py tests/test_l3_hunt_repeat_db.py tests/test_l3_hunt_worker_db.py
+```
+
+API 전달 사항: 최상위 Hunt 계약·DB 구조·typed API 모델은 변경하지 않았다. 공개 Hunt 상세의 자유 객체 `details`에 `case_coverage`가 추가되며 `downgraded.rules`에 `covered_by_case`가 들어갈 수 있다. `case_coverage.status`와 누락·고정 오류 코드는 위 구현 기록을 따른다. 기존 데이터에는 새 키가 없어도 정상이다. confirmed가 inconclusive로 낮아지면 새 Ticket이 생성되지 않아 L2 유입·알림이 줄 수 있으며 기존 Ticket·알림은 변경하지 않는다. 화면은 기존 JSON 텍스트 표시를 유지하고 프런트·L2·알림 직접 코드는 수정하지 않았다. 생성의 repeated와 over_limit는 내부 반환값 및 CLI/워커 출력 변경이다.
+
+기준별 최종 상태: 구현 및 관련 단위·DB 검사에는 통과 근거가 있으나 전체 DB 완료 기준은 환경 중단으로 미충족이다. 실모델 3회 측정과 실제 배포 역할 확인도 미수행이다. 따라서 이 결과는 재검사와 코드 검토를 위한 인계이며 최종 완료/검토 준비 승인을 뜻하지 않는다.
