@@ -69,6 +69,15 @@ LLM_OPERATIONS = {
     "/api/llm/connections/{llm_id}": ["put", "delete"],
     "/api/llm/check": ["post"],
 }
+# Slack 알림 설정(#489). notify.read·notify.update 권한이다
+NOTIFY_OPERATIONS = {
+    "/api/notify/settings": ["get", "put"],
+    "/api/notify/webhooks": ["get", "post"],
+    "/api/notify/webhooks/{webhook_id}": ["put", "delete"],
+    "/api/notify/rules": ["get"],
+    "/api/notify/rules/{kind}": ["put"],
+    "/api/notify/failures": ["get"],
+}
 API_PATHS = sorted(
     [
         *READ_ONLY_PATHS,
@@ -76,6 +85,7 @@ API_PATHS = sorted(
         *AUTH_OPERATIONS,
         *REVIEW_OPERATIONS,
         *LLM_OPERATIONS,
+        *NOTIFY_OPERATIONS,
     ]
 )
 
@@ -96,6 +106,8 @@ def test_api_routes_are_connected_and_nothing_else_is_open() -> None:
     for path, operations in paths.items():
         if path in LLM_OPERATIONS:
             expected = LLM_OPERATIONS[path]
+        elif path in NOTIFY_OPERATIONS:
+            expected = NOTIFY_OPERATIONS[path]
         elif path in AUTH_OPERATIONS:
             expected = AUTH_OPERATIONS[path]
         elif path in REVIEW_OPERATIONS:

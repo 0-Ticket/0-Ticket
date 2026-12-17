@@ -454,24 +454,33 @@ def test_default_config_executor_values(default_config_dir: Path) -> None:
         # L3 워커(#245). 생성이 먼저라 같은 라운드에서 검증된다
         ["soc.l3.hunt.generate:build_worker", "soc.l3.hunt.verify:build_worker"],
     ]
+    # Slack 알림(#489)은 기본으로 돈다
+    assert section["notify"] == {
+        "interval_seconds": 10,
+        "poll_limit": 20,
+        "workers": ["soc.notify.worker:build_worker"],
+    }
     workers = {
         "soc.l1.judge:build_worker": FakeWorker("l1", "l1"),
         "soc.l2.branch:build_worker": FakeWorker("l2", "l2"),
         "soc.l2.analyze:build_worker": FakeWorker("l2", "l2_analyze"),
         "soc.case_index:build_worker": FakeWorker("l2", "case_index"),
+        "soc.notify.worker:build_worker": FakeWorker("notify", "notify"),
     }
     executor = Executor(
         load_full_config(default_config_dir), resolve=lambda path: lambda _: workers[path]
     )
     # L3는 interval_seconds = 0이라 워커를 만들지 않고 띄우지도 않는다(workers에 L3가 없어도 된다)
-    assert executor.stages == ["l1", "l2"]
+    assert executor.stages == ["l1", "l2", "notify"]
 
 
 def test_main_without_workers_exits_zero(
     default_config_dir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (default_config_dir / "local.toml").write_text(
-        "[executor.l1]\nworkers = []\n[executor.l2]\nworkers = []\n", encoding="utf-8"
+        "[executor.l1]\nworkers = []\n[executor.l2]\nworkers = []\n"
+        "[executor.notify]\nworkers = []\n",
+        encoding="utf-8",
     )
     assert main([], config_dir=default_config_dir) == 0
     assert "등록된 워커가 없다" in capsys.readouterr().err
@@ -605,6 +614,7 @@ DEFAULT_WORKERS = [
     "soc.l2.branch:build_worker",
     "soc.l2.analyze:build_worker",
     "soc.case_index:build_worker",
+    "soc.notify.worker:build_worker",  # Slack 알림(#489)
 ]
 
 
@@ -616,6 +626,7 @@ def default_resolver(built: list[str]) -> Callable[[str], Any]:
         "soc.case_index:build_worker": ("l2", "case_index"),
         "soc.l3.hunt.generate:build_worker": ("l3", "l3_generate"),
         "soc.l3.hunt.verify:build_worker": ("l3", "l3_verify"),
+        "soc.notify.worker:build_worker": ("notify", "notify"),
     }
 
     def resolve(path: str) -> Callable[[dict[str, Any]], Any]:

@@ -48,7 +48,7 @@ def resolve(path: str) -> Any:
     stage = (
         "norm"
         if path.startswith("soc.normalize.llm")
-        else next((s for s in ("normalize", "ticketing", "l1") if s in path), "l2")
+        else next((s for s in ("normalize", "ticketing", "l1", "notify") if s in path), "l2")
     )
     return lambda _config: Fake(stage, path)
 
@@ -65,13 +65,13 @@ def test_norm_is_off_by_default_for_the_agent_executor_and_the_pipeline(
 ) -> None:
     config = load_full_config(default_config_dir)
     assert config["executor"]["norm"]["interval_seconds"] == 0
-    assert Executor(config, resolve=resolve).stages == ["l1", "l2"]
+    assert Executor(config, resolve=resolve).stages == ["l1", "l2", "notify"]
     assert "norm" not in Executor(build_executor_config(config), resolve=resolve).stages
 
 
 def test_the_agent_executor_runs_norm_when_it_is_switched_on(default_config_dir: Path) -> None:
     config = enabled(default_config_dir)
-    assert Executor(config, resolve=resolve).stages == ["l1", "l2", "norm"]
+    assert Executor(config, resolve=resolve).stages == ["l1", "l2", "norm", "notify"]
 
 
 def test_the_pipeline_runs_norm_beside_the_alert_normalizer_but_in_its_own_thread(
@@ -82,7 +82,7 @@ def test_the_pipeline_runs_norm_beside_the_alert_normalizer_but_in_its_own_threa
     assert built["executor"]["norm"]["interval_seconds"] == 60  # 파이프가 누르지 않는다
     assert built["executor"]["l3"]["interval_seconds"] == 0
     executor = Executor(built, resolve=resolve)
-    assert executor.stages == ["normalize", "ticketing", "l1", "l2", "norm"]
+    assert executor.stages == ["normalize", "ticketing", "l1", "l2", "norm", "notify"]
     assert len(set(executor.stages)) == len(executor.stages)  # 단계마다 스레드가 따로다
 
 

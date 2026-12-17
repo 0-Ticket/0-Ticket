@@ -28,6 +28,9 @@ UNUSED = frozenset({"incident.close"})
 PERMISSIONS = (
     *READ,
     "policy.update",
+    # Slack 알림 설정(#489, D-113). analyst 기본 권한에 넣지 않고 admin이 준다
+    "notify.read",
+    "notify.update",
     "user.read",
     "user.approve",
     "user.permission",

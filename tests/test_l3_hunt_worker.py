@@ -25,10 +25,10 @@ def config(default_config_dir: Path) -> dict[str, Any]:
 
 
 def l3_only(config: dict[str, Any]) -> dict[str, Any]:
-    """L1·L2 단계를 끈 설정. 기본 설정은 L1·L2 워커가 켜져 있어, 실제 등록 경로로 Executor를
-    만들면 그 워커(필요한 설정·Qdrant)까지 만든다. 여기서는 L3 등록만 본다."""
+    """L1·L2·알림 단계를 끈 설정. 기본 설정은 그 워커가 켜져 있어, 실제 등록 경로로 Executor를
+    만들면 그 워커(필요한 설정·Qdrant·DB)까지 만든다. 여기서는 L3 등록만 본다."""
     out = copy.deepcopy(config)
-    for stage in ("l1", "l2"):
+    for stage in ("l1", "l2", "notify"):
         out["executor"][stage]["interval_seconds"] = 0
     return out
 
