@@ -235,8 +235,9 @@ def test_httpx_logs_never_contain_webhook_secrets(caplog, level, status, url) ->
     caplog.set_level(level)
     _post(lambda r: httpx.Response(status), url=url)
     # URL뿐 아니라 비밀 경로도 로그에서 빠져야 한다. 가짜 요청만 쓴다.
-    assert "FAKEfake" not in caplog.text
-    assert not any("FAKEfake" in repr(record.args) for record in caplog.records)
+    path = httpx.URL(url).path.removeprefix("/services/")
+    assert path not in caplog.text
+    assert not any(path in repr(record.args) for record in caplog.records)
     # 다른 HTTP 요청의 로그를 통째로 끄지 않는다.
     with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200))) as client:
         client.get("https://example.test/health")
@@ -327,3 +328,15 @@ def test_build_worker_needs_only_the_database_url(monkeypatch) -> None:
 def test_notify_permissions_are_granted_by_admin_only() -> None:
     assert {"notify.read", "notify.update"} <= set(PERMISSIONS)
     assert "notify.read" not in ANALYST_DEFAULT
+
+
+def test_webhook_fixtures_use_noncredential_placeholder_paths() -> None:
+    from urllib.parse import urlsplit
+
+    expected = {"/services/test-only-a", "/services/test-only-b"}
+    assert all(urlsplit(value).path in expected for value in WEBHOOKS["good"])
+    assert all("FAKEfake" not in value for value in WEBHOOKS["good"] + WEBHOOKS["bad"])
+    assert all(
+        len([part for part in urlsplit(value).path.split("/") if part]) <= 2
+        for value in WEBHOOKS["good"] + WEBHOOKS["bad"]
+    )
