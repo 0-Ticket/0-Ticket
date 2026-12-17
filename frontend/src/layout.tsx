@@ -26,6 +26,7 @@ import { failure, useLiveQuery } from "./live";
 import { IncidentPage } from "./incident/page";
 import { INCIDENT_ID } from "./links";
 import { ListView } from "./list-view";
+import { NotifyPage } from "./notify/page";
 import { LlmPage } from "./llm/page";
 import { PolicyPage } from "./policy-page";
 import { UsersPage } from "./users/users-page";
@@ -40,6 +41,7 @@ const menu: [string, string, IconName, string[]][] = [
 ];
 const adminMenu: [string, string, string, LineIconName][] = [
   ["/policy", "Ticket 정책", "policy.read", "sliders"],
+  ["/notify", "알림 설정", "notify.read", "sliders"],
   ["/users", "사용자 관리", "user.read", "users"],
 ];
 // A menu entry the account has no permission for: dimmed and not clickable (not a link).
@@ -64,32 +66,37 @@ export function Workspace({ me }: { me: Me }) {
   const can = (names: string[]) =>
     names.some((n) => me.permissions.includes(n));
   const page =
-    location.pathname === "/settings"
-      ? "settings"
-      : location.pathname === "/users"
-        ? "users"
-        : location.pathname === "/policy"
-          ? "policy"
-          : location.pathname === "/llm"
-            ? "llm"
-            : null;
+    location.pathname === "/notify"
+      ? "notify"
+      : location.pathname === "/settings"
+        ? "settings"
+        : location.pathname === "/users"
+          ? "users"
+          : location.pathname === "/policy"
+            ? "policy"
+            : location.pathname === "/llm"
+              ? "llm"
+              : null;
   const waiting = resource === "cases" && search.get("tab") === "waiting";
   // Permission needed to open this screen. Without it no request is sent; the screen says so.
-  const needed: string | null = isHome
-    ? "dashboard.read"
-    : incidentId
-      ? "incident.read"
-      : page === "users"
-        ? "user.read"
-        : page === "policy"
-          ? "policy.read"
-          : page === "llm"
-            ? "admin" // a role, not a permission (#446)
-            : resource
-              ? waiting
-                ? "incident.read"
-                : resourcePermission[resource]
-              : null;
+  const needed: string | null =
+    page === "notify"
+      ? "notify.read"
+      : isHome
+        ? "dashboard.read"
+        : incidentId
+          ? "incident.read"
+          : page === "users"
+            ? "user.read"
+            : page === "policy"
+              ? "policy.read"
+              : page === "llm"
+                ? "admin" // a role, not a permission (#446)
+                : resource
+                  ? waiting
+                    ? "incident.read"
+                    : resourcePermission[resource]
+                  : null;
   const denied =
     needed === "admin"
       ? me.role !== "admin"
@@ -211,13 +218,15 @@ export function Workspace({ me }: { me: Me }) {
                     : isHome
                       ? "DashBoard"
                       : page
-                        ? page === "users"
-                          ? "사용자 관리"
-                          : page === "policy"
-                            ? "Ticket 정책"
-                            : page === "llm"
-                              ? "LLM 설정"
-                              : "설정"
+                        ? page === "notify"
+                          ? "알림 설정"
+                          : page === "users"
+                            ? "사용자 관리"
+                            : page === "policy"
+                              ? "Ticket 정책"
+                              : page === "llm"
+                                ? "LLM 설정"
+                                : "설정"
                         : resource
                           ? titles[resource]
                           : "페이지를 찾을 수 없습니다"}
@@ -240,6 +249,8 @@ export function Workspace({ me }: { me: Me }) {
             <UsersPage />
           ) : page === "policy" ? (
             <PolicyPage />
+          ) : page === "notify" ? (
+            <NotifyPage />
           ) : page === "llm" ? (
             <LlmPage />
           ) : !isHome &&
