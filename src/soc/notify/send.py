@@ -5,6 +5,8 @@
 응답 본문은 읽어도 남기지 않는다. 리다이렉트는 따라가지 않는다(D-039).
 """
 
+import logging
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -12,6 +14,25 @@ from datetime import UTC, datetime
 import httpx
 
 from soc.notify.store import KINDS, L3, LABELS, UrlNotAllowed, check_webhook_url
+
+_WEBHOOK_LOG_URL = re.compile(
+    r"https://hooks\.slack\.com(?::443)?/services/[^\s\"'<>]+", re.IGNORECASE
+)
+
+
+class _WebhookLogFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        safe = _WEBHOOK_LOG_URL.sub("https://hooks.slack.com/services/[REDACTED]", message)
+        if safe != message:
+            # handler에 도달하기 전에 원래 URL을 args에서도 없앤다.
+            record.msg, record.args = safe, ()
+        return True
+
+
+# httpx는 요청 URL을 INFO로 직접 기록한다. 레벨을 잠시 바꾸면 다른 워커와 경합하므로
+# Slack 주소만 영구 필터링한다. 다른 요청 로그와 프로세스의 로깅 수준은 그대로 둔다.
+logging.getLogger("httpx").addFilter(_WebhookLogFilter())
 
 
 @dataclass(frozen=True)

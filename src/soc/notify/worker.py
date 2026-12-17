@@ -74,6 +74,21 @@ class NotifyWorker:
         ).fetchone()
         if row is None:
             return None, None
+        if table == "notify_events":
+            # 감지 이후 A→B로 바뀌어도 같은 발생 키의 대기 행을 재사용한다.
+            # skipped로 끝내면 UNIQUE 때문에 B에 새 행을 만들 수 없다.
+            rule = conn.execute(
+                "SELECT webhook_id FROM notify_rules WHERE kind = %s FOR SHARE SKIP LOCKED",
+                (row["kind"],),
+            ).fetchone()
+            if rule is None:
+                return row, None  # 설정 변경 중이면 다음 poll에서 다시 확인한다.
+            if rule["webhook_id"] is not None and rule["webhook_id"] != row["webhook_id"]:
+                conn.execute(
+                    "UPDATE notify_events SET webhook_id = %s WHERE id = %s",
+                    (rule["webhook_id"], row_id),
+                )
+                row["webhook_id"] = rule["webhook_id"]
         webhook = conn.execute(
             "SELECT * FROM notify_webhooks WHERE id = %s FOR UPDATE SKIP LOCKED",
             (row["webhook_id"],),

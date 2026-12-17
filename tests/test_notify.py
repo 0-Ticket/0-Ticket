@@ -2,6 +2,7 @@
 가림, 실행기 단계와 권한. 실제 Slack은 부르지 않는다(httpx.MockTransport)."""
 
 import json
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -225,6 +226,21 @@ def test_post_refuses_a_non_slack_url_without_a_request() -> None:
     outcome, seen = _post(lambda r: httpx.Response(200), url=WEBHOOKS["bad"][0])
     assert outcome == send.Outcome(error="url_not_allowed")
     assert seen == []
+
+
+@pytest.mark.parametrize("level", [logging.INFO, logging.DEBUG])
+@pytest.mark.parametrize("status", [200, 302, 429, 500])
+@pytest.mark.parametrize("url", [URL, URL.replace("hooks.slack.com", "hooks.slack.com:443")])
+def test_httpx_logs_never_contain_webhook_secrets(caplog, level, status, url) -> None:
+    caplog.set_level(level)
+    _post(lambda r: httpx.Response(status), url=url)
+    # URL뿐 아니라 비밀 경로도 로그에서 빠져야 한다. 가짜 요청만 쓴다.
+    assert "FAKEfake" not in caplog.text
+    assert not any("FAKEfake" in repr(record.args) for record in caplog.records)
+    # 다른 HTTP 요청의 로그를 통째로 끄지 않는다.
+    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200))) as client:
+        client.get("https://example.test/health")
+    assert "https://example.test/health" in caplog.text
 
 
 # 비밀

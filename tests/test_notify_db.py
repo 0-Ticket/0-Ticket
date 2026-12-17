@@ -29,6 +29,7 @@ pytestmark = pytest.mark.db
 FIXTURES = Path(__file__).parent / "fixtures" / "notify"
 TARGETS = json.loads((FIXTURES / "targets.json").read_text("utf-8"))
 WEBHOOKS = json.loads((FIXTURES / "webhooks.json").read_text("utf-8"))
+INVALID_INTEGERS = json.loads((FIXTURES / "invalid_integers.json").read_text("utf-8"))["values"]
 URL, URL2 = WEBHOOKS["good"]
 USER_ID = "00000000-0000-4000-8000-000000000001"  # auth_support.make_user의 id
 INC = [i["id"] for i in TARGETS["incidents"]]
@@ -446,6 +447,119 @@ def test_settings_bounds_through_the_api(db, client) -> None:
 
 
 # 워커: 감지·중복·재확인
+
+
+@pytest.mark.parametrize("key", list(store.LIMITS))
+def test_api_refuses_integer_coercion_and_keeps_settings(db, client, key) -> None:
+    original = run(db, store.read_settings)
+    for value in INVALID_INTEGERS:
+        response = client.put("/api/notify/settings", json={**original, key: value})
+        assert (response.status_code, response.json()) == (
+            422,
+            {"error": "notify_value_out_of_range", "fields": [key]},
+        )
+    assert run(db, store.read_settings) == original
+    assert one(db, "SELECT count(*) FROM notify_changes") == 0
+
+
+def test_api_refuses_min_severity_coercion(db, client) -> None:
+    for value in INVALID_INTEGERS:
+        response = client.put(
+            f"/api/notify/rules/{store.AWAITING}",
+            json={"enabled": False, "min_severity": value},
+        )
+        assert (response.status_code, response.json()) == (
+            422,
+            {"error": "notify_value_out_of_range", "fields": ["min_severity"]},
+        )
+    assert one(db, "SELECT count(*) FROM notify_changes") == 0
+
+
+@pytest.mark.parametrize("key", list(store.LIMITS))
+def test_all_setting_boundaries_through_api(db, client, key) -> None:
+    original = run(db, store.read_settings)
+    _, low, high = store.LIMITS[key]
+    for value in (low, high, low - 1, high + 1):
+        body = {**original, key: value}
+        if key == "retry_first_seconds":
+            body["retry_max_seconds"] = 3600
+        if key == "retry_max_seconds":
+            body["retry_first_seconds"] = 1
+        response = client.put("/api/notify/settings", json=body)
+        if value in (low, high):
+            assert response.status_code == 200
+        else:
+            assert (response.status_code, response.json()) == (
+                422,
+                {"error": "notify_value_out_of_range", "fields": [key]},
+            )
+
+
+def test_min_severity_integer_boundaries_keep_the_existing_contract(db, client) -> None:
+    for value in (0, 6, -1, 7):
+        response = client.put(
+            f"/api/notify/rules/{store.AWAITING}",
+            json={"enabled": False, "min_severity": value},
+        )
+        if value in (0, 6):
+            assert response.status_code == 200
+        else:
+            assert (response.status_code, response.json()) == (
+                422,
+                {"error": "invalid_body", "fields": ["min_severity"]},
+            )
+
+
+@pytest.mark.parametrize("retry", [False, True])
+def test_pending_event_uses_changed_webhook_without_duplicate_rows(db, client, retry) -> None:
+    first = hook(db)
+    second = hook(db, URL2, "other")
+    enable(db, store.AWAITING, first, min_severity=5)
+    slack = Slack(httpx.Response(500)) if retry else Slack()
+    w = worker(db, slack)
+    (subject,) = w.poll(20)
+    event_id = one(db, "SELECT id FROM notify_events")
+    if retry:
+        w.handle(subject)
+        due_now(db)
+    response = client.put(
+        f"/api/notify/rules/{store.AWAITING}",
+        json={"enabled": True, "min_severity": 5, "webhook_id": second},
+    )
+    assert response.status_code == 200
+    # poll에서 잡아 둔 ID도 B를 써야 하고, UNIQUE에 막혀 B 알림이 사라져서도 안 된다.
+    w.handle(subject)
+    cycle(w)
+    assert [url for url, _ in slack.requests] == ([URL, URL2] if retry else [URL2])
+    assert q(db, "SELECT id, webhook_id::text, status, attempts FROM notify_events") == [
+        (event_id, second, "sent", 2 if retry else 1)
+    ]
+    # 이미 전송한 발생 키는 웹훅을 다시 바꾸어도 재전송하지 않는다.
+    enable(db, store.AWAITING, first, min_severity=5)
+    cycle(w)
+    assert len(slack.requests) == (2 if retry else 1)
+
+
+def test_pending_event_waits_for_rule_update_then_uses_new_webhook(db) -> None:
+    first = hook(db)
+    second = hook(db, URL2, "other")
+    enable(db, store.AWAITING, first, min_severity=5)
+    slack = Slack()
+    w = worker(db, slack)
+    (subject,) = w.poll(20)
+    with psycopg.connect(db) as conn:
+        conn.execute(
+            "UPDATE notify_rules SET webhook_id = %s WHERE kind = %s",
+            (second, store.AWAITING),
+        )
+        # 설정 저장 중에는 이전 웹훅으로 보내거나 행을 끝내지 않고 다음 poll로 미룬다.
+        w.handle(subject)
+        assert slack.requests == []
+        assert one(db, "SELECT status FROM notify_events") == "pending"
+    cycle(w)
+    cycle(w)
+    assert [url for url, _ in slack.requests] == [URL2]
+    assert one(db, "SELECT count(*) FROM notify_events") == 1
 
 
 def test_nothing_is_sent_while_all_kinds_are_off(db) -> None:

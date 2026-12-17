@@ -5,7 +5,19 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, SecretStr, ValidationInfo
+
+from soc.agent.llm_store import SettingsError
+
+
+def _integer(value: object, info: ValidationInfo) -> int:
+    # Pydantic의 기본 int 변환보다 먼저 검사한다. 문자열·실수·bool은 정수가 아니다.
+    if type(value) is not int:
+        raise SettingsError(422, "notify_value_out_of_range", fields=[info.field_name])
+    return value
+
+
+NotifyInteger = Annotated[int, BeforeValidator(_integer)]
 
 Name = Annotated[str, Field(min_length=1, max_length=100)]
 WebhookUrl = Annotated[SecretStr, Field(min_length=1, max_length=2000)]
@@ -50,7 +62,7 @@ class NotifyWebhookList(_Model):
 
 class NotifyRuleBody(_Model):
     enabled: bool
-    min_severity: int | None = None  # 0~6, null은 하한 없음. l3_threat은 null만 받는다
+    min_severity: NotifyInteger | None = None  # 0~6, null은 하한 없음. L3는 null만 받는다
     webhook_id: str | None = None  # 켤 때는 필요하다
 
 
@@ -72,13 +84,13 @@ class NotifySettingsBody(_Model):
     """전체 교체. 운영 값은 bounds의 min~max 정수만 받는다."""
 
     ui_base_url: str | None  # 알림 링크의 화면 주소(http/https, 계정 정보 없음). null은 링크 없음
-    send_timeout_seconds: int
-    max_attempts: int
-    retry_first_seconds: int
-    retry_max_seconds: int
-    expire_seconds: int
-    per_minute_limit: int
-    send_gap_seconds: int
+    send_timeout_seconds: NotifyInteger
+    max_attempts: NotifyInteger
+    retry_first_seconds: NotifyInteger
+    retry_max_seconds: NotifyInteger
+    expire_seconds: NotifyInteger
+    per_minute_limit: NotifyInteger
+    send_gap_seconds: NotifyInteger
 
 
 class NotifyLimit(_Model):
