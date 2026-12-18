@@ -74,7 +74,7 @@ export function NotifyPage() {
     }
   }
   return (
-    <div className="llm-page">
+    <div className="llm-page notify-page">
       {!canEdit && (
         <Banner tone="info" title="읽기 전용이에요">
           변경하려면 notify.update 권한이 필요해요.
@@ -138,7 +138,7 @@ export function NotifyPage() {
           웹훅 추가
         </Button>
       </section>
-      <section>
+      <section className="notify-rules">
         <h3>이벤트별 알림</h3>
         {rules.data.items.map((r) => (
           <RuleForm
@@ -155,7 +155,7 @@ export function NotifyPage() {
         canEdit={canEdit}
         refresh={refresh}
       />
-      <section className="card policy-card">
+      <section className="card notify-card">
         <h3>실패 상태</h3>
         <p>전체 실패 {failures.data.failed}건</p>
         <p>마지막 오류: {failureName(failures.data.last_error)}</p>
