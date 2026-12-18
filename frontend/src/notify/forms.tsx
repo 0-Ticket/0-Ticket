@@ -88,7 +88,7 @@ export function SettingsForm({
     }
   }
   return (
-    <section className="card policy-card">
+    <section className="card notify-card">
       <h3>화면 주소와 운영 값</h3>
       <fieldset disabled={!canEdit || busy}>
         <div className="field">
@@ -102,35 +102,39 @@ export function SettingsForm({
           <small>비우면 알림에 화면 링크를 넣지 않아요.</small>
           {errors.ui_base_url && <p role="alert">{errors.ui_base_url}</p>}
         </div>
-        {stored.limits.map((l) => {
-          const factor = l.key === "expire_seconds" ? 60 : 1;
-          return (
-            <div className="field" key={l.key}>
-              <label htmlFor={l.key}>{labels[l.key]}</label>
-              <input
-                id={l.key}
-                type="number"
-                step={1 / factor}
-                value={values[l.key]}
-                onChange={(e) =>
-                  setValues({ ...values, [l.key]: e.target.value })
-                }
-                aria-invalid={!!errors[l.key]}
-                aria-describedby={`${l.key}-help`}
-              />
-              <small id={`${l.key}-help`}>
-                기본 {l.default / factor} · 하한 {l.min / factor} · 상한{" "}
-                {l.max / factor}
-              </small>
-              {errors[l.key] && (
-                <p role="alert" className="field-error">
-                  {errors[l.key]}
-                </p>
-              )}
-            </div>
-          );
-        })}
-        <Button onClick={() => void save()}>운영 값 저장</Button>
+        <div className="notify-limits">
+          {stored.limits.map((l) => {
+            const factor = l.key === "expire_seconds" ? 60 : 1;
+            return (
+              <div className="field" key={l.key}>
+                <label htmlFor={l.key}>{labels[l.key]}</label>
+                <input
+                  id={l.key}
+                  type="number"
+                  step={1 / factor}
+                  value={values[l.key]}
+                  onChange={(e) =>
+                    setValues({ ...values, [l.key]: e.target.value })
+                  }
+                  aria-invalid={!!errors[l.key]}
+                  aria-describedby={`${l.key}-help`}
+                />
+                <small id={`${l.key}-help`}>
+                  기본 {l.default / factor} · 하한 {l.min / factor} · 상한{" "}
+                  {l.max / factor}
+                </small>
+                {errors[l.key] && (
+                  <p role="alert" className="field-error">
+                    {errors[l.key]}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <Button className="notify-save" onClick={() => void save()}>
+          운영 값 저장
+        </Button>
       </fieldset>
       {notice && <p role="status">{notice}</p>}
     </section>
@@ -180,54 +184,58 @@ export function RuleForm({
     }
   }
   return (
-    <fieldset disabled={!canEdit || busy} className="card policy-card">
-      <legend>{kinds[id]}</legend>
-      <label htmlFor={`${id}-enabled`}>
-        <input
-          id={`${id}-enabled`}
-          type="checkbox"
-          checked={enabled}
-          onChange={(e) => setEnabled(e.target.checked)}
-        />
-        켜기
-      </label>
-      {stored.accepts_min_severity && (
+    <div className="card notify-card notify-rule">
+      <fieldset disabled={!canEdit || busy}>
+        <legend>{kinds[id]}</legend>
+        <label htmlFor={`${id}-enabled`} className="notify-check">
+          <input
+            id={`${id}-enabled`}
+            type="checkbox"
+            checked={enabled}
+            onChange={(e) => setEnabled(e.target.checked)}
+          />
+          켜기
+        </label>
+        {stored.accepts_min_severity && (
+          <div className="field">
+            <label htmlFor={`${id}-severity`}>심각도 하한</label>
+            <select
+              id={`${id}-severity`}
+              value={severity}
+              onChange={(e) => setSeverity(e.target.value)}
+            >
+              <option value="">없음</option>
+              {[0, 1, 2, 3, 4, 5, 6].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="field">
-          <label htmlFor={`${id}-severity`}>심각도 하한</label>
+          <label htmlFor={`${id}-webhook`}>보낼 웹훅</label>
           <select
-            id={`${id}-severity`}
-            value={severity}
-            onChange={(e) => setSeverity(e.target.value)}
+            id={`${id}-webhook`}
+            value={webhook}
+            onChange={(e) => setWebhook(e.target.value)}
           >
             <option value="">없음</option>
-            {[0, 1, 2, 3, 4, 5, 6].map((n) => (
-              <option key={n} value={n}>
-                {n}
+            {webhooks.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
               </option>
             ))}
+            {webhook && !webhooks.some((w) => w.id === webhook) && (
+              <option value={webhook}>목록에 없는 웹훅</option>
+            )}
           </select>
         </div>
-      )}
-      <div className="field">
-        <label htmlFor={`${id}-webhook`}>보낼 웹훅</label>
-        <select
-          id={`${id}-webhook`}
-          value={webhook}
-          onChange={(e) => setWebhook(e.target.value)}
-        >
-          <option value="">없음</option>
-          {webhooks.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name}
-            </option>
-          ))}
-          {webhook && !webhooks.some((w) => w.id === webhook) && (
-            <option value={webhook}>목록에 없는 웹훅</option>
-          )}
-        </select>
-      </div>
-      <Button onClick={() => void save()}>이벤트 저장</Button>
-      {notice && <p role="status">{notice}</p>}
-    </fieldset>
+        <Button className="notify-save" onClick={() => void save()}>
+          이벤트 저장
+        </Button>
+        {notice && <p role="status">{notice}</p>}
+      </fieldset>
+    </div>
   );
 }
